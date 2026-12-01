@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="assets/fonts/fonts.css">
   <link rel="stylesheet" href="css/styles.css?v=21">
   <!-- Capa visual y funciones de presentación (css/tema.css, js/fx.js y js/globe.js) -->
-  <link rel="stylesheet" href="css/tema.css?v=64">
+  <link rel="stylesheet" href="css/tema.css?v=66">
 </head>
 <body>
   <!-- Menú superior: Inicio + una pestaña por solución (las genera app.js a partir de NEEDS) -->
@@ -22,10 +22,20 @@
     <div class="tabs-fixed" id="tabsHome"></div>
     <span class="tab-sep"></span>
     <div class="tabs" id="tabs" role="tablist"></div>
+    <span class="tab-sep nav-extra-sep"></span>
     <div class="nav-extra" id="navExtra">
-      <a class="tab" href="#sobre-mi" role="tab"><span>Sobre mí (Mario Mendoza)</span></a>
-      <a class="tab" href="#proceso-preventa" role="tab"><span>Proceso preventa</span></a>
-      <a class="tab" href="#disponibilidad" role="tab"><span>Mi disponibilidad</span></a>
+      <a class="tab" href="#sobre-mi" role="tab">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-3.8 3.6-6 8-6s8 2.2 8 6"/></svg>
+        <span>Sobre mí<small class="nav-sub"> (Mario Mendoza)</small></span>
+      </a>
+      <a class="tab" href="#proceso-preventa" role="tab">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="6" height="6" rx="1.5"/><rect x="15" y="4" width="6" height="6" rx="1.5"/><rect x="9" y="14" width="6" height="6" rx="1.5"/><path d="M9 7h6M12 7v7"/></svg>
+        <span>Proceso preventa</span>
+      </a>
+      <a class="tab" href="#disponibilidad" role="tab">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>
+        <span>Mi disponibilidad</span>
+      </a>
     </div>
     <!-- Celular: las pestañas de solución pasan a un menú desplegable -->
     <select class="tab-select" id="tabSelect" aria-label="Soluciones"></select>
