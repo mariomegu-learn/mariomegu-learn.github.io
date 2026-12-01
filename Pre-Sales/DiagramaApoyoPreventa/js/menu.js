@@ -8,8 +8,8 @@
   'use strict';
   const TITLE = 'Soluciones Preventa';
   const MENU = [
-    { tier: 'T1', items: [['antimalware', 'Kaspersky'], ['pam', 'Gestión de Identidades (PAM / IAM)']] },
-    { tier: 'T2', items: [['vuln', 'Análisis de Vulnerabilidades']] },
+    { tier: 'T1', items: [['antimalware', 'Kaspersky']] },
+    { tier: 'T2', items: [['pam', 'Gestión de Identidades (PAM / IAM)'], ['vuln', 'Análisis de Vulnerabilidades']] },
     { tier: 'T3', items: [['mail', 'Protección de correo'], ['backup', 'Backup']] },
   ];
 
