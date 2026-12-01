@@ -158,9 +158,9 @@
     { a: 'vpn', b: 'fw', r: 'vh', dy: 18, flow: true },
     { a: 'mpls', b: 'fw', r: 'vh', dy: -10, flow: true },
     { a: 'internet', b: 'fw', r: 'v', flow: true },
-    { a: 'internet', b: 'nube', r: 'hvh', dyA: -30, midX: 1030 },
+    { a: 'internet', b: 'nube', r: 'hvh', dyA: -30, midX: 1016 },
     { a: 'internet', b: 'saas', r: 'hvh', dyA: 20, midX: 1030 },
-    { a: 'internet', b: 'cloudsec', r: 'hvh', dyA: 50, midX: 1030 },
+    { a: 'internet', b: 'cloudsec', r: 'hvh', dyA: 50, midX: 1044 },
     { a: 'fw', b: 'dmz', r: 'h', arrow: true },
     { a: 'fw', b: 'core', r: 'v', flow: true },
     ...['v10', 'v20', 'v30', 'v40', 'v50', 'v60'].map((v) => ({ a: 'core', b: v, r: 'bus', busY: BUS_Y })),
@@ -174,6 +174,21 @@
       get r() { return this.x + this.w; }, get b() { return this.y + this.h; } };
   };
 
+  // Puertos dedicados en el borde inferior del core (separados >= 14 px, sin pisar el tronco central x=860)
+  // y carriles horizontales escalonados (reglas diagram-design)
+  function coreToSlotPoints(A, B, slot) {
+    const s = slot || 1;
+    if (s <= 4) {
+      const portX = [812, 830, 890, 908][s - 1];
+      const laneY = s === 1 || s === 4 ? 602 : 614;
+      return [[portX, B.b], [portX, laneY], [A.cx, laneY], [A.cx, A.y]];
+    }
+    const col = (s - 1) % 4;
+    const portX = col < 2 ? 846 : 874;
+    const laneY = BUS_Y - 12; // 12 px encima del bus de la LAN
+    return [[portX, B.b], [portX, laneY], [A.cx, laneY], [A.cx, A.b]];
+  }
+
   function points(l) {
     const A = box(l.a), B = box(l.b);
     switch (l.r) {
@@ -183,33 +198,86 @@
       case 'uh': { const y = B.cy + (l.dy || 0); return [[A.cx, A.y], [A.cx, y], [B.x, y]]; }
       case 'hvh': { const y1 = A.cy + (l.dyA || 0); return [[A.r - 6, y1], [l.midX, y1], [l.midX, B.cy], [B.x, B.cy]]; }
       case 'bus': return [[A.cx, A.b], [A.cx, l.busY], [B.cx, l.busY], [B.cx, B.y]];
-      case 'stub': return [[A.cx, A.b], [A.cx, BUS_Y]];                  // fila inferior → bus de la LAN
-      case 'up':   return [[A.cx, A.y], [A.cx, SVC_Y], [B.cx, SVC_Y]];   // fila superior → bus de servicios → core
+      case 'core-slot': return coreToSlotPoints(A, B, l.slot);
     }
     return [];
   }
 
-  // Polilínea con esquinas redondeadas (radio r), como en los editores de diagramas actuales
-  function roundPath(pts, r = 14) {
-    if (pts.length < 3) return pts.map((p, i) => (i ? 'L' : 'M') + p[0] + ' ' + p[1]).join(' ');
+  // Detección de cruces ortogonales para dibujar arcos de puente (reglas diagram-design)
+  function findHops(polylines, margin = 14) {
+    const hops = polylines.map(() => new Map());
+    for (let i = 0; i < polylines.length; i++) {
+      const A = polylines[i];
+      for (let sa = 0; sa < A.pts.length - 1; sa++) {
+        const [ax1, ay1] = A.pts[sa], [ax2, ay2] = A.pts[sa + 1];
+        if (ay1 !== ay2 || Math.abs(ax2 - ax1) < margin * 2) continue;
+        const minX = Math.min(ax1, ax2) + margin, maxX = Math.max(ax1, ax2) - margin;
+        const y = ay1;
+        for (let j = 0; j < polylines.length; j++) {
+          if (i === j) continue;
+          const B = polylines[j];
+          if (A.priority > B.priority || (A.priority === B.priority && i < j)) continue;
+          for (let sb = 0; sb < B.pts.length - 1; sb++) {
+            const [bx1, by1] = B.pts[sb], [bx2, by2] = B.pts[sb + 1];
+            if (bx1 !== bx2) continue;
+            const minY = Math.min(by1, by2) + 8, maxY = Math.max(by1, by2) - 8;
+            if (bx1 > minX && bx1 < maxX && y > minY && y < maxY) {
+              const list = hops[i].get(sa) || [];
+              if (!list.some((x) => Math.abs(x - bx1) < 16)) list.push(bx1);
+              hops[i].set(sa, list);
+            }
+          }
+        }
+      }
+    }
+    return hops;
+  }
+
+  // Polilínea con esquinas redondeadas (radio r) y arcos de puente en cruces
+  function roundPath(pts, r = 10, hopsMap = null) {
+    if (pts.length < 2) return '';
+    const hopR = 7;
     let d = `M${pts[0][0]} ${pts[0][1]}`;
+    const emitHops = (segIdx, xStart, xEnd, y) => {
+      const xs = hopsMap?.get(segIdx);
+      if (!xs?.length || y == null) return '';
+      const dir = xEnd > xStart ? 1 : -1;
+      const sorted = [...xs].sort((a, b) => (a - b) * dir)
+        .filter((x) => (dir > 0 ? x - hopR > xStart + 4 && x + hopR < xEnd - 4 : x + hopR < xStart - 4 && x - hopR > xEnd + 4));
+      let out = '';
+      for (const cx of sorted) {
+        out += ` L${cx - dir * hopR} ${y} a${hopR},${hopR} 0 0,${dir > 0 ? 1 : 0} ${dir * hopR * 2},0`;
+      }
+      return out;
+    };
+    if (pts.length === 2) {
+      if (pts[0][1] === pts[1][1]) d += emitHops(0, pts[0][0], pts[1][0], pts[0][1]);
+      return d + ` L${pts[1][0]} ${pts[1][1]}`;
+    }
+    let prevEndX = pts[0][0];
     for (let i = 1; i < pts.length - 1; i++) {
       const [px, py] = pts[i - 1], [cx, cy] = pts[i], [nx, ny] = pts[i + 1];
       const l1 = Math.hypot(cx - px, cy - py), l2 = Math.hypot(nx - cx, ny - cy);
       const rr = Math.min(r, l1 / 2, l2 / 2);
-      if (!rr) { d += ` L${cx} ${cy}`; continue; }
-      const ax = cx - ((cx - px) / l1) * rr, ay = cy - ((cy - py) / l1) * rr;
+      const ax = rr ? cx - ((cx - px) / l1) * rr : cx;
+      const ay = rr ? cy - ((cy - py) / l1) * rr : cy;
+      if (py === cy) d += emitHops(i - 1, prevEndX, ax, cy);
+      if (!rr) { d += ` L${cx} ${cy}`; prevEndX = cx; continue; }
       const bx = cx + ((nx - cx) / l2) * rr, by = cy + ((ny - cy) / l2) * rr;
       d += ` L${ax} ${ay} Q${cx} ${cy} ${bx} ${by}`;
+      prevEndX = bx;
     }
-    const last = pts[pts.length - 1];
+    const last = pts[pts.length - 1], prev = pts[pts.length - 2];
+    if (prev[1] === last[1]) d += emitHops(pts.length - 2, prevEndX, last[0], last[1]);
     return d + ` L${last[0]} ${last[1]}`;
   }
 
   function drawLinks(extra = []) {
     layer.innerHTML = '';
-    for (const l of [...LINKS, ...extra]) {
-      const d = roundPath(points(l));
+    const list = [...LINKS, ...extra].map((l) => ({ l, pts: points(l), priority: l.mgmt ? 0 : 1 }));
+    const hops = findHops(list);
+    list.forEach(({ l, pts }, idx) => {
+      const d = roundPath(pts, 10, hops[idx]);
       const mk = (cls) => {
         const p = document.createElementNS(svgNS, 'path');
         p.setAttribute('d', d);
@@ -220,7 +288,7 @@
       };
       mk(l.mgmt ? 'link mgmt' : 'link');
       if (l.flow || l.mgmt) mk('link flow');
-    }
+    });
   }
 
   /* ---------------- Componentes que aparecen con una necesidad ---------------- */
@@ -246,9 +314,10 @@
           el.innerHTML = `<img src="${iconUrl(c.icon)}" alt=""><span class="txt"><b></b><small></small></span>${opt}`;
           el.querySelector('b').textContent = c.title;
           el.querySelector('small').textContent = c.sub;
+          el.dataset.slot = String(c.slot || 1);
           stage.appendChild(el);
-          // Fila superior: sube al bus de servicios del core; fila inferior: baja al bus de la LAN
-          extraLinks.push({ a: c.id, b: 'core', r: s.row === 0 ? 'up' : 'stub', mgmt: true });
+          // Todas las consolas en sitio se conectan directo al core (puertos dedicados)
+          extraLinks.push({ a: c.id, b: 'core', r: 'core-slot', slot: c.slot || 1, mgmt: true });
         } else if (c.kind === 'saas') {
           // Consola en la nube: va a la tarjeta "Consolas cloud de seguridad"
           const el = document.createElement('div');
@@ -313,14 +382,20 @@
     s.textContent = 'Espacio para una nueva categoría o caso de uso';
     list.appendChild(s);
   }
-  clearBtn.addEventListener('click', () => { selected.clear(); renderAll(); });
+  clearBtn.addEventListener('click', () => {
+    if (selected.size === NEEDS.length) selected.clear();
+    else NEEDS.forEach((n) => selected.add(n.id));
+    renderAll();
+  });
 
   function renderNeeds() {
     for (const [id, b] of Object.entries(needBtns)) {
       b.classList.toggle('on', selected.has(id));
       b.setAttribute('aria-pressed', String(selected.has(id)));
     }
-    clearBtn.hidden = selected.size === 0;
+    const allOn = selected.size === NEEDS.length;
+    clearBtn.hidden = false;
+    clearBtn.textContent = allOn ? 'Desactivar todas' : 'Activar todas';
     stage.classList.toggle('picked', selected.size > 0 && !sim.on);
     stage.querySelectorAll('.box.target').forEach((e) => e.classList.remove('target'));
     drawLinks(renderComponents());
@@ -732,7 +807,7 @@
   const NEED = Object.fromEntries(NEEDS.map((n) => [n.id, n]));
   const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  const sim = { on: false, atk: ATTACKS[0], idx: -1, playing: false, timer: 0, raf: 0 };
+  const sim = { on: false, atk: ATTACKS[0], idx: -1, pendingStep: -1, playing: false, timer: 0, raf: 0 };
   const atkLayer = document.getElementById('atkLayer');
   const atkMarks = document.getElementById('atkMarks');
   const atkPane = document.getElementById('atkPane');
@@ -798,8 +873,10 @@
     const o = outcome();
     sim.idx = Math.max(-1, Math.min(o.end, idx));
     if (sim.idx >= o.end) { sim.playing = false; stopTimer(); }
+    const hasPath = animate && !REDUCED && sim.idx >= 0 && !!routePts(sim.atk.steps[sim.idx].route);
+    sim.pendingStep = hasPath ? sim.idx : -1;
     renderAll();
-    if (animate) travel(sim.idx);
+    if (hasPath) travel(sim.idx);
   }
   function tick() {
     go(sim.idx + 1, true);
@@ -812,15 +889,18 @@
     stopTimer();
     tick();
   }
-  function pause() { sim.playing = false; stopTimer(); renderAll(); }
-  function reset() { sim.playing = false; stopTimer(); sim.idx = -1; renderAll(); }
+  function pause() { sim.playing = false; stopTimer(); cancelAnimationFrame(sim.raf); sim.pendingStep = -1; renderAll(); }
+  function reset() { sim.playing = false; stopTimer(); cancelAnimationFrame(sim.raf); sim.pendingStep = -1; sim.idx = -1; renderAll(); }
   const togglePlay = () => (sim.playing ? pause() : play());
 
   // Punto que recorre el camino del paso que acaba de ocurrir
   function travel(i) {
     cancelAnimationFrame(sim.raf);
     const p = atkLayer.querySelector(`path[data-step="${i}"]`);
-    if (!p || REDUCED) return;
+    if (!p || REDUCED) {
+      if (sim.pendingStep === i) { sim.pendingStep = -1; renderSim(); }
+      return;
+    }
     const L = p.getTotalLength(), t0 = performance.now(), ms = 1100;
     const dot = document.createElementNS(svgNS, 'circle');
     dot.setAttribute('r', '7');
@@ -830,7 +910,11 @@
       const q = Math.min(1, (now - t0) / ms), e = q < .5 ? 2 * q * q : 1 - Math.pow(-2 * q + 2, 2) / 2;
       const pt = p.getPointAtLength(e * L);
       dot.setAttribute('cx', pt.x); dot.setAttribute('cy', pt.y);
-      if (q < 1) sim.raf = requestAnimationFrame(f); else dot.remove();
+      if (q < 1) sim.raf = requestAnimationFrame(f);
+      else {
+        dot.remove();
+        if (sim.pendingStep === i) { sim.pendingStep = -1; renderSim(); }
+      }
     };
     sim.raf = requestAnimationFrame(f);
   }
@@ -855,6 +939,7 @@
       const st = stepState(i, sim.idx, o);
       if (st === 'void') return;
       const by = st === 'blocked' ? NEED[o.by.need] : null;
+      const arrived = i !== sim.pendingStep;
       // Camino
       const pts = routePts(s.route);
       if (pts) {
@@ -863,11 +948,11 @@
         p.setAttribute('class', `atk-path ${st}${by ? ' c-' + by.color : ''}`);
         p.dataset.step = i;
         atkLayer.appendChild(p);
-        if (st !== 'next') s.route.forEach(on);
+        if (st !== 'next') s.route.filter((id) => arrived || id !== s.at).forEach(on);
       }
-      // Lugar del paso y su marca numerada
+      // Lugar del paso y su marca numerada (la tarjeta solo cambia de color al llegar la animación)
       const sp = spot(s);
-      if (st !== 'next') {
+      if (st !== 'next' && arrived) {
         const el = node(s.at);
         on(s.at);
         el.classList.add(st === 'blocked' ? 'atk-block' : 'atk-hit');
@@ -882,16 +967,16 @@
       m.title = `${i + 1}. ${s.title}`;
       atkMarks.appendChild(m);
       // Etiqueta del paso actual: centrada sobre el borde superior del bloque, sin tapar su contenido
-      if (i === sim.idx) {
+      if (i === sim.idx && arrived) {
         const B = box(s.at);
-        const t = h('span', `atk-label ${st}${by ? ' c-' + by.color : ''}`, st === 'blocked' ? `Detenido por ${by.short}` : s.phase);
+        const t = h('span', `atk-label ${st}${by ? ' c-' + by.color : ''}`, st === 'blocked' ? 'Protegido' : s.phase);
         t.style.left = B.cx + 'px';
         t.style.top = B.y + 'px';
         atkMarks.appendChild(t);
       }
     });
     // La solución que detiene el ataque (o con la que se recupera) se ilumina con sus componentes
-    const hero = sim.idx >= o.end && sim.idx >= 0 ? (o.by || o.recover) : null;
+    const hero = sim.idx >= o.end && sim.idx >= 0 && sim.pendingStep !== sim.idx ? (o.by || o.recover) : null;
     if (hero) {
       stage.querySelectorAll(`.extra[data-need="${hero.need}"]`).forEach((e) => e.classList.add('atk-on'));
       if (stage.querySelector(`.citem[data-need="${hero.need}"]`)) { on('cloudsec'); on('internet'); }
@@ -1025,7 +1110,7 @@
     b.addEventListener('click', togglePlay);
     const t = h('div', 'txt');
     t.append(h('small', null, `Paso ${sim.idx + 1} de ${a.steps.length}: ${s.phase}`));
-    t.append(h('b', null, st === 'blocked' ? `Detenido por ${NEED[o.by.need].name}`
+    t.append(h('b', null, st === 'blocked' ? 'Protegido'
       : done && o.recover ? `${s.title}, pero se recupera con ${NEED[o.recover.need].short}` : s.title));
     const more = h('button', 'more', 'Ver pasos');
     more.addEventListener('click', () => setDrawer(true));

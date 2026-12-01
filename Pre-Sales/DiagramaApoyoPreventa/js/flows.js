@@ -28,28 +28,36 @@
 
   /* ---------- Tramos ---------- */
   function routes() {
-    const core = rect('core'), fw = rect('fw'), net = rect('internet'), saas = rect('saas'), cloud = rect('cloudsec');
+    const core = rect('core'), fw = rect('fw'), net = rect('internet'), nube = rect('nube'), saas = rect('saas'), cloud = rect('cloudsec');
     const X = core.cx; // eje central: core, firewall e Internet
-    // Salida a la consola en la nube: Internet → tarjeta "Consolas cloud de seguridad"
-    const exitY = net.cy + 50, midX = 1030;
+    // Salida a la consola en la nube: Internet → tarjeta "Consolas cloud de seguridad" (carril separado en x=1044)
+    const exitY = net.cy + 50, midX = 1044, saasMidX = 1030, nubeMidX = 1016;
     const toCloud = [[X, net.b], [X, exitY], [midX, exitY], [midX, cloud.cy], [cloud.x, cloud.cy]];
     const upToCloud = [[[X, core.y], [X, fw.b]], [[X, fw.y], [X, net.b]], toCloud];
+    // Ruta dedicada desde el borde inferior del switch (core) hasta la consola en sitio
+    const switchToConsole = (b) => {
+      const s = parseInt(b.el.dataset.slot || '1', 10);
+      if (s <= 4) {
+        const portX = [812, 830, 890, 908][s - 1];
+        const laneY = s === 1 || s === 4 ? 602 : 614;
+        return [[portX, core.b], [portX, laneY], [b.cx, laneY], [b.cx, b.y]];
+      }
+      const col = (s - 1) % 4;
+      const portX = col < 2 ? 846 : 874;
+      const laneY = BUS_Y - 12;
+      return [[portX, core.b], [portX, laneY], [b.cx, laneY], [b.cx, b.b]];
+    };
     return {
-      // Equipos de una VLAN hasta el eje central, por el bus de la LAN
-      lanTrunk: (vlans) => vlans.map((v) => { const a = rect(v); return [[a.cx, a.y], [a.cx, BUS_Y], [X, BUS_Y]]; }),
-      // Del eje central a un componente en sitio de la fila superior o inferior
+      // Equipos de una VLAN hasta el switch (core), por el bus de la LAN
+      lanTrunk: (vlans) => vlans.map((v) => { const a = rect(v); return [[a.cx, a.y], [a.cx, BUS_Y], [X, BUS_Y], [X, core.b]]; }),
+      // Desde el switch (core) hasta cada consola en sitio por su puerto dedicado
       axisToBox(id) {
-        const b = rect(id);
-        if (b.y > SVC_Y + 60) return [[[X, BUS_Y], [b.cx, BUS_Y], [b.cx, b.b]]]; // fila inferior
-        return [[[X, BUS_Y], [X, SVC_Y]], [[X, SVC_Y], [b.cx, SVC_Y], [b.cx, b.y]]];
+        return [switchToConsole(rect(id))];
       },
-      // De un componente en sitio a la consola en la nube
+      // Desde cada consola en sitio hacia el switch (core) y de ahí a la consola en la nube
       boxToCloud(id) {
-        const b = rect(id);
-        const toAxis = b.y > SVC_Y + 60
-          ? [[[b.cx, b.b], [b.cx, BUS_Y], [X, BUS_Y]], [[X, BUS_Y], [X, core.b]]]
-          : [[[b.cx, b.y], [b.cx, SVC_Y], [X, SVC_Y], [X, core.b]]];
-        return [...toAxis, ...upToCloud];
+        const seg = switchToConsole(rect(id)).slice().reverse();
+        return [seg, ...upToCloud];
       },
       // Equipos de la LAN directo a la consola en la nube
       lanToCloud: () => [[[X, BUS_Y], [X, core.b]], ...upToCloud],
@@ -63,17 +71,20 @@
       },
       // …y del firewall salen por Internet hacia la consola en la nube
       remoteToCloud() { return [...this.remoteToFirewall(), upToCloud[1], upToCloud[2]]; },
-      // …o entran por el core hasta una consola en sitio
+      // …o entran por el switch (core) hasta la consola en sitio
       remoteToBox(id) {
-        const b = rect(id);
-        return [...this.remoteToFirewall(), [[X, fw.b], [X, core.y]], [[X, core.b], [X, SVC_Y], [b.cx, SVC_Y], [b.cx, b.y]]];
+        return [...this.remoteToFirewall(), [[X, fw.b], [X, core.y]], switchToConsole(rect(id))];
       },
-      // Datos de Microsoft 365 / Google Workspace hacia la consola en la nube
-      saasToCloud: () => [[[saas.x, saas.cy], [midX, saas.cy], [midX, cloud.cy], [cloud.x, cloud.cy]]],
-      // Entrada desde Internet hasta un componente en sitio de la fila superior
+      // Datos de Nube pública (AWS / Azure / GCP) pasando primero por Internet hacia la consola en la nube
+      nubeToCloud: () => [
+        [[nube.x, nube.cy], [nubeMidX, nube.cy], [nubeMidX, net.cy - 30], [net.r - 6, net.cy - 30]],
+        toCloud,
+      ],
+      // Datos de Microsoft 365 / Google Workspace hacia la consola en la nube (carril propio en x=1030)
+      saasToCloud: () => [[[saas.x, saas.cy], [saasMidX, saas.cy], [saasMidX, cloud.cy], [cloud.x, cloud.cy]]],
+      // Entrada desde Internet → firewall → switch (core) hasta una consola en sitio
       internetToBox(id) {
-        const b = rect(id);
-        return [[[X, net.b], [X, fw.y]], [[X, fw.b], [X, core.y]], [[X, core.b], [X, SVC_Y], [b.cx, SVC_Y], [b.cx, b.y]]];
+        return [[[X, net.b], [X, fw.y]], [[X, fw.b], [X, core.y]], switchToConsole(rect(id))];
       },
     };
   }
@@ -94,15 +105,15 @@
       },
     },
     pam: {
-      text: 'Administradores → Conector PAM → Consola PAM',
+      text: 'Administradores → Conector PAM → Consola PAM (incluye nube pública)',
       boxes: ['pam-conn'], cloud: true,
-      segments: (R) => [...R.lanTrunk(['v50']), ...R.axisToBox('pam-conn'), ...R.boxToCloud('pam-conn')],
+      segments: (R) => [...R.lanTrunk(['v50']), ...R.axisToBox('pam-conn'), ...R.boxToCloud('pam-conn'), ...R.nubeToCloud()],
     },
     vuln: {
-      text: 'Activos → Escáner interno → Consola de vulnerabilidades · agentes remotos por VPN y MPLS',
+      text: 'Activos → Escáner interno → Consola de vulnerabilidades · nube pública y agentes remotos',
       via: ['vpn', 'mpls'],
       boxes: ['vuln-scan'], cloud: true,
-      segments: (R) => [...R.lanTrunk(['v10', 'v20', 'v30', 'v40', 'v50', 'v60']), ...R.axisToBox('vuln-scan'), ...R.boxToCloud('vuln-scan'), ...R.remoteToCloud()],
+      segments: (R) => [...R.lanTrunk(['v10', 'v20', 'v30', 'v40', 'v50', 'v60']), ...R.axisToBox('vuln-scan'), ...R.boxToCloud('vuln-scan'), ...R.remoteToCloud(), ...R.nubeToCloud()],
     },
     mail: {
       text: 'Opción A: buzones en la nube → consola de correo · Opción B: Internet → gateway → servidor',
@@ -116,29 +127,19 @@
       },
     },
     backup: {
-      text: 'Servidores y VMs → Servidor de backup → Copia en la nube',
+      text: 'Servidores, VMs y nube pública → Servidor de backup → Copia en la nube',
       boxes: ['bkp-server'], cloud: true,
-      segments: (R) => [...R.lanTrunk(['v40', 'v60']), ...R.axisToBox('bkp-server'), ...R.boxToCloud('bkp-server'), ...R.saasToCloud()],
+      segments: (R) => [...R.lanTrunk(['v40', 'v60']), ...R.axisToBox('bkp-server'), ...R.boxToCloud('bkp-server'), ...R.saasToCloud(), ...R.nubeToCloud()],
     },
   };
 
   /* ---------- Selección ---------- */
   const COLOR = { antimalware: 'red', pam: 'amber', vuln: 'violet', mail: 'blue', backup: 'teal' };
-  const SHORT = { antimalware: 'Antimalware', pam: 'PAM', vuln: 'Vulnerabilidades', mail: 'Correo', backup: 'Backup' };
   const ORDER = Object.keys(FLOWS); // mismo orden que las tarjetas de necesidades
   const buttons = () => [...needsList.querySelectorAll('.need:not(.slot)')];
   const selectedIds = () => buttons().map((b, i) => (b.getAttribute('aria-pressed') === 'true' ? ORDER[i] : null)).filter(Boolean);
 
-  const picker = document.createElement('div');
-  picker.className = 'flow-pick fx-ui';
-  picker.hidden = true;
-  picker.innerHTML = '<span class="flow-pick-title">Flujos en el diagrama</span><div class="flow-pick-chips" role="group" aria-label="Resaltar el flujo de una solución"></div><p class="flow-pick-text" role="status"></p>';
-  needsList.before(picker);
-  const chips = picker.querySelector('.flow-pick-chips');
-  const description = picker.querySelector('.flow-pick-text');
-
-  let only = null; // solución resaltada; null = todas por igual
-  let previous = '';
+  const only = null; // todas las soluciones seleccionadas se muestran por igual
 
   // Separación entre carriles y grosor, según cuántas soluciones comparten el diagrama
   const lane = (count) => ({ gap: count > 3 ? 4.6 : 5.5, width: count > 3 ? 2.8 : count > 1 ? 3.2 : 3.5 });
@@ -202,30 +203,8 @@
     return `${d} L${last[0]} ${last[1]}`;
   }
 
-  function paintPicker() {
-    const ids = selectedIds();
-    picker.hidden = !ids.length;
-    const chip = (id, label, cls) => {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = `fx-ui flow-chip ${cls}`;
-      b.textContent = label;
-      b.setAttribute('aria-pressed', String(only === id));
-      // Volver a pulsar la solución resaltada muestra todas otra vez
-      b.addEventListener('click', () => { only = only === id ? null : id; draw(); paintPicker(); });
-      return b;
-    };
-    chips.replaceChildren(...(ids.length > 1 ? [chip(null, 'Todos', 'flow-all')] : []), ...ids.map((id) => chip(id, SHORT[id], `c-${COLOR[id]}`)));
-    const shown = only || (ids.length === 1 ? ids[0] : null);
-    description.textContent = shown ? FLOWS[shown].text : ids.length ? 'Pulsa una solución para resaltar solo su recorrido.' : '';
-  }
-
   function update() {
-    const key = selectedIds().join();
-    if (key !== previous) only = null; // al cambiar la selección se vuelven a ver todos
-    previous = key;
     draw();
-    paintPicker();
   }
 
   // app.js vuelve a dibujar tras cada cambio de selección o al entrar y salir de la simulación
