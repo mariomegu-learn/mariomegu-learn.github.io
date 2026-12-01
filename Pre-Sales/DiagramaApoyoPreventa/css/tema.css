@@ -64,7 +64,7 @@ h1, h2, h3, .zone-title b { font-family: var(--font-head); letter-spacing: -.025
 
 /* ---------- Fondo: aurora y rejilla ---------- */
 body { background: var(--night); color: var(--text); }
-body::before, body::after { content: ""; position: fixed; pointer-events: none; z-index: -1; }
+body::before { content: ""; position: fixed; pointer-events: none; z-index: -1; }
 body::before {
   inset: -20%;
   background:
@@ -73,15 +73,6 @@ body::before {
     radial-gradient(34% 32% at 64% 82%, rgba(0, 221, 245, .34), transparent 70%),
     radial-gradient(26% 28% at 12% 86%, rgba(95, 255, 229, .22), transparent 70%);
   animation: aurora 22s ease-in-out infinite alternate;
-}
-body::after {
-  inset: 0;
-  background-image:
-    linear-gradient(rgba(130, 150, 255, .075) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(130, 150, 255, .075) 1px, transparent 1px);
-  background-size: 44px 44px;
-  -webkit-mask-image: radial-gradient(ellipse at 45% 40%, #000 25%, transparent 85%);
-  mask-image: radial-gradient(ellipse at 45% 40%, #000 25%, transparent 85%);
 }
 @keyframes aurora {
   from { transform: translate3d(-3%, -2%, 0) scale(1); }
@@ -309,8 +300,8 @@ body.fx-lite .topnav, body.fx-lite .needs, body.fx-lite .arch-panel { background
 .k-console::after, .k-siem-x::after, .sol-status { color: var(--on-light); background: var(--gms-aqua); }
 
 /* ---------- Resaltados: anillo de luz ---------- */
-.stage.picked .box.target:not(.zone):not(.extra) { box-shadow: 0 0 0 2px var(--gms-aqua), 0 0 28px -2px rgba(95, 255, 229, .65); }
-.stage.picked .pill.target, .stage.picked .device.target:not(.extra),
+.stage.picked .box.target:not(.zone):not(.extra) { box-shadow: 0 0 0 2px var(--gms-aqua); }
+.stage.picked .pill.target, .stage.picked .device.target:not(.extra) { box-shadow: 0 0 0 2px var(--night), 0 0 0 4px var(--gms-aqua); }
 .k-stage .device.on, .arch-stage .device.on { box-shadow: 0 0 0 2px var(--night), 0 0 0 4px var(--gms-aqua), 0 0 30px rgba(95, 255, 229, .6); }
 .k-stage .box.on:not(.device) { box-shadow: 0 0 0 2px var(--red), 0 0 28px -2px color-mix(in srgb, var(--red) 70%, transparent); }
 .q-stage .box.on:not(.device) { box-shadow: 0 0 0 2px var(--qc), 0 0 28px -2px color-mix(in srgb, var(--qc) 70%, transparent); }
@@ -340,23 +331,29 @@ body.fx-lite .topnav, body.fx-lite .needs, body.fx-lite .arch-panel { background
 .zoombar button:hover { background: rgba(130, 150, 255, .18); }
 .topnav .zoombar button:disabled { opacity: .38; cursor: default; background: transparent; }
 
-/* ---------- Paneles laterales ---------- */
+/* ---------- Paneles laterales integrados al lienzo ---------- */
 .needs, .arch-panel {
-  background: linear-gradient(180deg, rgba(36, 52, 122, .92), rgba(26, 39, 98, .94));
+  background: transparent;
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+  border-left: 0;
+  box-shadow: none;
+}
+.needs.drawer {
+  background: rgba(30, 44, 108, .96);
   -webkit-backdrop-filter: var(--frost); backdrop-filter: var(--frost);
   border-left: 1px solid rgba(140, 164, 255, .28);
   box-shadow: -30px 0 60px -38px rgba(72, 112, 255, .6);
 }
-.needs.drawer { background: rgba(30, 44, 108, .98); }
 .needs h1, .needs h2, .arch-panel h1, .ap-head h2, .m-atk h2, .list-view h1 {
   background: linear-gradient(95deg, #FFFFFF 25%, #9FF9EC 65%, #C4B0FF);
   -webkit-background-clip: text; background-clip: text; color: transparent;
 }
-.need:hover { box-shadow: var(--lift-hi); }
+.need:not(.on):hover { border-color: var(--gms-aqua); box-shadow: 0 0 0 1px var(--gms-aqua); }
+.need.on:hover { box-shadow: 0 0 0 1px var(--c); }
 .need.on {
   background: var(--spot) padding-box, linear-gradient(155deg, color-mix(in srgb, var(--c) 22%, #2E428C), #1F3072) padding-box, linear-gradient(135deg, var(--c), color-mix(in srgb, var(--c) 35%, transparent)) border-box;
   border-color: transparent;
-  box-shadow: 0 0 26px -6px color-mix(in srgb, var(--c) 80%, transparent);
+  box-shadow: none;
 }
 .need.on .dot::after { border-color: var(--on-light); }
 .need .dot { background: rgba(130, 150, 255, .12); box-shadow: inset 0 0 0 1.5px rgba(160, 180, 255, .65); }
@@ -444,9 +441,6 @@ html.fx-light {
     radial-gradient(34% 32% at 64% 82%, rgba(0, 200, 235, .2), transparent 70%),
     radial-gradient(26% 28% at 12% 86%, rgba(60, 220, 195, .18), transparent 70%);
 }
-.fx-light body::after {
-  background-image: linear-gradient(rgba(50, 70, 160, .09) 1px, transparent 1px), linear-gradient(90deg, rgba(50, 70, 160, .09) 1px, transparent 1px);
-}
 .fx-light .zone { background: linear-gradient(180deg, rgba(255, 255, 255, .68), rgba(226, 232, 255, .55)); border-color: #C3CCF0; box-shadow: inset 0 1px 0 #fff; }
 .fx-light :is(.zone-title b, .q-tile, .k-item, .a-pill, .zoombar, .zoombar button, .ap-vendor select, .k-bulk button, .sol-btn.ghost, .m-clear, .atk-ctrl button:not(.main)) { color: var(--text); }
 .fx-light :is(.q-tile.on) { color: #fff; }
@@ -497,8 +491,8 @@ html.fx-light {
 .fx-light .tab[aria-selected="true"], .fx-light .tab[aria-selected="true"]:is(:hover, :focus, :active) {
   color: #fff; background: linear-gradient(100deg, #004FDB, #5B34D6); box-shadow: 0 6px 16px -8px rgba(70, 60, 200, .8);
 }
-.fx-light .needs, .fx-light .arch-panel { background: linear-gradient(180deg, rgba(255, 255, 255, .92), rgba(240, 243, 255, .94)); border-left-color: #C9D1F1; box-shadow: -24px 0 50px -40px rgba(38, 54, 130, .6); }
-.fx-light .needs.drawer { background: rgba(255, 255, 255, .98); }
+.fx-light .needs, .fx-light .arch-panel { background: transparent; border-left-color: transparent; box-shadow: none; }
+.fx-light .needs.drawer { background: rgba(255, 255, 255, .96); border-left-color: #C9D1F1; box-shadow: -24px 0 50px -40px rgba(38, 54, 130, .6); }
 .fx-light :is(.needs h1, .needs h2, .arch-panel h1, .ap-head h2, .m-atk h2, .list-view h1) {
   background: linear-gradient(95deg, #0C1440 25%, #0050DB 65%, #5A2BC4); -webkit-background-clip: text; background-clip: text; color: transparent;
 }
@@ -677,18 +671,18 @@ html body .atk-result.stopped { border: 1px solid var(--safe); border-left: 4px 
 #stage.picked .link.on:not(.sflow), #stage .link.mgmt { stroke: var(--line); stroke-width: 1.75; }
 #stage.picked .link:not(.on):not(.mgmt):not(.sflow) { opacity: .3; }
 #stage.has-sflow .link:not(.sflow) { opacity: .34; }
-#stage .link.sflow { stroke: var(--c); stroke-width: var(--flow-width, 3.5); opacity: 1; fill: none; filter: drop-shadow(0 0 4px color-mix(in srgb, var(--c) 70%, transparent)); }
+#stage .link.sflow { stroke: var(--c); stroke-width: var(--flow-width, 3.5); opacity: 1; fill: none; }
 #stage.many-flows .link.sflow { filter: none; } /* sin resplandor, los carriles vecinos no se mezclan */
 #stage .link.sflow.sflow-dim { opacity: .14; }
 .flow-chip.flow-all { --c: var(--gms-aqua); }
 .flow-chip.flow-all::before { display: none; }
 .fx-light #stage .link.sflow, html.fx-light #stage .link.sflow { filter: none; }
 /* La consola de destino de la solución enfocada */
-#stage .box.extra.flow-dest { box-shadow: 0 0 0 2.5px var(--flow), 0 0 22px -2px var(--flow) !important; }
-#stage .citem.flow-dest { border-radius: 10px; outline: 2.5px solid var(--flow); outline-offset: 2px; box-shadow: 0 0 18px -2px var(--flow); }
+#stage .box.extra.flow-dest { box-shadow: 0 0 0 2.5px var(--flow) !important; }
+#stage .citem.flow-dest { border-radius: 10px; outline: 2.5px solid var(--flow); outline-offset: 2px; }
 #stage:not(.sim) .box.internet.target .fx-globe { filter: none; }
 /* VPN y MPLS por donde pasa el flujo: a plena vista y con su color */
-#stage:not(.sim) .box.flow-via { opacity: 1 !important; box-shadow: 0 0 0 2px var(--flow), 0 0 18px -4px var(--flow) !important; }
+#stage:not(.sim) .box.flow-via { opacity: 1 !important; box-shadow: 0 0 0 2px var(--flow) !important; }
 /* "Consola EDR/XDR" se muestra completo, en dos líneas si hace falta */
 #stage .citem[data-need="antimalware"] b, .list-view .citem b { white-space: normal; overflow: visible; text-overflow: clip; font-size: 11.5px; line-height: 1.12; }
 /* Selector de flujo en el panel */

@@ -30,8 +30,8 @@
   function routes() {
     const core = rect('core'), fw = rect('fw'), net = rect('internet'), nube = rect('nube'), saas = rect('saas'), cloud = rect('cloudsec');
     const X = core.cx; // eje central: core, firewall e Internet
-    // Salida a la consola en la nube: Internet → tarjeta "Consolas cloud de seguridad" (carril separado en x=1044)
-    const exitY = net.cy + 50, midX = 1044, saasMidX = 1030, nubeMidX = 1016;
+    // Salida a la consola en la nube: Internet → tarjeta "Consolas cloud de seguridad" (carril sin cruces en x=1026)
+    const exitY = net.cy + 50, midX = 1026, saasMidX = 1044, nubeMidX = 1016;
     const toCloud = [[X, net.b], [X, exitY], [midX, exitY], [midX, cloud.cy], [cloud.x, cloud.cy]];
     const upToCloud = [[[X, core.y], [X, fw.b]], [[X, fw.y], [X, net.b]], toCloud];
     // Ruta dedicada desde el borde inferior del switch (core) hasta la consola en sitio
@@ -77,11 +77,14 @@
       },
       // Datos de Nube pública (AWS / Azure / GCP) pasando primero por Internet hacia la consola en la nube
       nubeToCloud: () => [
-        [[nube.x, nube.cy], [nubeMidX, nube.cy], [nubeMidX, net.cy - 30], [net.r - 6, net.cy - 30]],
+        [[nube.x, nube.cy], [nubeMidX, nube.cy], [nubeMidX, net.cy - 30], [X, net.cy - 30]],
         toCloud,
       ],
-      // Datos de Microsoft 365 / Google Workspace hacia la consola en la nube (carril propio en x=1030)
-      saasToCloud: () => [[[saas.x, saas.cy], [saasMidX, saas.cy], [saasMidX, cloud.cy], [cloud.x, cloud.cy]]],
+      // Datos de Microsoft 365 / Google Workspace pasando primero por Internet hacia la consola en la nube (carril en x=1044)
+      saasToCloud: () => [
+        [[saas.x, saas.cy], [saasMidX, saas.cy], [saasMidX, net.cy + 20], [X, net.cy + 20]],
+        toCloud,
+      ],
       // Entrada desde Internet → firewall → switch (core) hasta una consola en sitio
       internetToBox(id) {
         return [[[X, net.b], [X, fw.y]], [[X, fw.b], [X, core.y]], switchToConsole(rect(id))];

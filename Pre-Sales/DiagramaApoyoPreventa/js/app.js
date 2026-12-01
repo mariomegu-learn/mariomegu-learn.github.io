@@ -159,8 +159,8 @@
     { a: 'mpls', b: 'fw', r: 'vh', dy: -10, flow: true },
     { a: 'internet', b: 'fw', r: 'v', flow: true },
     { a: 'internet', b: 'nube', r: 'hvh', dyA: -30, midX: 1016 },
-    { a: 'internet', b: 'saas', r: 'hvh', dyA: 20, midX: 1030 },
-    { a: 'internet', b: 'cloudsec', r: 'hvh', dyA: 50, midX: 1044 },
+    { a: 'internet', b: 'saas', r: 'hvh', dyA: 20, midX: 1044 },
+    { a: 'internet', b: 'cloudsec', r: 'hvh', dyA: 50, midX: 1026 },
     { a: 'fw', b: 'dmz', r: 'h', arrow: true },
     { a: 'fw', b: 'core', r: 'v', flow: true },
     ...['v10', 'v20', 'v30', 'v40', 'v50', 'v60'].map((v) => ({ a: 'core', b: v, r: 'bus', busY: BUS_Y })),
@@ -196,7 +196,7 @@
       case 'h':   return [[A.r, B.cy], [B.x - 2, B.cy]];
       case 'vh': { const y = B.cy + (l.dy || 0); return [[A.cx, A.b], [A.cx, y], [B.x, y]]; }
       case 'uh': { const y = B.cy + (l.dy || 0); return [[A.cx, A.y], [A.cx, y], [B.x, y]]; }
-      case 'hvh': { const y1 = A.cy + (l.dyA || 0); return [[A.r - 6, y1], [l.midX, y1], [l.midX, B.cy], [B.x, B.cy]]; }
+      case 'hvh': { const y1 = A.cy + (l.dyA || 0); return [[A.cx, y1], [l.midX, y1], [l.midX, B.cy], [B.x, B.cy]]; }
       case 'bus': return [[A.cx, A.b], [A.cx, l.busY], [B.cx, l.busY], [B.cx, B.y]];
       case 'core-slot': return coreToSlotPoints(A, B, l.slot);
     }
@@ -324,7 +324,7 @@
           el.className = `citem extra c-${n.color}`;
           el.dataset.need = n.id;
           el.title = `${c.title}: ${c.sub}`;
-          el.innerHTML = `<span class="logo"><img src="${iconUrl(c.icon)}" alt=""></span><span><b></b>${opt}</span>`;
+          el.innerHTML = `<span class="logo"><img src="${iconUrl(c.icon)}" alt=""></span><span><b></b></span>`;
           el.querySelector('b').textContent = c.short || n.short;
           cloudGrid.appendChild(el);
           saasExtras++;
