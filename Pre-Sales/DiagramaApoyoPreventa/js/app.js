@@ -1167,9 +1167,35 @@
   };
   addTab('inicio', 'Inicio', 'home', 'home', document.getElementById('tabsHome')); // siempre visible
   NEEDS.forEach((n) => addTab(n.id, n.tab || n.name, n.icon));
+  document.querySelectorAll('#navExtra a.tab').forEach((a) => { tabBtns[a.getAttribute('href').slice(1)] = a; });
   tabSelect.append(new Option('Soluciones…', ''));
   NEEDS.forEach((n) => tabSelect.append(new Option(n.tab || n.name, n.id)));
   tabSelect.addEventListener('change', () => { location.hash = '#' + (tabSelect.value || 'inicio'); });
+
+  const INFO_PAGES = {
+    'sobre-mi': {
+      title: 'Sobre mí · Mario Mendoza',
+      icon: 'administrator-male',
+      tag: 'Perfil Preventa',
+      desc: 'Especialista en preventa de ciberseguridad, diseño de arquitecturas de red y acompañamiento técnico en soluciones EDR/XDR, PAM, gestión de vulnerabilidades, seguridad de correo y backup.',
+      items: ['Arquitectura de soluciones', 'Dimensionamiento técnico', 'Pruebas de concepto (PoC)', 'Presentaciones ejecutivas'],
+      link: { label: 'Ver CV completo', href: '../../CV/index.html' },
+    },
+    'proceso-preventa': {
+      title: 'Proceso preventa',
+      icon: 'layers',
+      tag: 'Metodología',
+      desc: 'Flujo de trabajo para acompañar cada oportunidad comercial desde el levantamiento inicial hasta la propuesta técnica.',
+      items: ['1. Descubrimiento AS‑IS', '2. Mapeo de necesidades', '3. Diseño de arquitectura', '4. Demo / PoC', '5. Propuesta y alcance'],
+    },
+    disponibilidad: {
+      title: 'Mi disponibilidad',
+      icon: 'checklist',
+      tag: 'Agenda',
+      desc: 'Espacios para sesiones de levantamiento, revisión de arquitecturas, acompañamiento con clientes y demostraciones técnicas.',
+      items: ['Lunes a viernes · Horario laboral', 'Sesiones de descubrimiento', 'Revisión de propuestas', 'Soporte a presentaciones'],
+    },
+  };
 
   /* =====================================================================
    * ARQUITECTURA DE CADA SOLUCIÓN (pestañas del menú)
@@ -2509,17 +2535,42 @@
     solView.appendChild(card);
   }
 
+  function renderInfoPage(info) {
+    solView.innerHTML = '';
+    solView.classList.remove('arch-view');
+    arch.stage = null;
+    const card = document.createElement('article');
+    card.className = 'sol-card';
+    card.innerHTML = `
+      <span class="ico"><img src="${iconUrl(info.icon)}" alt=""></span>
+      <span class="sol-status"></span>
+      <h1></h1><p class="desc"></p>
+      <div class="sol-comps"></div>
+      <div class="sol-actions">
+        ${info.link ? `<a class="sol-btn" href="${info.link.href}" target="_blank" rel="noopener">${info.link.label}</a>` : ''}
+        <button class="sol-btn ghost" data-act="home">Volver a Inicio</button>
+      </div>`;
+    card.querySelector('.sol-status').textContent = info.tag;
+    card.querySelector('h1').textContent = info.title;
+    card.querySelector('.desc').textContent = info.desc;
+    const comps = card.querySelector('.sol-comps');
+    (info.items || []).forEach((txt) => comps.appendChild(h('span', null, txt)));
+    card.querySelector('[data-act="home"]').addEventListener('click', () => { location.hash = '#inicio'; });
+    solView.appendChild(card);
+  }
+
   function route() {
     const id = (location.hash || '#inicio').slice(1);
     const need = NEEDS.find((n) => n.id === id);
-    const current = need ? id : 'inicio';
+    const info = !need ? INFO_PAGES[id] : null;
+    const current = need || info ? id : 'inicio';
     if (!need) { archStop(); arch.stage = null; }
     for (const [k, a] of Object.entries(tabBtns)) a.setAttribute('aria-selected', String(k === current));
-    tabSelect.value = need ? id : '';
-    document.body.classList.toggle('on-solution', !!need);
+    tabSelect.value = need || info ? id : '';
+    document.body.classList.toggle('on-solution', !!(need || info));
     setDrawer(false);
-    if (need) {
-      renderSolution(need);
+    if (need || info) {
+      if (need) renderSolution(need); else renderInfoPage(info);
       solView.hidden = false;
       if (arch.stage) { fitArch(); arch.draw?.(); }
       viewport.hidden = true;

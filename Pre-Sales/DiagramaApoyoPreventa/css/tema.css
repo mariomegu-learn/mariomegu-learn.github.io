@@ -710,8 +710,10 @@ html body .atk-result.stopped { border: 1px solid var(--safe); border-left: 4px 
  * Menú "Soluciones Preventa" por niveles (js/menu.js)
  * ===================================================================== */
 .topnav.has-solmenu .tabs { display: none; }
-.solmenu { position: relative; flex: none; margin-right: auto; }
-body.mode-mobile .solmenu { display: none; }
+.solmenu { position: relative; flex: none; }
+.nav-extra { display: flex; align-items: center; gap: 2px; margin-right: auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.nav-extra::-webkit-scrollbar { display: none; }
+body.mode-mobile .solmenu, body.mode-mobile .nav-extra { display: none; }
 .solmenu-btn {
   display: inline-flex; align-items: center; gap: 9px; height: 38px; padding: 0 13px; border-radius: 10px; cursor: pointer; white-space: nowrap;
   font-size: 14px; font-weight: 600; color: var(--text-2); background: transparent; border: 1px solid var(--glass-edge);

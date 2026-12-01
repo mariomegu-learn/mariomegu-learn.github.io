@@ -111,12 +111,16 @@
 
   /* ---------- Celular: selector del sistema con los mismos grupos ---------- */
   if (select) {
+    const infoOpts = [...document.querySelectorAll('#navExtra a.tab')].map((a) => [a.getAttribute('href').slice(1), a.textContent.trim()]);
+    const infoGroup = document.createElement('optgroup');
+    infoGroup.label = 'Información';
+    infoOpts.forEach(([id, label]) => infoGroup.append(new Option(label, id)));
     select.replaceChildren(new Option(TITLE, ''), ...groups.map((group) => {
       const optgroup = document.createElement('optgroup');
       optgroup.label = group.tier;
       group.items.forEach(([id, label]) => optgroup.append(new Option(label, id)));
       return optgroup;
-    }));
+    }), ...(infoOpts.length ? [infoGroup] : []));
     select.setAttribute('aria-label', TITLE);
   }
 
@@ -131,7 +135,8 @@
     currentName.textContent = active || '';
     currentName.hidden = !active;
     button.setAttribute('aria-label', active ? `${TITLE}: ${active}` : TITLE);
-    if (select) select.value = active ? id : '';
+    const isInfo = !!document.querySelector(`#navExtra a[href="#${id}"]`);
+    if (select) select.value = (active || isInfo) ? id : '';
     close(false);
   }
   addEventListener('hashchange', sync);
