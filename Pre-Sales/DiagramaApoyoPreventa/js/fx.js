@@ -225,18 +225,7 @@
     refresh();
   }
 
-  let downAt = null;
-  addEventListener('pointerdown', (e) => { downAt = { x: e.clientX, y: e.clientY }; }, true);
-  // Clic en bloques desactivado para el mapa principal (#stage); se mantiene solo en vistas de arquitectura
-  addEventListener('click', (e) => {
-    const stage = archStage();
-    if (!stage || !stage.contains(e.target)) return;
-    if (downAt && Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 6) return;
-    if (e.target.closest('button, a, select, input, .k-chip, .needs, .atk-mark, .atk-label')) return;
-    const box = e.target.closest('.box:not(.zone):not(.k-dmzzone)');
-    if (!box || box === traced) { stopTrace(); refresh(); return; }
-    trace(stage, box);
-  });
+  // Selección de elementos del mapa desactivada en todas las arquitecturas
 
   /* ---------- 6. Recorrido guiado ----------
    * ESTADO: oculto. El código se conserva completo; para volver a mostrar el botón

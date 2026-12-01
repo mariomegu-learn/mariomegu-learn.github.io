@@ -187,7 +187,7 @@ body::before {
 .stage.fx-focus path.link:not(.fx-lit), .arch-stage.fx-focus path.a-line:not(.fx-lit) { opacity: .1 !important; }
 .stage.fx-focus path.link.fx-lit, .arch-stage.fx-focus path.a-line.fx-lit { opacity: 1 !important; stroke-width: 3.5; }
 .arch-stage.fx-focus .a-pill { opacity: .3; }
-.arch-stage .box:not(.zone):not(.k-dmzzone) { cursor: pointer; }
+.stage .box:not(.zone):not(.k-dmzzone), .arch-stage .box:not(.zone):not(.k-dmzzone) { cursor: default; }
 
 /* ---------- Barra de herramientas y subtítulo ---------- */
 .fx-tools { margin-left: auto; display: flex; align-items: center; gap: 6px; flex: none; }
