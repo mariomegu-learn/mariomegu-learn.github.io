@@ -111,7 +111,10 @@
 
   /* ---------- Celular: selector del sistema con los mismos grupos ---------- */
   if (select) {
-    const infoOpts = [...document.querySelectorAll('#navExtra a.tab')].map((a) => [a.getAttribute('href').slice(1), a.textContent.trim()]);
+    const infoOpts = [...document.querySelectorAll('#navExtra a.tab')].map((a) => {
+      const href = a.getAttribute('href');
+      return [href.startsWith('#') ? href.slice(1) : 'disponibilidad', a.textContent.trim()];
+    });
     const infoGroup = document.createElement('optgroup');
     infoGroup.label = 'Información';
     infoOpts.forEach(([id, label]) => infoGroup.append(new Option(label, id)));

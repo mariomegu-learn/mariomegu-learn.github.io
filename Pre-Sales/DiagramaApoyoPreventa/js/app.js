@@ -1167,7 +1167,7 @@
   };
   addTab('inicio', 'Inicio', 'home', 'home', document.getElementById('tabsHome')); // siempre visible
   NEEDS.forEach((n) => addTab(n.id, n.tab || n.name, n.icon));
-  document.querySelectorAll('#navExtra a.tab').forEach((a) => { tabBtns[a.getAttribute('href').slice(1)] = a; });
+  document.querySelectorAll('#navExtra a.tab[href^="#"]').forEach((a) => { tabBtns[a.getAttribute('href').slice(1)] = a; });
   tabSelect.append(new Option('Soluciones…', ''));
   NEEDS.forEach((n) => tabSelect.append(new Option(n.tab || n.name, n.id)));
   tabSelect.addEventListener('change', () => { location.hash = '#' + (tabSelect.value || 'inicio'); });
@@ -1182,18 +1182,16 @@
       link: { label: 'Ver CV completo', href: '../../CV/index.html' },
     },
     'proceso-preventa': {
-      title: 'Proceso preventa',
-      icon: 'layers',
-      tag: 'Metodología',
-      desc: 'Flujo de trabajo para acompañar cada oportunidad comercial desde el levantamiento inicial hasta la propuesta técnica.',
-      items: ['1. Descubrimiento AS‑IS', '2. Mapeo de necesidades', '3. Diseño de arquitectura', '4. Demo / PoC', '5. Propuesta y alcance'],
+      title: 'Estrategia y proceso Preventa',
+      pdf: `${ASSET_BASE}estrategia-proceso-preventa.pdf`,
     },
     disponibilidad: {
       title: 'Mi disponibilidad',
       icon: 'checklist',
-      tag: 'Agenda',
-      desc: 'Espacios para sesiones de levantamiento, revisión de arquitecturas, acompañamiento con clientes y demostraciones técnicas.',
-      items: ['Lunes a viernes · Horario laboral', 'Sesiones de descubrimiento', 'Revisión de propuestas', 'Soporte a presentaciones'],
+      tag: 'Agenda · Microsoft Bookings',
+      desc: 'Reserva directamente un espacio en mi calendario para sesiones de descubrimiento AS‑IS, diseño de arquitectura, demostraciones técnicas o acompañamiento con clientes. (Microsoft Bookings no permite incrustarse en iframe por políticas de seguridad de Microsoft, por lo que el botón abre tu agenda oficial).',
+      items: ['Descubrimiento AS‑IS', 'Revisión de arquitectura', 'Demo técnica / PoC', 'Acompañamiento comercial'],
+      link: { label: 'Agendar en Microsoft Bookings', href: 'https://outlook.office.com/bookwithme/user/68e7e56cbb494f5eb12e03416097c4f6@gmsseguridad.com?anonymous&ep=bwmEmailSignature' },
     },
   };
 
@@ -2535,7 +2533,103 @@
     solView.appendChild(card);
   }
 
+  let pdfJsPromise = null;
+  function loadPdfJs() {
+    if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+    if (pdfJsPromise) return pdfJsPromise;
+    pdfJsPromise = new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+      s.onload = () => {
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+        resolve(window.pdfjsLib);
+      };
+      s.onerror = () => reject(new Error('No se pudo cargar PDF.js'));
+      document.head.appendChild(s);
+    });
+    return pdfJsPromise;
+  }
+
+  function renderPdfViewer(info) {
+    solView.innerHTML = '';
+    solView.classList.remove('arch-view');
+    arch.stage = null;
+    const wrap = h('section', 'pdf-viewer');
+    wrap.innerHTML = `
+      <header class="pdf-bar">
+        <h1></h1>
+        <div class="pdf-ctrl">
+          <button type="button" data-act="prev" disabled>← Anterior</button>
+          <span class="pdf-page-info" data-role="info">Cargando…</span>
+          <button type="button" data-act="next" disabled>Siguiente →</button>
+          <button type="button" data-act="zout" title="Alejar">−</button>
+          <button type="button" data-act="zin" title="Acercar">+</button>
+          <a class="pdf-dl" href="${info.pdf}" download>Descargar PDF</a>
+          <button type="button" data-act="home">Volver a Inicio</button>
+        </div>
+      </header>
+      <div class="pdf-stage" data-role="stage">
+        <div class="pdf-msg">Cargando documento…</div>
+      </div>`;
+    wrap.querySelector('h1').textContent = info.title;
+    wrap.querySelector('[data-act="home"]').addEventListener('click', () => { location.hash = '#inicio'; });
+    solView.appendChild(wrap);
+
+    const stageEl = wrap.querySelector('[data-role="stage"]');
+    const infoEl = wrap.querySelector('[data-role="info"]');
+    const prevBtn = wrap.querySelector('[data-act="prev"]');
+    const nextBtn = wrap.querySelector('[data-act="next"]');
+    let pdfDoc = null, pageNum = 1, zoomFactor = 1, rendering = false;
+
+    const renderPage = async () => {
+      if (!pdfDoc || rendering) return;
+      rendering = true;
+      prevBtn.disabled = pageNum <= 1;
+      nextBtn.disabled = pageNum >= pdfDoc.numPages;
+      infoEl.textContent = `Página ${pageNum} de ${pdfDoc.numPages}`;
+      try {
+        const page = await pdfDoc.getPage(pageNum);
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const fitW = Math.max(360, stageEl.clientWidth - 36);
+        const baseVp = page.getViewport({ scale: 1 });
+        const autoScale = (fitW / baseVp.width) * zoomFactor;
+        const vp = page.getViewport({ scale: autoScale * dpr });
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(vp.width);
+        canvas.height = Math.round(vp.height);
+        canvas.style.width = Math.round(vp.width / dpr) + 'px';
+        canvas.style.height = Math.round(vp.height / dpr) + 'px';
+        await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
+        stageEl.replaceChildren(canvas);
+        stageEl.scrollTop = 0;
+      } finally {
+        rendering = false;
+      }
+    };
+
+    prevBtn.addEventListener('click', () => { if (pageNum > 1) { pageNum--; renderPage(); } });
+    nextBtn.addEventListener('click', () => { if (pdfDoc && pageNum < pdfDoc.numPages) { pageNum++; renderPage(); } });
+    wrap.querySelector('[data-act="zout"]').addEventListener('click', () => { zoomFactor = Math.max(0.6, zoomFactor - 0.15); renderPage(); });
+    wrap.querySelector('[data-act="zin"]').addEventListener('click', () => { zoomFactor = Math.min(1.8, zoomFactor + 0.15); renderPage(); });
+
+    loadPdfJs()
+      .then((lib) => lib.getDocument(info.pdf).promise)
+      .then((doc) => { pdfDoc = doc; return renderPage(); })
+      .catch(() => {
+        infoEl.textContent = 'Visor nativo';
+        prevBtn.hidden = nextBtn.hidden = true;
+        wrap.querySelector('[data-act="zout"]').hidden = true;
+        wrap.querySelector('[data-act="zin"]').hidden = true;
+        const frame = document.createElement('iframe');
+        frame.className = 'pdf-frame';
+        frame.src = info.pdf;
+        frame.title = info.title;
+        stageEl.replaceChildren(frame);
+      });
+  }
+
   function renderInfoPage(info) {
+    if (info.pdf) { renderPdfViewer(info); return; }
     solView.innerHTML = '';
     solView.classList.remove('arch-view');
     arch.stage = null;
