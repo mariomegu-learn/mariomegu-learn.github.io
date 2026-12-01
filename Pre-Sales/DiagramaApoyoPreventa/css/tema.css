@@ -309,20 +309,20 @@ body.fx-lite .topnav, body.fx-lite .needs, body.fx-lite .arch-panel { background
 .k-stage.opt-a .box[data-opt="a"], .k-stage.opt-b .box[data-opt="b"],
 .k-stage.siem-cloud .box[data-siem="cloud"], .k-stage.siem-on .box[data-siem="on"] { box-shadow: 0 0 0 2px var(--gms-aqua), 0 0 24px -4px rgba(95, 255, 229, .6); }
 
-/* ---------- Menú superior ---------- */
+/* ---------- Menú superior integrado al lienzo ---------- */
 .topnav {
-  background: rgba(30, 45, 108, .85);
-  -webkit-backdrop-filter: var(--frost); backdrop-filter: var(--frost);
-  border-bottom: 1px solid transparent;
-  border-image: linear-gradient(90deg, transparent, var(--gms-aqua) 22%, var(--gms-blue) 52%, var(--ai-violet) 80%, transparent) 1;
-  box-shadow: 0 12px 34px -22px rgba(95, 255, 229, .55);
+  background: transparent;
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+  border-bottom: 0;
+  border-image: none;
+  box-shadow: none;
 }
 .nav-brand { border-right-color: var(--glass-edge); }
 .tab { color: var(--text-2); }
 .tab:hover { color: #fff; background: rgba(130, 150, 255, .14); }
 .tab[aria-selected="true"] {
   color: #fff; background: linear-gradient(100deg, #004FDB, #5B34D6);
-  box-shadow: inset 0 0 0 1px rgba(95, 255, 229, .55), 0 0 22px -4px rgba(91, 100, 255, .95);
+  box-shadow: inset 0 0 0 1px rgba(95, 255, 229, .55);
 }
 .tab-sep { background: var(--glass-edge); }
 .zoombar, .topnav .zoombar, body.mode-mobile .tab-select { background: var(--ink); border-color: var(--glass-edge); box-shadow: none; color: #fff; }
@@ -485,11 +485,11 @@ html.fx-light {
 .fx-light :is(.k-console::after, .k-siem-x::after, .sol-status) { color: #fff; }
 
 /* Menú y paneles */
-.fx-light .topnav { background: rgba(255, 255, 255, .86); box-shadow: 0 12px 30px -24px rgba(38, 54, 130, .7); }
+.fx-light .topnav { background: transparent; box-shadow: none; }
 .fx-light .tab:hover { color: var(--text); background: #E9EDFF; }
 /* La activa conserva su fondo al pasar el mouse o volver a pulsarla (si no, queda blanco sobre blanco) */
 .fx-light .tab[aria-selected="true"], .fx-light .tab[aria-selected="true"]:is(:hover, :focus, :active) {
-  color: #fff; background: linear-gradient(100deg, #004FDB, #5B34D6); box-shadow: 0 6px 16px -8px rgba(70, 60, 200, .8);
+  color: #fff; background: linear-gradient(100deg, #004FDB, #5B34D6); box-shadow: none;
 }
 .fx-light .needs, .fx-light .arch-panel { background: transparent; border-left-color: transparent; box-shadow: none; }
 .fx-light .needs.drawer { background: rgba(255, 255, 255, .96); border-left-color: #C9D1F1; box-shadow: -24px 0 50px -40px rgba(38, 54, 130, .6); }
