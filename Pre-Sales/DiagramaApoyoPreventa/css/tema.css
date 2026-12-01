@@ -9,10 +9,10 @@
 @property --spin { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
 
 :root {
-  --night: #142361;
+  --night: #00205D;
   --ink: #22347A;
   --ink-2: #2C4090;
-  --gms-blue: #005CFF;
+  --gms-blue: #005BFD;
   --gms-aqua: #5FFFE5;
   --ai-violet: #8B5CF6;
 
@@ -62,17 +62,25 @@
 * { scrollbar-color: rgba(139, 92, 246, .55) transparent; scrollbar-width: thin; }
 h1, h2, h3, .zone-title b { font-family: var(--font-head); letter-spacing: -.025em; }
 
-/* ---------- Fondo: aurora y rejilla ---------- */
-body { background: var(--night); color: var(--text); }
+/* ---------- Fondo: degradado #00205D -> #005BFD y aurora ---------- */
+body {
+  background-color: #00205D;
+  background-image:
+    radial-gradient(65% 70% at 32% 28%, rgba(0, 91, 253, .55) 0%, rgba(0, 62, 180, .26) 45%, transparent 78%),
+    radial-gradient(50% 55% at 78% 72%, rgba(0, 91, 253, .3) 0%, transparent 72%),
+    linear-gradient(145deg, #001744 0%, #00205D 42%, #00389E 78%, #005BFD 100%);
+  background-attachment: fixed;
+  color: var(--text);
+}
 body::before { content: ""; position: fixed; pointer-events: none; z-index: -1; }
 body::before {
   inset: -20%;
   background:
-    radial-gradient(38% 34% at 18% 22%, rgba(40, 128, 255, .62), transparent 70%),
-    radial-gradient(30% 30% at 78% 18%, rgba(158, 116, 255, .5), transparent 70%),
-    radial-gradient(34% 32% at 64% 82%, rgba(0, 221, 245, .34), transparent 70%),
-    radial-gradient(26% 28% at 12% 86%, rgba(95, 255, 229, .22), transparent 70%);
-  animation: aurora 22s ease-in-out infinite alternate;
+    radial-gradient(45% 40% at 22% 26%, rgba(0, 91, 253, .38), transparent 72%),
+    radial-gradient(38% 36% at 74% 74%, rgba(0, 32, 93, .52), transparent 74%),
+    radial-gradient(28% 28% at 72% 20%, rgba(139, 92, 246, .22), transparent 72%),
+    radial-gradient(26% 26% at 24% 82%, rgba(95, 255, 229, .14), transparent 72%);
+  animation: aurora 24s ease-in-out infinite alternate;
 }
 @keyframes aurora {
   from { transform: translate3d(-3%, -2%, 0) scale(1); }
@@ -179,7 +187,7 @@ body::before {
 .stage.fx-focus path.link:not(.fx-lit), .arch-stage.fx-focus path.a-line:not(.fx-lit) { opacity: .1 !important; }
 .stage.fx-focus path.link.fx-lit, .arch-stage.fx-focus path.a-line.fx-lit { opacity: 1 !important; stroke-width: 3.5; }
 .arch-stage.fx-focus .a-pill { opacity: .3; }
-.stage .box:not(.zone):not(.k-dmzzone), .arch-stage .box:not(.zone):not(.k-dmzzone) { cursor: pointer; }
+.arch-stage .box:not(.zone):not(.k-dmzzone) { cursor: pointer; }
 
 /* ---------- Barra de herramientas y subtítulo ---------- */
 .fx-tools { margin-left: auto; display: flex; align-items: center; gap: 6px; flex: none; }
@@ -666,8 +674,9 @@ html body .atk-result.stopped { border: 1px solid var(--safe); border-left: 4px 
 /* =====================================================================
  * Flujos de datos de Inicio (js/flows.js): uno por necesidad seleccionada, hasta su consola
  * ===================================================================== */
-/* Los flujos genéricos anteriores se ocultan; el resto de conexiones queda neutro */
+/* Sin necesidades seleccionadas, todas las troncales base muestran tráfico de red; con necesidades activas, toman el color de cada solución */
 #stage:not(.sim) .link.flow:not(.sflow) { display: none !important; }
+#stage:not(.sim):not(.has-sflow) .link:not(.mgmt):not(.flow) { stroke: rgba(150, 200, 255, .72); }
 #stage.picked .link.on:not(.sflow), #stage .link.mgmt { stroke: var(--line); stroke-width: 1.75; }
 #stage.picked .link:not(.on):not(.mgmt):not(.sflow) { opacity: .3; }
 #stage.has-sflow .link:not(.sflow) { opacity: .34; }
@@ -678,7 +687,7 @@ html body .atk-result.stopped { border: 1px solid var(--safe); border-left: 4px 
 .flow-chip.flow-all::before { display: none; }
 .fx-light #stage .link.sflow, html.fx-light #stage .link.sflow { filter: none; }
 /* La consola de destino de la solución enfocada */
-#stage .box.extra.flow-dest { box-shadow: 0 0 0 2.5px var(--flow) !important; }
+#stage .box.extra.flow-dest { border: 2px solid var(--flow); background: var(--spot) padding-box, var(--fill) padding-box; box-shadow: none !important; }
 #stage .citem.flow-dest { border-radius: 10px; outline: 2.5px solid var(--flow); outline-offset: 2px; }
 #stage:not(.sim) .box.internet.target .fx-globe { filter: none; }
 /* VPN y MPLS por donde pasa el flujo: a plena vista y con su color */

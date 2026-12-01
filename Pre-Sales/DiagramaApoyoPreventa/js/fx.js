@@ -39,7 +39,13 @@
   let lite = false;
 
   function isSolutionFlow(p, svg) {
-    if (!p.matches(svg.classList.contains('links') ? HOME_FLOWS : ARCH_FLOWS)) return false;
+    if (svg.classList.contains('links')) {
+      const stageEl = $('#stage');
+      if (stageEl?.classList.contains('sim')) return false;
+      if (stageEl?.classList.contains('has-sflow')) return p.matches(HOME_FLOWS);
+      return p.matches('.link:not(.mgmt):not(.flow)') && p.dataset.b !== 'cloudsec';
+    }
+    if (!p.matches(ARCH_FLOWS)) return false;
     // Un requisito formado solo por negaciones (p. ej. "!KSMG") es el recorrido sin la solución
     const req = (p.dataset.p || '').trim().split(/\s+/).filter(Boolean);
     return p.classList.contains('on') || !req.length || !req.every((t) => t.startsWith('!'));
@@ -221,10 +227,10 @@
 
   let downAt = null;
   addEventListener('pointerdown', (e) => { downAt = { x: e.clientX, y: e.clientY }; }, true);
+  // Clic en bloques desactivado para el mapa principal (#stage); se mantiene solo en vistas de arquitectura
   addEventListener('click', (e) => {
-    const stage = activeStage();
+    const stage = archStage();
     if (!stage || !stage.contains(e.target)) return;
-    // Un arrastre del diagrama no cuenta como clic; etiquetas, botones y el panel conservan su función
     if (downAt && Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 6) return;
     if (e.target.closest('button, a, select, input, .k-chip, .needs, .atk-mark, .atk-label')) return;
     const box = e.target.closest('.box:not(.zone):not(.k-dmzzone)');
@@ -382,7 +388,8 @@
   const liteButton = button('fx-lite', 'Efectos', '', () => setLite(!lite));
   const presentButton = button('fx-present', 'Presentar', '', () => setPresenting(!presenting()));
   const tools = ui('div', 'fx-tools');
-  const themeButton = button('fx-theme', '', '', () => setTheme(!isLight(), true));
+  const themeButton = button('fx-theme', '', '', () => {});
+  themeButton.hidden = true; // tema claro desactivado: solo modo oscuro
   liteButton.hidden = !LITE_BUTTON_ENABLED;
   /* ---------- 8. Panel lateral ---------- */
   // El mismo botón oculta y muestra el panel de la vista: necesidades en Inicio, opciones en las soluciones.
@@ -460,26 +467,13 @@
     syncUI();
   }
 
-  /* ---------- 7. Tema claro u oscuro ---------- */
-  const THEME_KEY = 'gms-v4-tema';
+  /* ---------- 7. Tema oscuro único ---------- */
   const root = document.documentElement;
-  const isLight = () => root.classList.contains('fx-light');
-  function setTheme(light, remember) {
-    setClass(root, 'fx-light', light);
-    // El logo cambia a la versión positiva sobre fondo claro
-    $('.nav-brand img')?.setAttribute('src', light ? 'assets/logo-gms.png' : 'assets/logo-gms-blanco.png');
-    $('meta[name="theme-color"]')?.setAttribute('content', light ? '#EEF2FF' : '#142361');
-    const label = light ? 'Cambiar a tema oscuro' : 'Cambiar a tema claro';
-    setText(themeButton, light ? '☾' : '☀');
-    themeButton.setAttribute('aria-label', label);
-    themeButton.title = label;
-    if (remember) { try { localStorage.setItem(THEME_KEY, light ? 'claro' : 'oscuro'); } catch (_) {} }
-    refresh(); // los pulsos vuelven a leer los colores
-  }
-  function savedTheme() {
-    const asked = new URLSearchParams(location.search).get('tema');
-    if (asked) return asked;
-    try { return localStorage.getItem(THEME_KEY); } catch (_) { return null; }
+  function setTheme() {
+    setClass(root, 'fx-light', false);
+    $('.nav-brand img')?.setAttribute('src', 'assets/logo-gms-blanco.png');
+    $('meta[name="theme-color"]')?.setAttribute('content', '#00205D');
+    refresh();
   }
 
   /* ---------- 4. Efectos reducidos ----------
@@ -559,7 +553,7 @@
   addEventListener('transitionend', (e) => { if (e.target.matches?.('path.link, path.a-line')) refresh(); });
   reduced.addEventListener('change', () => setLite(reduced.matches));
 
-  setTheme(savedTheme() === 'claro', false);
+  setTheme();
   // Con "reducir movimiento" en el sistema, la vista arranca con los efectos reducidos
   setLite(reduced.matches);
 })();
