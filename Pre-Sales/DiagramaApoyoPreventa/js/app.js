@@ -438,7 +438,25 @@
     stage.classList.toggle('has-extras', !!stage.querySelector('.box.extra'));
   }
 
-  /* Resaltado al pasar el cursor desactivado */
+  /* ---------------- Resaltado al pasar el cursor ---------------- */
+  stage.addEventListener('mouseover', (e) => {
+    const el = e.target.closest('.box[data-id]');
+    if (!el || el.classList.contains('zone')) return;
+    const id = el.dataset.id;
+    stage.classList.add('focus');
+    el.classList.add('hl');
+    layer.querySelectorAll('path').forEach((p) => {
+      if (p.dataset.a === id || p.dataset.b === id) {
+        p.classList.add('hl');
+        node(p.dataset.a === id ? p.dataset.b : p.dataset.a)?.classList.add('hl');
+      }
+    });
+  });
+  stage.addEventListener('mouseout', (e) => {
+    if (e.relatedTarget && e.target.closest('.box[data-id]')?.contains(e.relatedTarget)) return;
+    stage.classList.remove('focus');
+    stage.querySelectorAll('.hl').forEach((x) => x.classList.remove('hl'));
+  });
   /* =====================================================================
    * DISEÑO RESPONSIVO EN TRES NIVELES
    *  desktop  ≥ 1200 px y horizontal → diagrama completo + panel de necesidades a la derecha
@@ -1283,17 +1301,15 @@
       ...['r-win', 'r-lin', 'r-app'].map((p) => ['eng-res-' + p.slice(2), [[eng.r, engRow.cy], [trunk, engRow.cy], [trunk, P('res', p).cy], [res.x, P('res', p).cy]], 'end']),
     ];
     g.innerHTML = '';
-    const poly = L.map(([, pts, , kind]) => ({ pts, priority: kind ? 0 : 1 }));
-    const hops = findHops(poly);
-    L.forEach(([id, pts, arrow, kind], idx) => {
+    for (const [id, pts, arrow, kind] of L) {
       const p = document.createElementNS(svgNS, 'path');
-      p.setAttribute('d', roundPath(pts, 10, hops[idx]));
+      p.setAttribute('d', roundPath(pts));
       p.setAttribute('class', `link a-line${kind ? ' ' + kind : ''}`);
       p.dataset.l = id;
       if (arrow === 'end' || arrow === 'both') p.setAttribute('marker-end', 'url(#aArrow)');
       if (arrow === 'both') p.setAttribute('marker-start', 'url(#aArrow)');
       g.appendChild(p);
-    });
+    }
     paintArch();
   }
 
@@ -1657,8 +1673,6 @@
       p.setAttribute('d', roundPath(pts));
       p.setAttribute('class', `link a-line${kind ? ' ' + kind : ''}`);
       p.dataset.l = id;
-      p._pts = pts;
-      p._prio = kind === 'tele' || kind === 'api' ? 0 : 1;
       if (req) p.dataset.p = req;
       if (arrow === 'end' || arrow === 'both') p.setAttribute('marker-end', 'url(#kArrow)');
       if (arrow === 'both') p.setAttribute('marker-start', 'url(#kArrow)');
@@ -1688,9 +1702,6 @@
     const st = arch.stage;
     if (st) {
       st.querySelectorAll('[data-p]').forEach((e) => e.classList.toggle('hide', !meets(e.dataset.p)));
-      const vis = [...st.querySelectorAll('.arch-lines path')].filter((p) => !p.classList.contains('hide') && p._pts);
-      const hops = findHops(vis.map((p) => ({ pts: p._pts, priority: p._prio })));
-      vis.forEach((p, idx) => p.setAttribute('d', roundPath(p._pts, 10, hops[idx])));
       st.querySelectorAll('.k-chip').forEach((c) => c.classList.toggle('hide', !act.has(c.dataset.key)));
       st.classList.toggle('focusing', !!key);
       st.classList.toggle('xdr', xdr);
@@ -2360,8 +2371,6 @@
       p.setAttribute('d', roundPath(pts));
       p.setAttribute('class', `link a-line${kind ? ' ' + kind : ''}`);
       p.dataset.l = id;
-      p._pts = pts;
-      p._prio = kind === 'tele' || kind === 'api' || kind === 'mgmt' ? 0 : 1;
       if (req) p.dataset.p = req;
       if (arrow === 'end' || arrow === 'both') p.setAttribute('marker-end', `url(#${D.arrow})`);
       if (arrow === 'both') p.setAttribute('marker-start', `url(#${D.arrow})`);
@@ -2379,9 +2388,6 @@
     const st = arch.stage;
     if (st) {
       st.querySelectorAll('[data-p]').forEach((e) => e.classList.toggle('hide', !meets(e.dataset.p)));
-      const vis = [...st.querySelectorAll('.arch-lines path')].filter((p) => !p.classList.contains('hide') && p._pts);
-      const hops = findHops(vis.map((p) => ({ pts: p._pts, priority: p._prio })));
-      vis.forEach((p, idx) => p.setAttribute('d', roundPath(p._pts, 10, hops[idx])));
       st.querySelectorAll('.k-chip').forEach((c) => c.classList.toggle('hide', !act.has(c.dataset.key)));
       st.classList.toggle('focusing', !!key);
       st.querySelectorAll('.on').forEach((e) => e.classList.remove('on'));
