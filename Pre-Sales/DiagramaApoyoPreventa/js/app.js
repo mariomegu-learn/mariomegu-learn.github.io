@@ -1174,12 +1174,15 @@
 
   const INFO_PAGES = {
     'sobre-mi': {
-      title: 'Sobre mí · Mario Mendoza',
-      icon: 'administrator-male',
-      tag: 'Perfil Preventa',
-      desc: 'Especialista en preventa de ciberseguridad, diseño de arquitecturas de red y acompañamiento técnico en soluciones EDR/XDR, PAM, gestión de vulnerabilidades, seguridad de correo y backup.',
-      items: ['Arquitectura de soluciones', 'Dimensionamiento técnico', 'Pruebas de concepto (PoC)', 'Presentaciones ejecutivas'],
-      link: { label: 'Ver CV completo', href: '../../CV/index.html' },
+      about: true,
+      title: 'MARIO RAÚL MENDOZA GUZMÁN',
+      subtitle: 'Ingeniero de Preventa | Especialista en EDR, XDR y TI',
+      tag: 'PERFIL',
+      desc: [
+        'Especialista en Ciberseguridad con más de 15 años asesorando a organizaciones de diversos sectores en la protección de su información y su operación. Desde hace más de 8 años me dedico también a la sensibilización: he impartido más de 100 charlas y talleres para públicos no técnicos sobre temas como phishing, ingeniería social, contraseñas y el uso seguro de la inteligencia artificial.',
+        'Actualmente soy Ingeniero Preventa de Ciberseguridad en GMS, donde ayudo a las empresas a diseñar estrategias de defensa alineadas con sus objetivos de negocio, la regulación y su nivel de madurez, en áreas como protección de endpoints (EPP/EDR/XDR), gestión de vulnerabilidades y accesos privilegiados (PAM).',
+        'Mi propósito es que líderes, colaboradores y equipos técnicos dejen de ver el riesgo digital como algo lejano y lo conviertan en hábitos concretos de protección. Creo que la ciberseguridad no es solo un asunto técnico: es una cuestión de sostenibilidad, reputación y evolución para toda organización.',
+      ],
     },
     'proceso-preventa': {
       title: 'Estrategia y proceso Preventa',
@@ -2628,7 +2631,179 @@
       });
   }
 
+  function renderAboutPage(info) {
+    solView.innerHTML = '';
+    solView.classList.remove('arch-view');
+    arch.stage = null;
+
+    const wrap = h('section', 'about-view');
+    wrap.innerHTML = `
+      <div class="about-map-stage">
+        <div class="about-map-wrap" id="saMapWrap"></div>
+      </div>
+
+      <div class="about-info-card">
+        <div class="about-header">
+          <div>
+            <span class="sol-status">${esc(info.subtitle)}</span>
+            <h1>${esc(info.title)}</h1>
+            <div class="about-contact">
+              <a href="mailto:mario.mendoza@gmsseguridad.com">mario.mendoza@gmsseguridad.com</a>
+              <a href="https://wa.me/+573185599414" target="_blank" rel="noopener">+57 318 559 9414</a>
+              <span>Bogotá, Colombia</span>
+              <a href="https://www.linkedin.com/in/mariomegu" target="_blank" rel="noopener">LinkedIn</a>
+            </div>
+            <div class="about-exec">
+              <strong>${esc(info.tag)}</strong>
+              ${(Array.isArray(info.desc) ? info.desc : [info.desc]).map((p) => `<p>${esc(p)}</p>`).join('')}
+            </div>
+          </div>
+        </div>
+
+        <div class="about-tiers">
+          <div class="about-tier" data-tier="1" style="--tc:#7CF29A">
+            <div class="about-tier-head">
+              <strong>Tier 1</strong>
+              <span class="about-tier-scope">Colombia (salvo desborde de Ecuador)</span>
+            </div>
+            <div class="about-tier-grid">
+              <div class="about-tech">
+                <b>Kaspersky</b>
+                <span>Protección endpoint, EDR/XDR, servidores, nube híbrida y correo</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="about-tier" data-tier="2" style="--tc:#FFC24D">
+            <div class="about-tier-head">
+              <strong>Tier 2</strong>
+              <span class="about-tier-scope">Regional · Colombia, Ecuador y Perú</span>
+            </div>
+            <div class="about-tier-grid">
+              <div class="about-tech">
+                <b>Plataforma de gestión de identidades</b>
+                <span>Delinea, Idira y One Identity</span>
+              </div>
+              <div class="about-tech">
+                <b>Plataformas de gestión de vulnerabilidades</b>
+                <span>Qualys, Tenable y Vicarius</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="about-tier" data-tier="3" style="--tc:#8FD0FF">
+            <div class="about-tier-head">
+              <strong>Tier 3</strong>
+              <span class="about-tier-scope">Regional · Colombia, Ecuador y Perú</span>
+            </div>
+            <div class="about-tier-grid">
+              <div class="about-tech">
+                <b>Plataforma de respaldo de información</b>
+                <span>Acronis, Veritas y Veeam</span>
+              </div>
+              <div class="about-tech">
+                <b>Plataformas de seguridad de correo</b>
+                <span>Proofpoint y Trellix</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="sol-actions">
+          <button class="sol-btn ghost" data-act="home">Volver a Inicio</button>
+        </div>
+      </div>`;
+
+    wrap.querySelector('[data-act="home"]').addEventListener('click', () => { location.hash = '#inicio'; });
+    solView.appendChild(wrap);
+
+    const mapWrap = wrap.querySelector('#saMapWrap');
+    const PATHS = {
+      co: 'M838.4,671 L828.6,677.4 L818.5,646.8 L804,630.3 L786.8,648.2 L685.5,647 L686.2,679.6 L716.6,684.9 L714.9,704.9 L704.5,699.5 L675.2,708 L674.9,745.8 L698,764.8 L706.1,794.6 L704.9,817.1 L681.5,959.7 L655.5,932.1 L640,930.8 L673.5,877.9 L633.7,853.6 L602.5,858 L583.7,849 L555.1,862.8 L516.3,856.3 L485.7,801.7 L461.6,788.3 L445,763.8 L410.5,739.2 L396.6,744.1 L374.3,731.8 L348.8,714.6 L334,722.8 L289.9,715.6 L277.2,693.3 L267.5,694.1 L215.5,664.4 L208.5,648.2 L227.9,644.3 L225.6,618.3 L237.8,599.5 L263.6,596 L285.5,563.3 L305.4,536 L286.2,523.6 L296,493.5 L284.3,445.9 L295.4,432.2 L287.2,388.3 L266.2,360.6 L272.8,335.3 L289.6,339 L299.4,323.6 L287.3,292.9 L293.6,285.3 L320.5,287 L359.5,250.7 L380.9,245.2 L381.4,228 L391,184 L420.8,159.9 L453.6,158.9 L457.7,148.1 L498.4,152.4 L539.4,126.1 L559.6,114.5 L584.8,89.5 L603.2,92.6 L616.9,106.3 L606.8,123.8 L573.4,132.5 L560.2,158.5 L540,173.5 L524.9,192.8 L518.6,229.9 L504.1,260.3 L531,263.8 L537.7,287.7 L549.1,299.1 L553.2,320.1 L547.1,339.3 L548.9,350.2 L561.7,354.5 L574.1,372.6 L640.9,367.6 L671.1,374.3 L707.7,419 L728.8,413.4 L766.2,416.2 L795.9,410.3 L814.2,419.2 L804.9,447.2 L793.3,464.7 L789.2,502 L799.7,536.5 L814.4,552 L816.2,563.6 L789.9,589.5 L808.8,601 L822.6,619.2 L838.4,671Z',
+      ec: 'M396.6,744.1 L403.8,783.6 L387.7,817.4 L331,871.9 L268.4,892.4 L236.6,937.6 L226.7,972.7 L197.3,994.1 L175.5,967.8 L154.5,962.2 L133,966.3 L131.6,947.3 L146.4,934.9 L140.3,913.3 L167.9,874.4 L156.7,851.7 L136.8,875.8 L105.7,853 L116.2,838.4 L107.4,791.2 L125.7,783.3 L135.2,751 L154.9,717.5 L151.3,696.2 L179.8,685.1 L215.5,664.4 L267.5,694.1 L277.2,693.3 L289.9,715.6 L334,722.8 L348.8,714.6 L374.3,731.8 L396.6,744.1Z',
+      pe: 'M681.5,959.7 L634.7,957.3 L627.7,965.1 L585.1,975.1 L525.6,1010.5 L521.8,1034.7 L508.6,1052.8 L513.8,1081 L482.3,1096 L482.4,1117.9 L468.7,1127.4 L490.3,1174.3 L519.2,1205.9 L508.2,1228.2 L542.7,1231.3 L562.4,1259 L608.3,1260.3 L650.9,1229.7 L647.5,1308.7 L671.1,1314.6 L700.5,1305.7 L745.4,1389.4 L734.2,1407 L731.7,1443.5 L730.7,1487.8 L710.3,1513.8 L719.7,1533 L707.7,1550.5 L730.1,1594.2 L697.3,1650.4 L683.4,1677 L656.6,1690.3 L604.5,1660.4 L600,1639.1 L496.9,1586.9 L403.6,1530 L363.5,1498 L342,1455 L350.5,1440 L306.5,1371.8 L255.2,1275.8 L206.1,1172.3 L184.8,1148.6 L168.4,1110.3 L128.1,1076.4 L91,1055.3 L107.8,1032.1 L82.6,982.5 L98.8,946.1 L140.3,913.3 L146.4,934.9 L131.6,947.3 L133,966.3 L154.5,962.2 L175.5,967.8 L197.3,994.1 L226.7,972.7 L236.6,937.6 L268.4,892.4 L331,871.9 L387.7,817.4 L403.8,783.6 L396.6,744.1 L410.5,739.2 L445,763.8 L461.6,788.3 L485.7,801.7 L516.3,856.3 L555.1,862.8 L583.7,849 L602.5,858 L633.7,853.6 L673.5,877.9 L640,930.8 L655.5,932.1 L681.5,959.7Z',
+    };
+
+    const renderCountry = (c) => `
+      <g class="sa-country-group" data-c="${c}">
+        <path class="sa-country ${c}" d="${PATHS[c]}"/>
+      </g>`;
+
+    const bog = { x: 464.3, y: 491.2 };
+    const CITIES = [
+      { id: 'med', name: 'Medellín', x: 386.7, y: 411.1, anchor: 'end', lx: 368, ly: 396, qx: 412, qy: 418, color: '#5FFFE5', cls: '', dur: '1.35s', delay: '0s' },
+      { id: 'iba', name: 'Ibagué', x: 403.9, y: 505.4, anchor: 'end', lx: 386, ly: 528, qx: 432, qy: 472, color: '#5FFFE5', cls: '', dur: '1.15s', delay: '.25s' },
+      { id: 'cal', name: 'Cali', x: 336.3, y: 556.7, anchor: 'end', lx: 318, ly: 580, qx: 376, qy: 485, color: '#5FFFE5', cls: '', dur: '1.5s', delay: '.45s' },
+      { id: 'qui', name: 'Quito', x: 235.7, y: 745.6, anchor: 'end', lx: 216, ly: 730, qx: 268, qy: 520, color: '#8FD0FF', cls: 'reg', dur: '1.85s', delay: '.2s' },
+      { id: 'gye', name: 'Guayaquil', x: 161.8, y: 849.1, anchor: 'end', lx: 144, ly: 834, qx: 185, qy: 555, color: '#8FD0FF', cls: 'reg', dur: '2.15s', delay: '.55s' },
+      { id: 'cue', name: 'Cuenca', x: 207.7, y: 887.0, anchor: 'start', lx: 226, ly: 910, qx: 335, qy: 665, color: '#8FD0FF', cls: 'reg', dur: '2.05s', delay: '.85s' },
+      { id: 'lim', name: 'Lima', x: 309.8, y: 1362.6, anchor: 'start', lx: 330, ly: 1352, qx: 525, qy: 920, color: '#FFC24D', cls: 'pe', dur: '2.5s', delay: '.4s' },
+    ];
+
+    const flowsMarkup = CITIES.map((c) => {
+      const d = `M${bog.x},${bog.y} Q${c.qx},${c.qy} ${c.x},${c.y}`;
+      return `
+        <path class="sa-arc-glow ${c.cls}" d="${d}"/>
+        <path class="sa-arc ${c.cls}" d="${d}"/>
+        <circle r="7.5" fill="#FFFFFF">
+          <animateMotion dur="${c.dur}" begin="${c.delay}" repeatCount="indefinite" path="${d}"/>
+        </circle>
+        <circle r="4.5" fill="${c.color}" opacity=".85">
+          <animateMotion dur="${c.dur}" begin="${c.delay}" keyPoints="0;1" keyTimes="0;1" repeatCount="indefinite" path="${d}"/>
+        </circle>`;
+    }).join('');
+
+    const citiesMarkup = CITIES.map((c, idx) => `
+      <g>
+        <ellipse class="sa-beacon-ellipse" cx="${c.x}" cy="${c.y}" rx="15" ry="9" stroke="${c.color}" style="animation-delay:${(idx * 0.3).toFixed(2)}s"/>
+        <circle cx="${c.x}" cy="${c.y}" r="8" fill="${c.color}" stroke="#00205D" stroke-width="2.8"/>
+        <text class="sa-city-label sub" x="${c.lx}" y="${c.ly}" text-anchor="${c.anchor}">${c.name}</text>
+      </g>`).join('');
+
+    mapWrap.innerHTML = `
+      <svg class="sa-map" viewBox="0 0 920 1800" role="img" aria-label="Mapa de Colombia, Ecuador y Perú">
+        <defs>
+          <linearGradient id="gradCO" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#005BFD" stop-opacity=".68"/>
+            <stop offset="55%" stop-color="#22347A" stop-opacity=".88"/>
+            <stop offset="100%" stop-color="#0C2A6E" stop-opacity=".94"/>
+          </linearGradient>
+          <linearGradient id="gradEC" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#2C4090" stop-opacity=".86"/>
+            <stop offset="100%" stop-color="#172763" stop-opacity=".94"/>
+          </linearGradient>
+          <linearGradient id="gradPE" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#3B2E7E" stop-opacity=".84"/>
+            <stop offset="100%" stop-color="#1A225E" stop-opacity=".94"/>
+          </linearGradient>
+          <filter id="glowCO" x="-25%" y="-25%" width="150%" height="150%">
+            <feDropShadow dx="0" dy="0" stdDeviation="12" flood-color="#5FFFE5" flood-opacity=".65"/>
+          </filter>
+          <filter id="glowEC" x="-25%" y="-25%" width="150%" height="150%">
+            <feDropShadow dx="0" dy="0" stdDeviation="12" flood-color="#8FD0FF" flood-opacity=".65"/>
+          </filter>
+          <filter id="glowPE" x="-25%" y="-25%" width="150%" height="150%">
+            <feDropShadow dx="0" dy="0" stdDeviation="12" flood-color="#FFC24D" flood-opacity=".65"/>
+          </filter>
+        </defs>
+
+        ${renderCountry('pe')}
+        ${renderCountry('ec')}
+        ${renderCountry('co')}
+
+        ${flowsMarkup}
+        ${citiesMarkup}
+
+        <g>
+          <ellipse class="sa-beacon-ellipse" cx="${bog.x}" cy="${bog.y}" rx="26" ry="16" stroke="#5FFFE5"/>
+          <circle cx="${bog.x}" cy="${bog.y}" r="13" fill="#5FFFE5" stroke="#00205D" stroke-width="4"/>
+          <text class="sa-city-label" x="${bog.x + 22}" y="${bog.y - 12}" text-anchor="start">Bogotá · Base</text>
+        </g>
+      </svg>`;
+  }
+
   function renderInfoPage(info) {
+    if (info.about) { renderAboutPage(info); return; }
     if (info.pdf) { renderPdfViewer(info); return; }
     solView.innerHTML = '';
     solView.classList.remove('arch-view');
