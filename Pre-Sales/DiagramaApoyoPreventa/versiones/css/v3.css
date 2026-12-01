@@ -1,0 +1,208 @@
+/* =====================================================================
+ * Prueba de estilo v3: propuesta de la skill ui-ux-pro-max (8dcc92c)
+ * Consulta: "interactive network topology diagram dashboard for security
+ * presales engineers" (--design-system --tokens css).
+ * Estilo "Minimalism & Swiss Style": superficies planas, sin vidrio, halos ni
+ * brillos. Se carga después de styles.css, solo en versiones/v3.html.
+ * Ajustes sobre la propuesta:
+ *  - La skill da un solo acento. Se conserva un color por solución (su guía de
+ *    diagramas de red pide colores por categoría).
+ *  - Su borde (blanco al 8 %) casi no separa tarjetas y fondo: las tarjetas
+ *    usan --edge, más visible. El borde original queda en las divisiones internas.
+ *  - No se aplican su estructura de página comercial ni su animación GSAP.
+ * ===================================================================== */
+:root {
+  /* Tokens de la skill */
+  --color-primary: #1E3A5F;
+  --color-secondary: #334155;
+  --color-accent: #059669;
+  --color-on-accent: #000000;
+  --color-background: #0F172A;
+  --color-foreground: #FFFFFF;
+  --color-card: #192134;
+  --color-muted: #10192E;
+  --color-muted-foreground: #94A3B8;
+  --color-ring: #FFFFFF;
+  --edge: #64748B;
+  --hair: rgba(255, 255, 255, .08);
+  --edge-data: #90A4AE; /* color de líneas de su guía de diagramas */
+
+  /* Base: el resto del CSS ya usa estos nombres */
+  --canvas: var(--color-background);
+  --dots: rgba(255, 255, 255, .06);
+  --surface: var(--color-card);
+  --surface-2: var(--color-muted);
+  --region: var(--color-muted);
+  --border: var(--edge);
+  --border-strong: var(--edge-data);
+  --text: var(--color-foreground);
+  --text-2: #CBD5E1;
+  --text-3: var(--color-muted-foreground);
+  --carbon: var(--color-secondary);
+  --accent: #10B981;
+  --line: rgba(144, 164, 174, .7);
+
+  /* Un color por solución */
+  --red: #F87171;
+  --amber: #FBBF24;
+  --violet: #A78BFA;
+  --blue: #60A5FA;
+  --teal: #22D3EE; /* Backup en cian, para no confundirlo con el verde de acento */
+
+  --r: 8px;
+  --r-s: 6px;
+  --glass: var(--color-card);
+  --glass-strong: #1F2940;
+  --glass-flat: var(--color-muted);
+  --glass-edge: var(--edge);
+  --glass-line: var(--hair);
+  --frost: none;
+  --lift: 0 1px 2px rgba(0, 0, 0, .4);
+  --lift-hi: 0 2px 6px rgba(0, 0, 0, .45);
+  --shadow-1: var(--lift);
+  --shadow-2: var(--lift-hi);
+  --on-light: #0F172A;
+  --font: 'Fira Sans', system-ui, sans-serif;
+  --font-head: 'Fira Code', ui-monospace, monospace;
+}
+
+::selection { background: rgba(16, 185, 129, .4); color: #fff; }
+* { scrollbar-color: var(--color-secondary) transparent; scrollbar-width: thin; }
+h1, h2, h3, .zone-title b { font-family: var(--font-head); letter-spacing: -.04em; }
+
+body { background: var(--color-background); color: var(--text); }
+.viewport, .solution-view, .list-view {
+  background-color: var(--color-background);
+  background-image: radial-gradient(var(--dots) 1px, transparent 1.3px);
+  background-size: 22px 22px;
+}
+
+/* ---------- Superficies planas ---------- */
+.card, .vlan, .internet, .cloudsec.has, .need, .note, .atk-card, .atk-result, .sol-card,
+.mcard.card, .mcard.vlan, .mcard.internet, .m-sol, .m-atk, .m-need, .simbar, .box.extra, .m-extra {
+  background: var(--color-card);
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+  border: 1px solid var(--edge);
+  box-shadow: var(--lift);
+  color: var(--text);
+}
+.card.accent, .vlan.accent { background: var(--glass-strong); }
+.box.extra, .m-extra { border-left: 4px solid var(--c); }
+.zone {
+  background: var(--color-muted);
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+  border: 1px solid #3B4963; box-shadow: none;
+}
+.zone-title span { color: var(--text-2); }
+.lane, .cloudsec, .need.slot, .atk-card.slot, .k-dmzzone { border-color: var(--edge); }
+.k-na { border-color: var(--edge) !important; }
+.k-dmzzone { background: transparent; }
+
+/* Íconos sobre placa clara para que los logos oscuros se lean */
+.a-head img, .q-tile img, .q-tool img, .k-row img, .a-cap img, .a-part img, .ap-facts img,
+.a-user img, .a-li img, .card .icons img, .inner img, .internet img, .zone-title img, .tab img,
+.note img, .need .ico img { background: #F8FAFC; border-radius: 6px; padding: 3px; }
+.need .ico img, .tab img { padding: 2px; border-radius: 5px; }
+.zone-title img { padding: 5px; border-radius: 8px; }
+.need .ico, .logo, .citem .logo, .ap-head .ico, .box.extra img, .m-extra img,
+.ap-head .ico.red, .ap-head .ico.violet, .ap-head .ico.blue, .ap-head .ico.teal {
+  background: #F8FAFC !important; border-color: transparent;
+}
+
+/* ---------- Equipos de red: azul primario ---------- */
+.pill, .device:not(.extra) { background: var(--color-primary); border: 1px solid var(--edge-data); box-shadow: var(--lift); }
+.pill span { color: var(--text-2); }
+.internet { border-color: var(--edge-data); box-shadow: var(--lift); }
+.tag, .k-dmz::after, .k-dmzzone span { background: var(--color-secondary); color: #fff; box-shadow: none; }
+
+/* ---------- Conexiones ---------- */
+.link, .a-line { stroke: var(--line); }
+.arrowhead, .arch-stage .arrowhead { fill: var(--edge-data); }
+.a-line.egress { stroke: #fff; }
+.link.mgmt, .link.mgmt.flow, .stage.picked .link.flow.on { stroke: var(--accent); }
+.stage.picked .link.on:not(.flow), .stage.focus .link.hl { stroke: #fff; }
+.atk-path { stroke: #fff; }
+.atk-dot { fill: #fff; stroke: var(--color-background); }
+
+/* ---------- Etiquetas de solución ---------- */
+.k-chip { color: var(--red); background: var(--color-muted); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--red) 55%, transparent); }
+.k-chip.on { color: var(--on-light); background: var(--red); box-shadow: none; }
+.q-stage .k-chip, .q-panel .k-item.active .k-chip { color: var(--qc); background: var(--color-muted); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--qc) 55%, transparent); }
+.q-stage .k-chip.on { color: var(--on-light); background: var(--qc); box-shadow: none; }
+.k-item:not(.active) .k-chip { color: var(--text-2); background: var(--color-muted); box-shadow: inset 0 0 0 1px var(--edge); }
+.badge { background: var(--color-muted) !important; color: #fff !important; box-shadow: 0 0 0 1px color-mix(in srgb, var(--c) 70%, transparent) !important; }
+.opt { background: var(--color-muted) !important; color: var(--text-2) !important; box-shadow: inset 0 0 0 1px var(--edge) !important; }
+
+.q-tile { background: var(--color-muted); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--qc) 45%, transparent); color: #fff; }
+.q-tile.on { background: var(--qc); color: var(--on-light); box-shadow: none; }
+.q-tool, .k-row, .a-cap, .a-part, .ap-facts li, .a-li, .k-opt-box, .k-siem-box, .ap-vendor b {
+  background: var(--color-muted); box-shadow: inset 0 0 0 1px var(--hair); border-color: var(--hair);
+}
+.a-cap.on, .a-part.on { background: color-mix(in srgb, var(--amber) 16%, var(--color-muted)); border-color: var(--amber); box-shadow: 0 0 0 1px var(--amber); }
+.a-pill { background: var(--color-muted); color: #fff; box-shadow: 0 0 0 1px var(--edge-data); }
+.a-pill img { background: #F8FAFC; border-radius: 4px; padding: 1px; }
+.k-xdr { background: var(--color-muted); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent); }
+.k-console::after, .k-siem-x::after, .sol-status { color: var(--color-on-accent); background: var(--accent); }
+
+/* ---------- Resaltados: contorno sólido, sin brillo ---------- */
+.stage.picked .box.target:not(.zone):not(.extra) { box-shadow: 0 0 0 2px var(--accent); }
+.stage.picked .pill.target, .stage.picked .device.target:not(.extra),
+.k-stage .device.on, .arch-stage .device.on { box-shadow: 0 0 0 2px var(--color-background), 0 0 0 4px var(--accent); }
+.k-stage .box.on:not(.device) { box-shadow: 0 0 0 2px var(--red); }
+.q-stage .box.on:not(.device) { box-shadow: 0 0 0 2px var(--qc); }
+.arch-stage .box.on:not(.device), .a-user.me { box-shadow: 0 0 0 2px var(--amber); }
+.k-stage.opt-a .box[data-opt="a"], .k-stage.opt-b .box[data-opt="b"],
+.k-stage.siem-cloud .box[data-siem="cloud"], .k-stage.siem-on .box[data-siem="on"] { box-shadow: 0 0 0 2px var(--accent); }
+
+/* ---------- Menú superior ---------- */
+.topnav { background: var(--color-muted); -webkit-backdrop-filter: none; backdrop-filter: none; border-bottom: 1px solid #3B4963; box-shadow: none; }
+.nav-brand { border-right-color: var(--edge); }
+.tab { color: var(--text-2); }
+.tab:hover { color: #fff; background: var(--color-card); }
+.tab[aria-selected="true"] { color: #fff; background: var(--color-primary); box-shadow: inset 0 -2px 0 var(--accent); }
+.tab-sep { background: var(--edge); }
+.zoombar, .topnav .zoombar, body.mode-mobile .tab-select { background: var(--color-card); border-color: var(--edge); box-shadow: none; color: #fff; }
+.zoombar button { color: #fff; }
+.zoombar button + button { border-left-color: var(--edge); }
+.zoombar button:hover { background: var(--color-secondary); }
+
+/* ---------- Paneles laterales ---------- */
+.needs, .arch-panel, .needs.drawer { background: var(--color-muted); -webkit-backdrop-filter: none; backdrop-filter: none; border-left: 1px solid #3B4963; box-shadow: none; }
+.need:hover { background: var(--glass-strong); border-color: var(--border-strong); box-shadow: var(--lift); }
+.need.on { background: color-mix(in srgb, var(--c) 14%, var(--color-card)); border-color: var(--c); box-shadow: 0 0 0 1px var(--c); }
+.need.on .dot::after { border-color: var(--on-light); }
+.need .dot { background: var(--color-muted); box-shadow: inset 0 0 0 1.5px var(--edge-data); }
+.need .opts span, .sol-comps span, .m-sol .opts span, .atk-step .mitre { background: var(--color-muted); border-color: var(--edge); color: var(--text-2); }
+.needs-clear { background: var(--color-card); border-color: var(--edge); color: var(--text-2); }
+.needs-clear:hover { color: #fff; border-color: var(--border-strong); }
+.ptabs { background: var(--color-background); }
+.ptabs button { color: var(--text-2); }
+.ptabs button[aria-selected="true"] { background: var(--color-primary); color: #fff; box-shadow: inset 0 0 0 1px var(--edge-data); }
+.k-item { background: var(--color-card); border-color: var(--edge); color: #fff; }
+.k-item:hover, .k-item.on, .k-item.active { border-color: var(--red); background: color-mix(in srgb, var(--red) 10%, var(--color-card)); }
+.q-panel .k-item:hover, .q-panel .k-item.on, .q-panel .k-item.active { border-color: var(--qc); background: color-mix(in srgb, var(--qc) 10%, var(--color-card)); }
+.k-item .sw { background: var(--edge); }
+.k-item.active .sw, .q-panel .k-item.active .sw { box-shadow: none; }
+.k-bulk button { background: var(--color-card); border-color: var(--edge); color: #fff; }
+.k-bulk button:hover:not(:disabled) { background: var(--color-secondary); }
+.ap-vendor select { background: var(--color-card); color: #fff; border-color: var(--edge); }
+
+/* ---------- Botones: acento de la skill con texto negro ---------- */
+.atk-ctrl .main, .sol-btn:not(.ghost), .nav-btn, .simbar .ic { background: var(--color-accent); color: var(--color-on-accent); border: 1px solid var(--color-accent); box-shadow: none; }
+.atk-ctrl .main:hover:not(:disabled), .sol-btn:not(.ghost):hover { background: var(--accent); border-color: var(--accent); }
+.sol-btn.ghost, .m-clear { background: var(--color-card); border-color: var(--edge); color: #fff; }
+.atk-ctrl::before { background: var(--color-muted); }
+.atk-ctrl button:not(.main) { background: var(--color-card); border-color: var(--edge); color: #fff; box-shadow: none; }
+:focus-visible, .step-go:focus-visible::after { outline-color: var(--color-ring) !important; }
+
+/* ---------- Simulación de ataque ---------- */
+.atk-sol, .def { background: var(--color-card); border-color: var(--edge); }
+.atk-sol.on, .def.on, .atk-result.stopped, .atk-result.recovered, .m-need.on { background: color-mix(in srgb, var(--c) 14%, var(--color-card)); }
+.atk-result.impact, .atk-step.hit .n, .atk-mark i, .atk-label { background: var(--color-primary); box-shadow: 0 0 0 1px var(--edge-data); }
+.atk-step .n, .atk-mark.next i { background: var(--color-card); color: var(--text-2); }
+.atk-mark.blocked i, .atk-label.blocked, .atk-step.blocked .n { background: var(--c); color: var(--on-light); }
+.flow-steps .atk-step.hit .n { background: var(--amber); color: var(--on-light); box-shadow: none; }
+.atk-card.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.box.atk-hit { outline-color: #fff; }
+.atk-focus { background: rgba(16, 185, 129, .12); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.backdrop { background: rgba(2, 6, 23, .6); }

@@ -1,0 +1,263 @@
+/* =====================================================================
+ * Prueba de estilo v2 · GMS Cyber Visual System
+ * Se carga después de styles.css (solo en versiones/v2.html) y lo pisa por encima:
+ * fondo azul GMS con luz cian, tarjetas de vidrio azul profundo y equipos de red
+ * en azul marino con filo cian. Los colores por solución pasan a tonos claros
+ * para que líneas y etiquetas sigan leyéndose sobre azul (≥ 3:1 en líneas,
+ * ≥ 4,5:1 en texto sobre las tarjetas).
+ * ===================================================================== */
+:root {
+  /* Marca */
+  --gms-navy: #00205C;
+  --gms-blue: #005CFF;
+  --gms-blue-deep: #0036D9;
+  --gms-cyan: #00DDF5;
+  --gms-aqua: #5FFFE5;
+
+  /* Base: el resto del CSS ya usa estos nombres */
+  --canvas: #0036D9;
+  --dots: rgba(0, 221, 245, .32);
+  --surface: #0A2A8A;
+  --surface-2: rgba(255, 255, 255, .08);
+  --region: rgba(0, 18, 85, .32);
+  --border: rgba(95, 255, 229, .2);
+  --border-strong: rgba(95, 255, 229, .42);
+  --text: #FFFFFF;
+  --text-2: #D3DCF5;
+  --text-3: #B3C1E8;
+  --carbon: #00123F;
+  --accent: #5FFFE5;
+  --line: #8AA6EE; /* infraestructura: más apagada que los flujos de solución */
+
+  /* Un color por solución, en su versión clara y saturada para fondo azul
+     (sobre las tarjetas todos superan 4,5:1; sobre el azul medio, 3:1) */
+  --red: #FF7A80;
+  --amber: #FFB547;
+  --violet: #B79CFF;
+  --blue: #7CCBFF;
+  --teal: #6CF5B5;
+
+  /* Vidrio azul */
+  --glass: linear-gradient(135deg, rgba(0, 105, 255, .26), rgba(0, 25, 95, .62));
+  --glass-strong: linear-gradient(135deg, rgba(0, 95, 240, .34), rgba(0, 22, 88, .78));
+  --glass-flat: rgba(3, 26, 100, .58);
+  --glass-edge: rgba(95, 255, 229, .2);
+  --glass-line: rgba(95, 255, 229, .16);
+  --frost: blur(18px) saturate(1.3);
+  --lift:
+    inset 0 1px 0 rgba(255, 255, 255, .1),
+    0 12px 35px -10px rgba(0, 10, 60, .45);
+  --lift-hi:
+    inset 0 1px 0 rgba(255, 255, 255, .14),
+    0 18px 45px -12px rgba(0, 10, 60, .55);
+  --shadow-1: var(--lift);
+  --shadow-2: var(--lift-hi);
+  --glow-cyan: 0 0 10px rgba(0, 221, 245, .45), 0 0 30px rgba(0, 221, 245, .22);
+  --glow-aqua: 0 0 12px rgba(95, 255, 229, .45), 0 0 32px rgba(95, 255, 229, .18);
+  --on-light: #00205C; /* texto sobre un color de solución claro */
+}
+
+::selection { background: rgba(95, 255, 229, .35); color: #fff; }
+* { scrollbar-color: rgba(95, 255, 229, .35) transparent; scrollbar-width: thin; }
+
+/* ---------- Fondo: azul GMS con halos de luz cian ---------- */
+body { background: #0036D9; color: var(--text); }
+.viewport, .solution-view, .list-view {
+  background-color: #0036D9;
+  background-image:
+    radial-gradient(rgba(0, 221, 245, .26) 1px, transparent 1.3px),
+    radial-gradient(ellipse at 0% 0%, rgba(0, 240, 255, .7) 0%, transparent 32%),
+    radial-gradient(ellipse at 95% 95%, rgba(0, 220, 255, .5) 0%, transparent 27%),
+    radial-gradient(ellipse at 65% 40%, rgba(0, 75, 255, .55) 0%, transparent 40%),
+    linear-gradient(115deg, transparent 35%, rgba(0, 12, 90, .3) 35.1%, rgba(0, 15, 95, .12) 65%, transparent 65.1%),
+    linear-gradient(135deg, #006BFF 0%, #0036D9 40%, #001B80 100%);
+  background-size: 22px 22px, auto, auto, auto, auto, auto;
+  background-attachment: local, fixed, fixed, fixed, fixed, fixed;
+}
+
+/* ---------- Superficies de vidrio azul ---------- */
+.card, .vlan, .internet, .cloudsec.has, .need, .note, .atk-card, .atk-result, .sol-card,
+.mcard.card, .mcard.vlan, .mcard.internet, .m-sol, .m-atk, .m-need, .simbar, .box.extra, .m-extra {
+  background: var(--glass);
+  -webkit-backdrop-filter: var(--frost); backdrop-filter: var(--frost);
+  border: 1px solid var(--glass-edge);
+  box-shadow: var(--lift), inset 0 1px 0 rgba(95, 255, 229, .22);
+  color: var(--text);
+}
+.card.accent, .vlan.accent { background: var(--glass-strong); }
+.box.extra, .m-extra { border-left: 4px solid var(--c); }
+.zone {
+  background: rgba(0, 18, 85, .3);
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+  border: 1px solid rgba(95, 255, 229, .14);
+  box-shadow: inset 0 1px 0 rgba(95, 255, 229, .18), 0 30px 60px -40px rgba(0, 8, 50, .7);
+}
+.zone-title span { color: var(--text-2); }
+.lane, .cloudsec, .need.slot, .atk-card.slot { border-color: rgba(95, 255, 229, .32); }
+.k-na { border-color: rgba(157, 185, 245, .5) !important; }
+.k-dmzzone { border-color: rgba(95, 255, 229, .4); background: rgba(0, 18, 85, .25); }
+
+/* Íconos a color sobre una placa clara: los logos oscuros (AWS, Exchange) siguen leyéndose */
+.a-head img, .q-tile img, .q-tool img, .k-row img, .a-cap img, .a-part img, .ap-facts img,
+.a-user img, .a-li img, .card .icons img, .inner img, .internet img, .zone-title img, .tab img,
+.note img, .need .ico img {
+  background: rgba(255, 255, 255, .95); border-radius: 8px; padding: 3px;
+  box-shadow: 0 1px 2px rgba(0, 10, 60, .35);
+}
+.need .ico img, .tab img { padding: 2px; border-radius: 6px; }
+.zone-title img { padding: 5px; border-radius: 10px; }
+.need .ico, .logo, .citem .logo, .ap-head .ico, .box.extra img, .m-extra img,
+.ap-head .ico.red, .ap-head .ico.violet, .ap-head .ico.blue, .ap-head .ico.teal {
+  background: rgba(255, 255, 255, .95) !important; border-color: transparent;
+}
+
+/* ---------- Equipos de red: azul marino con filo cian ---------- */
+.pill, .device:not(.extra) {
+  background: linear-gradient(180deg, #002A78 0%, #00123F 100%);
+  border: 1px solid var(--gms-cyan);
+  box-shadow: 0 0 5px rgba(0, 221, 245, .5), inset 0 0 12px rgba(0, 221, 245, .12), 0 16px 30px -14px rgba(0, 8, 50, .7);
+}
+.pill span { color: var(--text-2); }
+.internet { border-color: rgba(0, 221, 245, .55); box-shadow: var(--glow-cyan), var(--lift-hi); }
+.tag, .k-dmz::after, .k-dmzzone span { background: var(--gms-navy); color: #fff; box-shadow: 0 0 0 1px rgba(0, 221, 245, .6); }
+
+/* ---------- Conexiones ---------- */
+.link, .a-line { stroke: var(--line); }
+.arrowhead, .arch-stage .arrowhead { fill: var(--line); }
+.a-line.egress { stroke: #fff; }
+.a-line.mail, .a-line.data, .a-line.agent, .a-line.api, .a-line.tele, .a-line.scan, .a-line.span, .a-line.on {
+  filter: drop-shadow(0 0 3px rgba(0, 221, 245, .55));
+}
+.link.mgmt, .link.mgmt.flow, .stage.picked .link.flow.on { stroke: var(--gms-aqua); }
+.stage.picked .link.on:not(.flow), .stage.focus .link.hl { stroke: #fff; }
+.atk-path { stroke: #fff; }
+.atk-dot { fill: #fff; stroke: var(--gms-navy); }
+
+/* ---------- Etiquetas de solución ---------- */
+.k-chip {
+  color: var(--red); background: color-mix(in srgb, var(--red) 16%, rgba(0, 20, 80, .55));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--red) 50%, transparent);
+}
+.k-chip.on { color: var(--on-light); background: var(--red); box-shadow: 0 0 12px color-mix(in srgb, var(--red) 55%, transparent); }
+.q-stage .k-chip, .q-panel .k-item.active .k-chip {
+  color: var(--qc); background: color-mix(in srgb, var(--qc) 16%, rgba(0, 20, 80, .55));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--qc) 50%, transparent);
+}
+.q-stage .k-chip.on { color: var(--on-light); background: var(--qc); box-shadow: 0 0 12px color-mix(in srgb, var(--qc) 55%, transparent); }
+.k-item:not(.active) .k-chip { color: var(--text-2); background: rgba(255, 255, 255, .08); box-shadow: inset 0 0 0 1px var(--glass-line); }
+.badge {
+  background: rgba(0, 22, 88, .82) !important; color: #fff !important;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--c) 60%, transparent), 0 6px 14px -6px rgba(0, 8, 50, .6);
+}
+.opt { background: rgba(255, 255, 255, .1) !important; color: var(--text-2) !important; box-shadow: inset 0 0 0 1px var(--glass-line) !important; }
+
+/* Mosaicos y filas dentro de las tarjetas */
+.q-tile { background: color-mix(in srgb, var(--qc) 12%, rgba(0, 20, 80, .5)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--qc) 40%, transparent); color: #fff; }
+.q-tile.on { background: var(--qc); color: var(--on-light); box-shadow: 0 0 14px color-mix(in srgb, var(--qc) 50%, transparent); }
+.q-tool, .k-row, .a-cap, .a-part, .ap-facts li, .a-li, .k-opt-box, .k-siem-box, .ap-vendor b {
+  background: rgba(0, 20, 80, .45); box-shadow: inset 0 0 0 1px var(--glass-line); border-color: var(--glass-line);
+}
+.a-cap.on, .a-part.on { background: color-mix(in srgb, var(--amber) 18%, rgba(0, 20, 80, .6)); border-color: var(--amber); box-shadow: 0 0 0 1px var(--amber), 0 0 14px color-mix(in srgb, var(--amber) 40%, transparent); }
+.a-pill {
+  background: rgba(0, 22, 88, .85); color: #fff;
+  box-shadow: 0 0 0 1px rgba(0, 221, 245, .45), 0 6px 14px -6px rgba(0, 8, 50, .6);
+}
+.a-pill img { background: #fff; border-radius: 4px; padding: 1px; }
+.k-xdr { background: color-mix(in srgb, var(--accent) 10%, rgba(0, 20, 80, .55)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent); }
+.k-console::after, .k-siem-x::after, .sol-status { color: var(--on-light); background: var(--gms-aqua); }
+
+/* ---------- Resaltados: anillo cian con luz ---------- */
+.stage.picked .box.target:not(.zone):not(.extra) { box-shadow: 0 0 0 2px var(--gms-aqua), var(--glow-aqua); }
+.stage.picked .pill.target, .stage.picked .device.target:not(.extra) { box-shadow: 0 0 0 2px var(--gms-navy), 0 0 0 4px var(--gms-aqua), var(--glow-aqua); }
+.k-stage .box.on:not(.device) { box-shadow: 0 0 0 2px var(--red), 0 0 18px color-mix(in srgb, var(--red) 45%, transparent); }
+.q-stage .box.on:not(.device) { box-shadow: 0 0 0 2px var(--qc), 0 0 18px color-mix(in srgb, var(--qc) 45%, transparent); }
+.arch-stage .box.on:not(.device) { box-shadow: 0 0 0 2px var(--amber), 0 0 18px color-mix(in srgb, var(--amber) 45%, transparent); }
+.k-stage .device.on, .arch-stage .device.on { box-shadow: 0 0 0 2px var(--gms-navy), 0 0 0 4px var(--gms-aqua), var(--glow-aqua); }
+.k-stage.opt-a .box[data-opt="a"], .k-stage.opt-b .box[data-opt="b"],
+.k-stage.siem-cloud .box[data-siem="cloud"], .k-stage.siem-on .box[data-siem="on"] { box-shadow: var(--lift), 0 0 0 2px var(--accent); }
+.a-user.me { box-shadow: var(--lift), 0 0 0 2px var(--amber), 0 0 16px color-mix(in srgb, var(--amber) 40%, transparent); }
+
+/* ---------- Menú superior ---------- */
+.topnav {
+  background: rgba(0, 22, 88, .62);
+  -webkit-backdrop-filter: blur(20px) saturate(1.4); backdrop-filter: blur(20px) saturate(1.4);
+  border-bottom: 1px solid rgba(95, 255, 229, .18);
+  box-shadow: 0 10px 30px -20px rgba(0, 8, 50, .8);
+}
+.nav-brand { border-right-color: rgba(255, 255, 255, .2); }
+.tab { color: var(--text-2); }
+.tab:hover { color: #fff; background: rgba(255, 255, 255, .1); }
+.tab[aria-selected="true"] { color: #fff; background: rgba(0, 92, 255, .45); box-shadow: inset 0 0 0 1px rgba(95, 255, 229, .45), 0 0 14px rgba(0, 221, 245, .25); }
+.tab-sep { background: rgba(255, 255, 255, .2); }
+.zoombar, .topnav .zoombar, body.mode-mobile .tab-select { background: rgba(0, 20, 80, .55); border-color: var(--glass-line); box-shadow: none; color: #fff; }
+.zoombar button { color: #fff; }
+.zoombar button + button { border-left-color: var(--glass-line); }
+.zoombar button:hover { background: rgba(255, 255, 255, .12); }
+
+/* ---------- Paneles laterales ---------- */
+.needs, .arch-panel {
+  background: rgba(0, 22, 88, .55);
+  -webkit-backdrop-filter: blur(24px) saturate(1.3); backdrop-filter: blur(24px) saturate(1.3);
+  border-left: 1px solid rgba(95, 255, 229, .18);
+  box-shadow: -24px 0 48px -32px rgba(0, 8, 50, .8);
+}
+.needs.drawer { background: rgba(0, 22, 88, .92); }
+.need:hover { background: var(--glass-strong); border-color: rgba(0, 221, 245, .55); box-shadow: var(--lift), 0 0 16px rgba(0, 221, 245, .18); }
+.need.on {
+  background: color-mix(in srgb, var(--c) 14%, rgba(0, 20, 80, .6));
+  border-color: color-mix(in srgb, var(--c) 65%, transparent);
+  box-shadow: var(--lift), 0 0 0 1px color-mix(in srgb, var(--c) 65%, transparent), 0 0 18px color-mix(in srgb, var(--c) 35%, transparent);
+}
+.need.on .dot::after { border-color: var(--on-light); }
+.need .dot { background: rgba(255, 255, 255, .08); box-shadow: inset 0 0 0 1.5px rgba(157, 185, 245, .6); }
+.need .opts span, .sol-comps span, .m-sol .opts span, .atk-step .mitre { background: rgba(255, 255, 255, .08); border-color: var(--glass-line); color: var(--text-2); }
+.note { background: rgba(0, 20, 80, .45); }
+.needs-clear { background: rgba(255, 255, 255, .08); border-color: var(--glass-line); color: var(--text-2); }
+.needs-clear:hover { color: #fff; border-color: var(--border-strong); }
+.ptabs { background: rgba(0, 12, 60, .45); }
+.ptabs button { color: var(--text-2); }
+.ptabs button[aria-selected="true"] { background: rgba(0, 92, 255, .55); color: #fff; box-shadow: inset 0 0 0 1px rgba(95, 255, 229, .45); }
+.k-item { background: rgba(0, 20, 80, .45); border-color: var(--glass-line); color: #fff; }
+.k-item:hover, .k-item.on { border-color: color-mix(in srgb, var(--red) 60%, transparent); background: color-mix(in srgb, var(--red) 10%, rgba(0, 20, 80, .6)); }
+.k-item.active { border-color: color-mix(in srgb, var(--red) 60%, transparent); background: color-mix(in srgb, var(--red) 10%, rgba(0, 20, 80, .6)); }
+.q-panel .k-item.active { border-color: color-mix(in srgb, var(--qc) 60%, transparent); background: color-mix(in srgb, var(--qc) 10%, rgba(0, 20, 80, .6)); }
+.k-item .sw { background: rgba(157, 185, 245, .35); }
+.k-item.active .sw { box-shadow: 0 0 10px color-mix(in srgb, var(--red) 50%, transparent); }
+.q-panel .k-item.active .sw { box-shadow: 0 0 10px color-mix(in srgb, var(--qc) 50%, transparent); }
+.k-bulk button { background: rgba(255, 255, 255, .08); border-color: var(--glass-line); color: #fff; }
+.k-bulk button:hover:not(:disabled) { background: rgba(255, 255, 255, .16); }
+.ap-vendor select { background: var(--surface); color: #fff; border-color: var(--glass-line); }
+
+/* ---------- Botones: azul GMS con filo aqua ---------- */
+.atk-ctrl .main, .sol-btn:not(.ghost), .nav-btn, .simbar .ic {
+  background: linear-gradient(110deg, #005CFF, #007EFF); color: #fff;
+  border: 1px solid rgba(95, 255, 229, .4); box-shadow: 0 0 18px rgba(0, 92, 255, .3);
+}
+.atk-ctrl .main:hover:not(:disabled), .sol-btn:not(.ghost):hover { background: linear-gradient(110deg, #005CFF, #007EFF); box-shadow: var(--glow-cyan); border-color: var(--gms-aqua); }
+.sol-btn.ghost, .m-clear { background: rgba(255, 255, 255, .08); border-color: var(--glass-line); color: #fff; }
+.atk-ctrl::before { background: rgba(0, 22, 88, .8); }
+.atk-ctrl button { background: rgba(255, 255, 255, .08); border-color: var(--glass-line); color: #fff; box-shadow: none; }
+
+/* ---------- Simulación de ataque ---------- */
+.atk-sol, .def { background: rgba(0, 20, 80, .45); border-color: var(--glass-line); }
+.atk-sol.on { background: color-mix(in srgb, var(--c) 14%, rgba(0, 20, 80, .6)); }
+.def.on { background: color-mix(in srgb, var(--c) 14%, rgba(0, 20, 80, .6)); }
+.atk-result.stopped, .atk-result.recovered { background: color-mix(in srgb, var(--c) 14%, rgba(0, 20, 80, .6)); }
+.atk-result.impact, .atk-step.hit .n, .atk-mark i, .atk-label { background: linear-gradient(180deg, #002A78 0%, #00123F 100%); box-shadow: 0 0 0 1px var(--gms-cyan); }
+.atk-step .n, .atk-mark.next i { background: rgba(0, 20, 80, .8); color: var(--text-2); }
+.atk-mark.blocked i, .atk-label.blocked, .atk-step.blocked .n, .flow-steps .atk-step.hit .n { color: var(--on-light); }
+.atk-card.on { border-color: var(--gms-aqua); box-shadow: 0 0 0 1px var(--gms-aqua), var(--glow-aqua); }
+.box.atk-hit { outline-color: #fff; }
+.atk-focus { background: rgba(95, 255, 229, .1); box-shadow: inset 0 0 0 1.5px var(--gms-aqua); }
+
+/* ---------- Celular y cajón ---------- */
+.m-need.on { background: color-mix(in srgb, var(--c) 14%, rgba(0, 20, 80, .6)); }
+.backdrop { background: rgba(0, 8, 50, .45); }
+
+/* Sin soporte de backdrop-filter: superficies opacas para mantener la lectura */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .card, .vlan, .internet, .need, .needs, .topnav, .box.extra, .atk-card, .simbar, .arch-panel { background: #0A2A8A; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .a-line { filter: none !important; }
+}

@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#00205C">
+  <title>Red del cliente · AS-IS · GMS (v2)</title>
+  <meta name="description" content="GMS · Arquitectura de red de referencia del cliente en su estado actual (AS-IS) y las necesidades de ciberseguridad que se pueden cubrir sobre ella.">
+  <link rel="icon" type="image/png" href="../assets/logos/GMS-icon-256.png">
+  <link rel="apple-touch-icon" href="../assets/logos/GMS-icon-180.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../css/styles.css?v=20">
+  <!-- Prueba de estilo v2: capa visual azul GMS con luz, encima del estilo actual -->
+  <link rel="stylesheet" href="css/v2.css?v=20">
+</head>
+<body>
+  <!-- Menú superior: Inicio + una pestaña por solución (las genera app.js a partir de NEEDS) -->
+  <nav class="topnav" aria-label="Arquitecturas">
+    <!-- Logo GMS (versión blanca sobre el Negro del menú); lleva a Inicio -->
+    <a class="nav-brand" href="#inicio" aria-label="GMS · Inicio"><img src="../assets/logo-gms-blanco.png" alt="GMS" width="96" height="48"></a>
+    <div class="tabs-fixed" id="tabsHome"></div>
+    <span class="tab-sep"></span>
+    <div class="tabs" id="tabs" role="tablist"></div>
+    <!-- Celular: las pestañas de solución pasan a un menú desplegable -->
+    <select class="tab-select" id="tabSelect" aria-label="Soluciones"></select>
+    <!-- Tablet: abre el cajón de necesidades -->
+    <button class="nav-btn" id="needsToggle" aria-expanded="false" aria-controls="needs">Necesidades</button>
+  </nav>
+
+  <!-- Vista de una solución (arquitectura específica, en diseño) -->
+  <section class="solution-view" id="solutionView" hidden></section>
+
+  <!-- Celular: el diagrama se muestra como lista de zonas (la genera app.js) -->
+  <main class="list-view" id="listView" hidden></main>
+
+  <!-- Fondo del cajón de necesidades en tablet -->
+  <div class="backdrop" id="backdrop" hidden></div>
+
+  <!-- Tablet: barra flotante con el paso actual del ataque -->
+  <div class="simbar" id="simBar" hidden></div>
+
+  <div class="viewport" id="viewport">
+    <!-- Zoom: botones, rueda del ratón o pellizco; arrastrar para moverse; doble clic para ajustar -->
+    <div class="zoombar" role="group" aria-label="Zoom del diagrama">
+      <button data-z="out" aria-label="Alejar">−</button>
+      <button data-z="fit">Ajustar</button>
+      <button data-z="in" aria-label="Acercar">+</button>
+    </div>
+    <div class="stage" id="stage">
+      <svg class="links" id="links" viewBox="0 0 2080 1124" aria-hidden="true">
+        <defs>
+          <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0 0 L10 5 L0 10 z" class="arrowhead"/>
+          </marker>
+        </defs>
+        <g id="linkLayer"></g>
+        <!-- Camino del ataque simulado (lo dibuja app.js) -->
+        <g id="atkLayer"></g>
+      </svg>
+
+      <!-- Usuarios fuera de la sede -->
+      <section class="box card" data-id="home" style="left:40px;top:40px;width:320px;height:150px">
+        <h2>Usuarios home office</h2>
+        <div class="icons"><img data-icon="home" alt=""><img data-icon="laptop" alt=""></div>
+        <p>Laptops / PCs fuera de la red corporativa</p>
+      </section>
+      <section class="box card" data-id="suc" style="left:380px;top:40px;width:320px;height:150px">
+        <h2>Sucursales y sedes remotas</h2>
+        <div class="icons"><img data-icon="company" alt=""><img data-icon="laptop" alt=""></div>
+        <p>Usuarios y equipos en sedes externas</p>
+      </section>
+      <div class="box pill" data-id="vpn" style="left:110px;top:262px;width:180px;height:52px">
+        <img data-icon="lock" alt=""><span><b>VPN</b>SSL / IPsec</span>
+      </div>
+      <div class="box pill" data-id="mpls" style="left:440px;top:262px;width:200px;height:52px">
+        <img data-icon="network" alt=""><span><b>MPLS / SD‑WAN</b>Enlaces a sedes</span>
+      </div>
+
+      <!-- Internet -->
+      <div class="box internet" data-id="internet" style="left:720px;top:60px;width:280px;height:170px">
+        <img data-icon="globe" alt="">
+        <strong>Internet</strong>
+      </div>
+
+      <!-- Nube y SaaS -->
+      <section class="box card compact" data-id="nube" style="left:1060px;top:20px;width:500px;height:128px">
+        <h2>Nube pública <small>IaaS / PaaS</small></h2>
+        <div class="vendors three">
+          <div><span class="logo"><img data-brand="amazon-web-services" alt=""></span><b>AWS</b><small>EC2, Storage, DB</small></div>
+          <div><span class="logo"><img data-brand="azure-1" alt=""></span><b>Microsoft Azure</b><small>VMs, Storage, Apps</small></div>
+          <div><span class="logo"><img data-brand="google-cloud" alt=""></span><b>Google Cloud</b><small>Compute, Storage, DB</small></div>
+        </div>
+      </section>
+      <section class="box card compact" data-id="saas" style="left:1060px;top:168px;width:500px;height:92px">
+        <h2>Servicios SaaS</h2>
+        <div class="vendors two">
+          <div class="row"><span class="logo"><img data-brand="office-365" alt=""></span><span><b>Microsoft 365</b><small>Exchange, Teams, SharePoint, OneDrive</small></span></div>
+          <div class="row"><span class="logo"><img data-brand="gmail-new" alt=""></span><span><b>Google Workspace</b><small>Gmail, Drive, Calendar</small></span></div>
+        </div>
+      </section>
+      <!-- Consolas cloud de las soluciones (las llena app.js al activar un caso de uso) -->
+      <section class="box card cloudsec" data-id="cloudsec" style="left:1060px;top:280px;width:500px;height:128px">
+        <h2>Consolas cloud de seguridad</h2>
+        <div class="cgrid" id="cloudGrid"></div>
+        <span class="empty">Aquí aparecen las consolas SaaS de las soluciones</span>
+      </section>
+
+      <!-- Perímetro -->
+      <div class="box device" data-id="fw" style="left:720px;top:404px;width:280px;height:62px">
+        <img data-icon="firewall" alt=""><span>Firewall perimetral / router</span>
+      </div>
+      <section class="box card accent" data-id="dmz" style="left:1100px;top:418px;width:460px;height:76px">
+        <span class="tag">DMZ</span>
+        <div class="row"><img data-icon="server" alt=""><span>Web / reverse proxy / aplicaciones publicadas</span></div>
+      </section>
+
+      <!-- Centro de datos -->
+      <section class="box zone" data-id="dc" style="left:40px;top:516px;width:1520px;height:588px">
+        <div class="zone-title"><img data-icon="data-center" alt=""><span><b>Centro de datos on‑premise</b>Red corporativa (LAN)</span></div>
+      </section>
+      <!-- Franja reservada para componentes en sitio de las soluciones (consolas, conectores, escáneres) -->
+      <div class="lane" id="lane" style="left:56px;top:618px;width:1488px;height:164px">
+        <span>Aquí aparecen los componentes en sitio de las soluciones</span>
+      </div>
+      <div class="box device" data-id="core" style="left:720px;top:536px;width:280px;height:58px">
+        <img data-icon="switch" alt=""><span>Core switch / routing L3</span>
+      </div>
+
+      <section class="box vlan" data-id="v10" style="left:56px;top:820px;width:200px;height:244px">
+        <h3><b>VLAN 10</b>Usuarios administrativos</h3>
+        <div class="inner one"><div><span class="pair"><img data-icon="workstation" alt=""><img data-icon="laptop" alt=""></span><b>PCs / laptops</b><small>Finanzas, RR. HH., gerencia</small></div></div>
+      </section>
+      <section class="box vlan" data-id="v20" style="left:264px;top:820px;width:200px;height:244px">
+        <h3><b>VLAN 20</b>Usuarios operativos</h3>
+        <div class="inner one"><div><span class="pair"><img data-icon="workstation" alt=""><img data-icon="laptop" alt=""></span><b>PCs / laptops</b><small>Operaciones, producción</small></div></div>
+      </section>
+      <section class="box vlan" data-id="v30" style="left:472px;top:820px;width:200px;height:244px">
+        <h3><b>VLAN 30</b>Usuarios especializados</h3>
+        <div class="inner one"><div><span class="pair"><img data-icon="workstation" alt=""><img data-icon="laptop" alt=""></span><b>PCs / laptops</b><small>TI, desarrollo, ingeniería</small></div></div>
+      </section>
+      <section class="box vlan accent" data-id="v40" style="left:680px;top:820px;width:400px;height:244px">
+        <h3><b>VLAN 40</b>Servidores</h3>
+        <div class="inner grid4">
+          <div data-id="ad"><img data-icon="active-directory" alt=""><b>Active Directory</b><small>DNS / DHCP</small></div>
+          <div data-id="mail"><img data-icon="new-post" alt=""><b>Correo</b><small>Servidor local</small></div>
+          <div data-id="files"><img data-icon="opened-folder" alt=""><b>File server</b></div>
+          <div data-id="apps"><img data-icon="settings" alt=""><b>Aplicaciones</b><small>Servidores</small></div>
+          <div data-id="db"><img data-icon="database" alt=""><b>Bases de datos</b></div>
+          <div data-id="erp"><img data-icon="layers" alt=""><b>ERP / CRM</b></div>
+          <div data-id="web"><img data-icon="globe" alt=""><b>Web internos</b><small>Servidores</small></div>
+        </div>
+      </section>
+      <section class="box vlan" data-id="v50" style="left:1088px;top:820px;width:200px;height:244px">
+        <h3><b>VLAN 50</b>Administración TI</h3>
+        <div class="inner stack">
+          <div><img data-icon="admin-settings-male" alt=""><b>Equipos de administradores</b></div>
+          <div><img data-icon="maintenance" alt=""><b>Gestión de infraestructura</b></div>
+        </div>
+      </section>
+      <section class="box vlan" data-id="v60" style="left:1296px;top:820px;width:248px;height:244px">
+        <h3><b>VLAN 60</b>Infraestructura</h3>
+        <div class="inner grid2">
+          <div data-id="virt"><img data-icon="virtual-machine" alt=""><b>Virtualización</b><small>VMware / Hyper‑V</small></div>
+          <div data-id="stor"><img data-icon="hdd" alt=""><b>Almacenamiento</b><small>Backup básico</small></div>
+          <div><img data-icon="switch" alt=""><b>Switches / AP</b><small>Routers</small></div>
+          <div><img data-icon="nas" alt=""><b>NAS / SAN</b></div>
+        </div>
+      </section>
+
+      <!-- Capa de etiquetas de solución (la llena app.js) -->
+      <div id="badgeLayer" class="badge-layer"></div>
+      <!-- Marcas numeradas de los pasos del ataque (las llena app.js) -->
+      <div id="atkMarks" class="atk-marks"></div>
+
+      <!-- Panel de necesidades del cliente -->
+      <aside class="needs" id="needs">
+        <div class="needs-head">
+          <h2 id="panelTitle">Necesidades del cliente</h2>
+          <p id="panelLead">Selecciona una o varias para ver en qué parte de la red actúan</p>
+        </div>
+        <!-- Dos vistas del panel: necesidades y simulación de ataques -->
+        <div class="ptabs" role="tablist" aria-label="Vista del panel">
+          <button role="tab" data-pane="needs" aria-selected="true">Necesidades</button>
+          <button role="tab" data-pane="atk" aria-selected="false">Simular un ataque</button>
+        </div>
+        <div class="pane" id="needsPane">
+        <div class="note">
+          <img data-icon="info" alt="">
+          <p><b>Estado actual (AS‑IS):</b> sin herramientas de ciberseguridad implementadas. Sin EDR/XDR, PAM/IAM, gestión de vulnerabilidades, protección avanzada de correo ni plataforma especializada de backup.</p>
+        </div>
+        <div class="needs-list" id="needsList"></div>
+        <button class="needs-clear" id="needsClear" hidden>Quitar selección</button>
+        </div>
+        <div class="pane atk-pane" id="atkPane" hidden></div>
+      </aside>
+    </div>
+  </div>
+  <script>window.GMS_ASSET_BASE = '../assets/';</script>
+  <script src="../js/app.js?v=31"></script>
+</body>
+</html>
