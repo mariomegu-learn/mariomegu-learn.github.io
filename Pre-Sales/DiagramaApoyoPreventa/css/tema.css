@@ -291,9 +291,11 @@ body.fx-lite .fx-links { display: none; }
 body.fx-lite .topnav, body.fx-lite .needs, body.fx-lite .arch-panel { background: #202F74; }
 
 /* ---------- Etiquetas de solución ---------- */
-.k-chip { color: var(--red); background: color-mix(in srgb, var(--red) 10%, #18276A); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--red) 60%, transparent); }
+.k-chip { color: color-mix(in srgb, var(--red) 45%, #fff); background: color-mix(in srgb, var(--red) 18%, #162462); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--red) 75%, transparent); }
 .k-chip.on { color: var(--on-light); background: var(--red); box-shadow: 0 0 14px color-mix(in srgb, var(--red) 70%, transparent); }
-.q-stage .k-chip, .q-panel .k-item.active .k-chip { color: var(--qc); background: color-mix(in srgb, var(--qc) 10%, #18276A); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--qc) 60%, transparent); }
+.q-stage.q-qualys, .q-panel.q-qualys { --qc: #FF6B63; } /* Qualys Red luminoso sobre fondo oscuro */
+.q-stage.q-vicarius, .q-panel.q-vicarius { --qc: #8C8CFF; } /* Vicarius Blue luminoso sobre fondo oscuro */
+.q-stage .k-chip, .q-panel .k-item.active .k-chip { color: color-mix(in srgb, var(--qc) 45%, #fff); background: color-mix(in srgb, var(--qc) 18%, #162462); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--qc) 75%, transparent); }
 .q-stage .k-chip.on { color: var(--on-light); background: var(--qc); box-shadow: 0 0 14px color-mix(in srgb, var(--qc) 70%, transparent); }
 .k-item:not(.active) .k-chip { color: var(--text-2); background: rgba(130, 150, 255, .12); box-shadow: inset 0 0 0 1px var(--glass-line); }
 .badge {

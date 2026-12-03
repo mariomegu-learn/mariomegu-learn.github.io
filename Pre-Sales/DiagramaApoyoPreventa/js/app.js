@@ -2383,8 +2383,8 @@
 
   /* ---------- Motor compartido ---------- */
   const VULN_VENDORS = [
-    { id: 'qualys', label: 'Qualys', w: QW, h: QH, products: QLY_PRODUCTS, stage: qlyStageHTML, links: qlyLinksData, arrow: 'qArrow' },
-    { id: 'vicarius', label: 'Vicarius', w: VW, h: VH, products: VIC_PRODUCTS, stage: vicStageHTML, links: vicLinksData, arrow: 'vArrow' },
+    { id: 'qualys', label: 'Qualys', accent: 'q-qualys', w: QW, h: QH, products: QLY_PRODUCTS, stage: qlyStageHTML, links: qlyLinksData, arrow: 'qArrow' },
+    { id: 'vicarius', label: 'Vicarius', accent: 'q-vicarius', w: VW, h: VH, products: VIC_PRODUCTS, stage: vicStageHTML, links: vicLinksData, arrow: 'vArrow' },
     { id: 'tenable', label: 'Tenable', soon: true },
   ];
   const VULN_VENDORS_MAP = {};
@@ -2506,7 +2506,9 @@
     solView.innerHTML = '';
     solView.classList.add('arch-view');
     const wrap = h('div', 'arch');
-    const panel = h('aside', `arch-panel k-panel q-panel ${E.accent}`);
+    const D = vdef();
+    const acc = D.accent ?? E.accent;
+    const panel = h('aside', `arch-panel k-panel q-panel ${acc}`);
     panel.innerHTML = `
       <div class="ap-head"><span class="ico ${E.ico}"><img src="${iconUrl(n.icon)}" alt=""></span>
         <div><h1></h1><p></p></div></div>
@@ -2527,7 +2529,6 @@
       else b.addEventListener('click', () => { if (es().vendor !== v.id) { es().vendor = v.id; es().key = null; es().pinned = null; renderEngineArch(n); } });
       views.append(b);
     });
-    const D = vdef();
     panel.querySelector('[data-act="all"]').addEventListener('click', () => { D.products.forEach((p) => vst().active.add(p.k)); paintVuln(); });
     panel.querySelector('[data-act="none"]').addEventListener('click', () => { vst().active.clear(); es().pinned = null; paintVuln(); });
     const list = panel.querySelector('.k-list');
@@ -2552,7 +2553,7 @@
       wrap.append(panel);
     } else {
       const canvas = h('div', 'arch-canvas');
-      const st = h('div', `arch-stage k-stage q-stage ${E.accent}`);
+      const st = h('div', `arch-stage k-stage q-stage ${acc}`);
       st.style.width = D.w + 'px';
       st.style.height = D.h + 'px';
       st.innerHTML = D.stage();
