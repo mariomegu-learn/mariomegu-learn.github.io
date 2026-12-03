@@ -407,12 +407,12 @@ body.fx-lite .topnav, body.fx-lite .needs, body.fx-lite .arch-panel { background
 }
 .atk-ctrl .main:hover:not(:disabled), .sol-btn:not(.ghost):hover { border-color: var(--gms-aqua); box-shadow: 0 10px 22px -8px rgba(2, 6, 23, .7); }
 .sol-btn.ghost, .m-clear { background: rgba(130, 150, 255, .12); border-color: var(--glass-line); color: #fff; }
-.atk-ctrl::before { background: rgba(32, 47, 112, .95); }
+.atk-ctrl::before { background: rgba(0, 42, 138, .38); border-radius: 14px; }
 .atk-ctrl button:not(.main) { background: rgba(130, 150, 255, .12); border-color: var(--glass-line); color: #fff; box-shadow: none; }
 
 /* Con Inter, los controles del flujo necesitan ir más juntos para caber en el panel */
 .ap-flow .atk-ctrl { gap: 5px; }
-.ap-flow .atk-ctrl .main { padding: 0 10px; gap: 6px; }
+.ap-flow .atk-ctrl .main { width: 150px; flex: none; padding: 0 10px; gap: 6px; }
 .ap-flow .atk-ctrl .ic { width: 32px; min-width: 32px; }
 .ap-flow .atk-ctrl .prog { white-space: nowrap; font-size: 12px; }
 

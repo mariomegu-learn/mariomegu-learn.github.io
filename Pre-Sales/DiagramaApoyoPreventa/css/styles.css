@@ -535,7 +535,7 @@ body.mode-mobile .tab-select {
 .atk-ctrl button:hover:not(:disabled) { border-color: var(--border-strong); background: var(--surface-2); }
 .atk-ctrl button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .atk-ctrl button:disabled { opacity: .4; cursor: default; }
-.atk-ctrl .main { padding: 0 9px; font-size: 13px; font-weight: 600; color: #fff; background: var(--carbon); border-color: var(--carbon); white-space: nowrap; }
+.atk-ctrl .main { width: 150px; flex: none; padding: 0 9px; font-size: 13px; font-weight: 600; color: #fff; background: var(--carbon); border-color: var(--carbon); white-space: nowrap; }
 .atk-ctrl .main:hover:not(:disabled) { background: #2A2F38; border-color: #2A2F38; }
 .atk-ctrl .ic { width: 32px; flex: none; }
 .atk-ctrl svg { width: 16px; height: 16px; }
