@@ -32,7 +32,7 @@
   --line: rgba(176, 196, 255, .8);
 
   /* Un color por solución, en versión luminosa */
-  --red: #FF93AA;
+  --red: #00A88E; /* Kaspersky Green 600 */
   --amber: #FFC24D;
   --violet: #CDB5FF;
   --blue: #8FD0FF;
@@ -40,17 +40,17 @@
 
   --r: 16px;
   --r-s: 10px;
-  --fill: linear-gradient(155deg, rgba(55, 76, 160, .96), rgba(35, 50, 118, .96));
+  --fill: linear-gradient(155deg, rgb(52, 73, 154), rgb(33, 48, 114));
   --edge: linear-gradient(135deg, rgba(95, 255, 229, .75), rgba(0, 92, 255, .55) 38%, rgba(139, 92, 246, .35) 68%, rgba(139, 92, 246, .85));
   --spot: radial-gradient(220px circle at var(--mx, -400px) var(--my, -400px), rgba(95, 255, 229, .16), transparent 62%);
   --glass: var(--fill);
-  --glass-strong: linear-gradient(155deg, rgba(62, 86, 178, .97), rgba(40, 58, 134, .97));
+  --glass-strong: linear-gradient(155deg, rgb(60, 84, 174), rgb(38, 56, 130));
   --glass-flat: rgba(40, 57, 128, .9);
   --glass-edge: rgba(140, 164, 255, .3);
   --glass-line: rgba(140, 164, 255, .2);
   --frost: blur(18px) saturate(1.4);
-  --lift: 0 14px 34px -18px rgba(0, 0, 0, .85), 0 0 24px -14px rgba(72, 112, 255, .75);
-  --lift-hi: 0 20px 44px -18px rgba(0, 0, 0, .9), 0 0 34px -12px rgba(95, 255, 229, .5);
+  --lift: 0 10px 20px -10px rgba(2, 6, 23, .65);
+  --lift-hi: 0 16px 28px -12px rgba(2, 6, 23, .75);
   --shadow-1: var(--lift);
   --shadow-2: var(--lift-hi);
   --on-light: #050816;
@@ -61,6 +61,9 @@
 ::selection { background: rgba(139, 92, 246, .55); color: #fff; }
 * { scrollbar-color: rgba(139, 92, 246, .55) transparent; scrollbar-width: thin; }
 h1, h2, h3, .zone-title b { font-family: var(--font-head); letter-spacing: -.025em; }
+h1 { font-size: 24px; }
+.card h2 { font-size: 16px; }
+.card.compact h2 { font-size: 14.5px; }
 
 /* ---------- Fondo: degradado #00205D -> #005BFD y aurora ---------- */
 body {
@@ -88,16 +91,21 @@ body::before {
 }
 .viewport, .solution-view, .list-view { background: transparent; }
 
-/* ---------- Tarjetas: relleno oscuro, borde en degradado y luz del cursor ---------- */
-.card, .vlan, .cloudsec.has, .need, .note, .atk-card, .atk-result, .sol-card,
-.mcard.card, .mcard.vlan, .m-sol, .m-atk, .m-need, .simbar, .box.extra, .m-extra {
-  background: var(--spot) padding-box, var(--fill) padding-box, var(--edge) border-box;
+/* ---------- Tarjetas: relleno oscuro, borde sutil y luz del cursor ---------- */
+.card, .vlan, .cloudsec.has, .need, .note, .mcard.card, .mcard.vlan, .m-sol, .m-atk, .m-need, .simbar {
+  background: var(--spot) padding-box, var(--fill) padding-box;
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+  border: 1px solid var(--glass-edge);
+  box-shadow: var(--lift);
+  color: var(--text);
+}
+.card.accent, .vlan.accent, .atk-card, .atk-result, .sol-card, .box.extra, .m-extra {
+  background: var(--spot) padding-box, var(--glass-strong) padding-box, var(--edge) border-box;
   -webkit-backdrop-filter: none; backdrop-filter: none;
   border: 1px solid transparent;
   box-shadow: var(--lift);
   color: var(--text);
 }
-.card.accent, .vlan.accent { background: var(--spot) padding-box, var(--glass-strong) padding-box, var(--edge) border-box; }
 .box.extra, .m-extra {
   border-left: 4px solid var(--c);
   background: var(--spot) padding-box, var(--fill) padding-box, linear-gradient(135deg, var(--c), rgba(139, 92, 246, .35)) border-box;
@@ -203,7 +211,7 @@ body::before {
 .fx-tools .fx-panel[aria-expanded="false"] { border-color: var(--gms-aqua); }
 body:not(.mode-desktop) .fx-panel { display: none !important; }
 /* En pantallas angostas queda solo el ícono (el texto sigue disponible para lectores de pantalla y como ayuda) */
-@media (max-width: 1599px) {
+@media (max-width: 1299px) {
   .fx-tools .fx-panel { gap: 0; }
   .fx-panel span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
@@ -249,12 +257,11 @@ body.mode-desktop .arch .arch-canvas { margin-bottom: var(--fx-reserve, 0px); }
 body.mode-mobile .fx-tools { display: none; }
 body:not(.mode-desktop) :is(.fx-present, .fx-tour) { display: none; }
 
-/* ---------- Lo atenuado sigue siendo legible ----------
-   El estilo base baja a 0,3-0,42 y sobre fondo oscuro el texto se pierde */
-.stage.picked .box:not(.target):not(.zone) { opacity: .76; }
-.stage.sim .box:not(.zone):not(.atk-on) { opacity: .76; }
-.arch-stage.flowing .box:not(.zone):not(.on) { opacity: .74; }
-.k-stage.focusing .box:not(.zone):not(.on) { opacity: .62; }
+/* ---------- Lo atenuado conserva el tono azul original y sigue legible ---------- */
+.stage.picked .box:not(.target):not(.zone) { opacity: .82; }
+.stage.sim .box:not(.zone):not(.atk-on) { opacity: .82; }
+.arch-stage.flowing .box:not(.zone):not(.on) { opacity: .85; }
+.k-stage.focusing .box:not(.zone):not(.on) { opacity: .88; }
 .a-more, .flow-steps .atk-step.next .body > p { color: var(--text-2); }
 .atk-step.void { opacity: .72; }
 .atk-step.void :is(.ph, .mitre, p, .n), .def .lbl, .def b, .atk-step .body > b { color: #E1E6FF; }
@@ -337,7 +344,7 @@ body.fx-lite .topnav, body.fx-lite .needs, body.fx-lite .arch-panel { background
   background: rgba(255, 255, 255, .08);
   border-color: rgba(255, 255, 255, .18);
 }
-.tab[aria-selected="true"], .nav-extra .tab[aria-selected="true"] {
+.tab[aria-selected="true"], .tab[aria-current="page"], .nav-extra .tab[aria-selected="true"], .nav-extra .tab[aria-current="page"] {
   color: #fff;
   background: linear-gradient(100deg, #004FDB, #5B34D6);
   border-color: rgba(95, 255, 229, .55);
@@ -364,8 +371,7 @@ body.fx-lite .topnav, body.fx-lite .needs, body.fx-lite .arch-panel { background
   box-shadow: -30px 0 60px -38px rgba(72, 112, 255, .6);
 }
 .needs h1, .needs h2, .arch-panel h1, .ap-head h2, .m-atk h2, .list-view h1 {
-  background: linear-gradient(95deg, #FFFFFF 25%, #9FF9EC 65%, #C4B0FF);
-  -webkit-background-clip: text; background-clip: text; color: transparent;
+  color: var(--text);
 }
 .need:not(.on):hover { border-color: var(--gms-aqua); box-shadow: 0 0 0 1px var(--gms-aqua); }
 .need.on:hover { box-shadow: 0 0 0 1px var(--c); }
@@ -397,9 +403,9 @@ body.fx-lite .topnav, body.fx-lite .needs, body.fx-lite .arch-panel { background
 /* ---------- Botones ---------- */
 .atk-ctrl .main, .sol-btn:not(.ghost), .nav-btn, .simbar .ic {
   background: linear-gradient(100deg, #005CFF, #6A3BE8); color: #fff;
-  border: 1px solid rgba(95, 255, 229, .5); box-shadow: 0 0 24px -6px rgba(91, 100, 255, .95);
+  border: 1px solid rgba(95, 255, 229, .5); box-shadow: 0 8px 18px -8px rgba(2, 6, 23, .6);
 }
-.atk-ctrl .main:hover:not(:disabled), .sol-btn:not(.ghost):hover { border-color: var(--gms-aqua); box-shadow: 0 0 30px -4px rgba(95, 255, 229, .75); }
+.atk-ctrl .main:hover:not(:disabled), .sol-btn:not(.ghost):hover { border-color: var(--gms-aqua); box-shadow: 0 10px 22px -8px rgba(2, 6, 23, .7); }
 .sol-btn.ghost, .m-clear { background: rgba(130, 150, 255, .12); border-color: var(--glass-line); color: #fff; }
 .atk-ctrl::before { background: rgba(32, 47, 112, .95); }
 .atk-ctrl button:not(.main) { background: rgba(130, 150, 255, .12); border-color: var(--glass-line); color: #fff; box-shadow: none; }
@@ -427,141 +433,6 @@ body.fx-lite .topnav, body.fx-lite .needs, body.fx-lite .arch-panel { background
   body::before, .internet, .mcard.internet { animation: none; }
   .a-line { filter: none !important; }
 }
-
-/* =====================================================================
- * Tema claro (botón del menú o ?tema=claro): para salas iluminadas y proyector
- * Conserva la aurora, la rejilla y los bordes en degradado sobre fondo claro
- * ===================================================================== */
-.fx-tools .fx-theme { padding: 0; font-size: 17px; }
-html.fx-light {
-  --night: #EEF2FF; --ink: #FFFFFF; --ink-2: #E6EBFF;
-  --canvas: var(--night); --surface: #FFFFFF; --surface-2: #EEF1FD; --region: rgba(255, 255, 255, .6);
-  --border: #CBD3F0; --border-strong: #005CFF;
-  --text: #0C1440; --text-2: #34406F; --text-3: #4D5884;
-  --carbon: #1B2F80; --accent: #0050DB; --line: #6D7BB5;
-  --gms-aqua: #0050DB;
-  --red: #B3173F; --amber: #804A00; --violet: #5A2BC4; --blue: #0757B3; --teal: #0A6B34;
-  --fill: linear-gradient(155deg, rgba(255, 255, 255, .98), rgba(245, 247, 255, .97));
-  --edge: linear-gradient(135deg, rgba(0, 176, 190, .75), rgba(0, 92, 255, .55) 38%, rgba(139, 92, 246, .35) 68%, rgba(139, 92, 246, .75));
-  --spot: radial-gradient(220px circle at var(--mx, -400px) var(--my, -400px), rgba(0, 92, 255, .11), transparent 62%);
-  --glass: var(--fill);
-  --glass-strong: linear-gradient(155deg, #FFFFFF, #ECF0FF);
-  --glass-flat: rgba(255, 255, 255, .9);
-  --glass-edge: #BFC8EC; --glass-line: #D5DCF4;
-  --lift: 0 12px 28px -18px rgba(38, 54, 130, .5), 0 1px 3px rgba(38, 54, 130, .14);
-  --lift-hi: 0 18px 38px -18px rgba(38, 54, 130, .55), 0 2px 6px rgba(38, 54, 130, .16);
-  --on-light: #FFFFFF; /* los colores de solución pasan a ser oscuros: el texto encima va en blanco */
-}
-.fx-light ::selection { background: rgba(0, 92, 255, .25); color: #0C1440; }
-.fx-light body::before {
-  background:
-    radial-gradient(38% 34% at 18% 22%, rgba(0, 120, 255, .22), transparent 70%),
-    radial-gradient(30% 30% at 78% 18%, rgba(139, 92, 246, .2), transparent 70%),
-    radial-gradient(34% 32% at 64% 82%, rgba(0, 200, 235, .2), transparent 70%),
-    radial-gradient(26% 28% at 12% 86%, rgba(60, 220, 195, .18), transparent 70%);
-}
-.fx-light .zone { background: linear-gradient(180deg, rgba(255, 255, 255, .68), rgba(226, 232, 255, .55)); border-color: #C3CCF0; box-shadow: inset 0 1px 0 #fff; }
-.fx-light :is(.zone-title b, .q-tile, .k-item, .a-pill, .zoombar, .zoombar button, .ap-vendor select, .k-bulk button, .sol-btn.ghost, .m-clear, .atk-ctrl button:not(.main)) { color: var(--text); }
-.fx-light :is(.q-tile.on) { color: #fff; }
-.fx-light .zoombar, .fx-light .topnav .zoombar, .fx-light body.mode-mobile .tab-select { background: #fff; color: var(--text); }
-.fx-light .zoombar button:hover { background: #E9EDFF; }
-
-/* Equipos de red: se mantienen en azul intenso con texto blanco */
-.fx-light .pill, .fx-light .device:not(.extra) {
-  background: var(--spot) padding-box, linear-gradient(110deg, #0A3499, #33209A) padding-box, linear-gradient(90deg, #00B8C4, #005CFF, #8B5CF6) border-box;
-  color: #fff; box-shadow: 0 12px 26px -16px rgba(30, 40, 130, .75);
-}
-.fx-light .pill :is(span, strong, b, small), .fx-light .device:not(.extra) :is(span, strong, b, small) { color: #fff; }
-.fx-light .internet, .fx-light .mcard.internet {
-  background:
-    radial-gradient(75% 95% at 50% 45%, rgba(0, 120, 255, .16), transparent 75%) padding-box,
-    linear-gradient(#fff, #fff) padding-box,
-    conic-gradient(from var(--spin), #00B8C4, #005CFF, #8B5CF6, rgba(139, 92, 246, .15), #00B8C4) border-box;
-  color: var(--text); box-shadow: 0 16px 36px -18px rgba(0, 92, 255, .6);
-}
-.fx-light .tag, .fx-light .k-dmz::after, .fx-light .k-dmzzone span { color: #fff; }
-
-/* Conexiones */
-.fx-light .arrowhead, .fx-light .arch-stage .arrowhead { fill: #56659F; }
-.fx-light .a-line.egress { stroke: #3C4A85; }
-.fx-light .a-line:is(.mail, .data, .agent, .api, .tele, .scan, .span, .on) { filter: none; }
-.fx-light .stage.picked .link.on:not(.flow), .fx-light .stage.focus .link.hl, .fx-light .atk-path { stroke: #17235C; }
-.fx-light .atk-dot { fill: #17235C; stroke: #fff; }
-.fx-light .box.atk-hit { outline-color: #17235C; }
-
-/* Etiquetas y mosaicos */
-.fx-light .k-chip { background: color-mix(in srgb, var(--red) 9%, #fff); }
-.fx-light :is(.q-stage .k-chip, .q-panel .k-item.active .k-chip) { background: color-mix(in srgb, var(--qc) 9%, #fff); }
-.fx-light .k-chip.on { color: #fff; background: var(--red); }
-.fx-light .q-stage .k-chip.on { color: #fff; background: var(--qc); }
-.fx-light .k-item:not(.active) .k-chip { color: var(--text-2); background: #EEF1FD; }
-.fx-light .badge { background: #fff !important; color: var(--text) !important; }
-.fx-light .opt { background: #EAEEFD !important; color: var(--text-2) !important; }
-.fx-light .q-tile { background: color-mix(in srgb, var(--qc) 8%, #fff); }
-.fx-light .q-tile.on { background: var(--qc); }
-.fx-light :is(.a-cap.on, .a-part.on) { background: color-mix(in srgb, var(--amber) 12%, #fff); }
-.fx-light .a-pill { background: #fff; box-shadow: 0 0 0 1px #9AA8DC, 0 6px 14px -8px rgba(38, 54, 130, .5); }
-.fx-light :is(.k-console::after, .k-siem-x::after, .sol-status) { color: #fff; }
-
-/* Menú y paneles */
-.fx-light .topnav { background: transparent; box-shadow: none; }
-.fx-light .tab:hover { color: var(--text); background: #E9EDFF; }
-/* La activa conserva su fondo al pasar el mouse o volver a pulsarla (si no, queda blanco sobre blanco) */
-.fx-light .tab[aria-selected="true"], .fx-light .tab[aria-selected="true"]:is(:hover, :focus, :active) {
-  color: #fff; background: linear-gradient(100deg, #004FDB, #5B34D6); box-shadow: none;
-}
-.fx-light .needs, .fx-light .arch-panel { background: transparent; border-left-color: transparent; box-shadow: none; }
-.fx-light .needs.drawer { background: rgba(255, 255, 255, .96); border-left-color: #C9D1F1; box-shadow: -24px 0 50px -40px rgba(38, 54, 130, .6); }
-.fx-light :is(.needs h1, .needs h2, .arch-panel h1, .ap-head h2, .m-atk h2, .list-view h1) {
-  background: linear-gradient(95deg, #0C1440 25%, #0050DB 65%, #5A2BC4); -webkit-background-clip: text; background-clip: text; color: transparent;
-}
-.fx-light .need.on { background: var(--spot) padding-box, linear-gradient(155deg, color-mix(in srgb, var(--c) 9%, #fff), #fff) padding-box, linear-gradient(135deg, var(--c), color-mix(in srgb, var(--c) 35%, #fff)) border-box; }
-.fx-light .ptabs { background: #E3E8FB; }
-.fx-light .ptabs button[aria-selected="true"] { color: #fff; }
-.fx-light .k-item { background: #fff; }
-.fx-light :is(.k-item:hover, .k-item.on, .k-item.active) { background: color-mix(in srgb, var(--red) 6%, #fff); }
-.fx-light .q-panel :is(.k-item:hover, .k-item.on, .k-item.active) { background: color-mix(in srgb, var(--qc) 6%, #fff); }
-.fx-light .k-item .sw { background: #AAB4DA; }
-.fx-light .k-item.active .sw { background: var(--red); }
-.fx-light .q-panel .k-item.active .sw { background: var(--qc); }
-
-/* Simulación de ataque */
-.fx-light :is(.atk-sol.on, .def.on, .atk-result.stopped, .atk-result.recovered, .m-need.on) { background: color-mix(in srgb, var(--c) 9%, #fff); }
-.fx-light :is(.atk-result.impact, .atk-label) { color: #fff; }
-.fx-light .atk-result.impact :is(b, p, span, small) { color: #fff; }
-.fx-light .atk-ctrl::before { background: rgba(255, 255, 255, .95); }
-.fx-light :is(.atk-mark.blocked i, .atk-label.blocked, .atk-step.blocked .n) { background: var(--c); color: #fff; }
-.fx-light .flow-steps .atk-step.hit .n { background: var(--amber); color: #fff; }
-.fx-light .backdrop { background: rgba(30, 40, 90, .35); }
-.fx-light :focus-visible, .fx-light .step-go:focus-visible::after { outline-color: #0050DB !important; }
-.fx-light :is(.stage, .arch-stage).fx-focus .box:not(.zone):not(.fx-lit) { opacity: .4 !important; }
-.fx-light :is(.stage, .arch-stage).fx-focus :is(path.link, path.a-line):not(.fx-lit) { opacity: .18 !important; }
-
-/* Lo atenuado usa el texto oscuro del tema claro */
-.fx-light :is(.a-more, .atk-step.void :is(.ph, .mitre, p, .n), .def .lbl, .def b, .atk-step .body > b, .stage.sim .cloudsec .empty),
-.fx-light .arch-stage.flowing :is(.a-user small, .a-user em, .a-more),
-.fx-light .arch-stage.flowing .a-res :is(b, small, em, span, .a-more),
-.fx-light .stage.picked .box:not(.target):not(.pill):not(.device:not(.extra)) :is(small, p, em, span),
-.fx-light .stage.sim .box:not(.atk-on):not(.pill):not(.device:not(.extra)) :is(h2, h3, h4, b, small, p, em, span) { color: #1D285A; }
-/* Los equipos azules atenuados conservan texto blanco y casi toda su opacidad */
-.fx-light .stage:is(.picked, .sim) .box:is(.pill, .device:not(.extra)):not(.target):not(.atk-on) { opacity: .92; }
-.fx-light .stage:is(.picked, .sim) .box:is(.pill, .device:not(.extra)) :is(b, small, span, strong) { color: #fff; }
-.fx-light .stage .box .tag, .fx-light .arch-stage .box .tag { color: #fff !important; }
-.fx-light .arch-stage.flowing .box.a-res:not(.on) { opacity: .92; }
-/* Números de la simulación de ataque */
-.fx-light .atk-step .n, .fx-light .atk-mark.next i { background: #E6EBFF; color: #0C1440; box-shadow: 0 0 0 1px #8F9CD6; }
-.fx-light .atk-step.hit:not(.blocked) .n, .fx-light .atk-mark:not(.next):not(.blocked) i { background: #1B2F80; color: #fff; }
-.fx-light .atk-step.blocked .n, .fx-light .atk-mark.blocked i { background: var(--c); color: #fff; }
-.fx-light .flow-steps .atk-step.hit .n { background: var(--amber); color: #fff; }
-.fx-light :is(.stage.picked .box:not(.target):not(.zone), .stage.sim .box:not(.zone):not(.atk-on)) { opacity: .8; }
-
-/* Herramientas, subtítulo, crédito y efectos reducidos */
-.fx-light .fx-tools button:not(.fx-present) { color: var(--text); background: #fff; }
-.fx-light .fx-caption { color: var(--text); background: #fff; box-shadow: 0 18px 40px -20px rgba(38, 54, 130, .7); }
-.fx-light .fx-caption button { color: var(--text); background: #EAEEFD; }
-.fx-light .fx-credit { background: rgba(255, 255, 255, .92); }
-.fx-light .fx-credit:hover { color: var(--text); }
-.fx-light body.fx-lite .topnav, .fx-light body.fx-lite .needs, .fx-light body.fx-lite .arch-panel { background: #fff; }
 
 /* =====================================================================
  * Internet como globo 3D (js/globe.js): la caja queda invisible y sin ícono,
@@ -596,10 +467,10 @@ html body .ap-head .ico, html body .ap-head .ico:is(.red, .violet, .blue, .teal)
   background: transparent !important; border-color: transparent !important; box-shadow: none !important;
 }
 
-/* Sin contorno ni sombra: los íconos se ven nítidos. En el tema oscuro solo se aclaran los logos
-   más hondos; en AWS se invierte la luminosidad (letras claras, el naranja se mantiene) */
-html:not(.fx-light) body img:is([src*="azure"], [src*="active-directory"], [src*="crowdstrike"], [src*="qualys"]) { filter: brightness(1.5); }
-html:not(.fx-light) body img[src*="amazon-web-services"] { filter: invert(1) hue-rotate(180deg) brightness(1.15); }
+/* Sin contorno ni sombra: los íconos se ven nítidos. Se aclaran los logos más hondos;
+   en AWS se invierte la luminosidad (letras claras, el naranja se mantiene) */
+body img:is([src*="azure"], [src*="active-directory"], [src*="crowdstrike"], [src*="qualys"]) { filter: brightness(1.5); }
+body img[src*="amazon-web-services"] { filter: invert(1) hue-rotate(180deg) brightness(1.15); }
 
 /* ---------- Sin mensajes de espacio vacío: el diagrama muestra solo lo que hay ---------- */
 .lane,                                   /* franja "componentes en sitio" y su marco punteado */
@@ -616,7 +487,6 @@ html:not(.fx-light) body img[src*="amazon-web-services"] { filter: invert(1) hue
  * de paso, el trazo y el texto "Detenido por…".
  * ===================================================================== */
 html { --alarm: #FF2B42; --alarm-deep: #B80A22; --alarm-soft: rgba(255, 43, 66, .5); --safe: #3DE58C; --safe-deep: #0B6B3A; }
-html.fx-light { --alarm: #D50A26; --alarm-deep: #A60019; --alarm-soft: rgba(213, 10, 38, .35); --safe: #0B7A42; }
 
 /* Camino del atacante */
 html body .atk-path.hit { stroke: var(--alarm); stroke-width: 5; opacity: 1; filter: drop-shadow(0 0 5px var(--alarm)) drop-shadow(0 0 10px var(--alarm-soft)); }
@@ -630,8 +500,6 @@ html body .stage.sim .box.atk-hit {
   animation: atk-alarm 1.4s ease-in-out infinite;
 }
 html body .stage.sim .box.atk-hit :is(h2, h3, h4, b, small, p, em, span, strong):not(.opt):not(.tag) { color: #fff !important; }
-html.fx-light body .stage.sim .box.atk-hit { background: linear-gradient(155deg, #FFE3E7, #FFC9D1) padding-box, linear-gradient(var(--alarm), var(--alarm)) border-box !important; }
-html.fx-light body .stage.sim .box.atk-hit :is(h2, h3, h4, b, small, p, em, span, strong):not(.opt):not(.tag) { color: #4A0010 !important; }
 @keyframes atk-alarm {
   0%, 100% { box-shadow: 0 0 14px 0 var(--alarm-soft), inset 0 0 18px -6px var(--alarm); }
   50% { box-shadow: 0 0 38px 8px var(--alarm), inset 0 0 28px -4px var(--alarm); }
@@ -696,7 +564,6 @@ html body .atk-result.stopped { border: 1px solid var(--safe); border-left: 4px 
 #stage .link.sflow.sflow-dim { opacity: .14; }
 .flow-chip.flow-all { --c: var(--gms-aqua); }
 .flow-chip.flow-all::before { display: none; }
-.fx-light #stage .link.sflow, html.fx-light #stage .link.sflow { filter: none; }
 /* La consola de destino de la solución enfocada */
 #stage .box.extra.flow-dest { border: 2px solid var(--flow); background: var(--spot) padding-box, var(--fill) padding-box; box-shadow: none !important; }
 #stage .citem.flow-dest { border-radius: 10px; outline: 2.5px solid var(--flow); outline-offset: 2px; }
@@ -761,9 +628,6 @@ body.mode-mobile .solmenu, body.mode-mobile .nav-extra, body.mode-mobile .nav-ex
 .solmenu-item:hover { background: rgba(130, 150, 255, .18); }
 .solmenu-item[aria-current="page"] { color: #fff; background: linear-gradient(100deg, #004FDB, #5B34D6); }
 .solmenu-item:focus-visible, .solmenu-btn:focus-visible { outline: 2px solid var(--gms-aqua); outline-offset: 1px; }
-.fx-light .solmenu-panel { background: #fff; box-shadow: 0 24px 50px -24px rgba(38, 54, 130, .55); }
-.fx-light .solmenu-item[aria-current="page"], .fx-light .solmenu-btn.active { color: #fff; }
-.fx-light .solmenu-item:hover:not([aria-current="page"]) { background: #E9EDFF; }
 @media (max-width: 1099px) { .solmenu-current { display: none; } }
 
 /* ---------- Visor PDF (Proceso preventa) ---------- */

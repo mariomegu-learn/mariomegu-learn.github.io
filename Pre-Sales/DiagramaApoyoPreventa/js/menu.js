@@ -8,9 +8,9 @@
   'use strict';
   const TITLE = 'Soluciones Preventa';
   const MENU = [
-    { tier: 'T1', items: [['antimalware', 'Kaspersky']] },
-    { tier: 'T2', items: [['pam', 'Gestión de Identidades (PAM / IAM)'], ['vuln', 'Análisis de Vulnerabilidades']] },
-    { tier: 'T3', items: [['mail', 'Protección de correo'], ['backup', 'Backup']] },
+    { tier: 'Protección de endpoints', items: [['antimalware', 'Kaspersky']] },
+    { tier: 'Identidad y vulnerabilidades', items: [['pam', 'Gestión de Identidades (PAM / IAM)'], ['vuln', 'Análisis de Vulnerabilidades']] },
+    { tier: 'Correo y respaldo', items: [['mail', 'Protección de correo'], ['backup', 'Backup']] },
   ];
 
   const nav = document.querySelector('.topnav');

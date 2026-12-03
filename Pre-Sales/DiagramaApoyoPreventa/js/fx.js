@@ -113,10 +113,7 @@
     ctx.moveTo(line.points[first].x, line.points[first].y);
     for (let i = first + 1; i <= last; i++) ctx.lineTo(line.points[i].x, line.points[i].y);
     // Halo, color de la línea y un centro claro: da brillo sin usar filtros
-    // Sobre fondo claro el centro blanco se vería como un hueco: el pulso va del color de la línea
-    const glow = document.documentElement.classList.contains('fx-light')
-      ? [[line.color, 11, .26], [line.color, 6, 1]]
-      : [[line.color, 10, .28], [line.color, 4, 1], ['#fff', 1.8, .75]];
+    const glow = [[line.color, 10, .28], [line.color, 4, 1], ['#fff', 1.8, .75]];
     for (const [color, size, alpha] of glow) {
       ctx.strokeStyle = color;
       ctx.lineWidth = size;
@@ -153,21 +150,25 @@
 
   /* ---------- 2. Luz que sigue al cursor ---------- */
   const CARDS = '.box:not(.zone), .need, .atk-card, .m-sol';
-  let lit = null;
+  let lit = null, litRect = null, litScale = 1;
   const unlight = () => {
     if (!lit) return;
     lit.style.removeProperty('--mx');
     lit.style.removeProperty('--my');
     lit = null;
+    litRect = null;
   };
+  addEventListener('resize', () => { litRect = null; });
   addEventListener('pointermove', (e) => {
     const card = !lite && e.pointerType === 'mouse' && e.target.closest ? e.target.closest(CARDS) : null;
     if (card !== lit) unlight();
     if (!card) return;
-    const r = card.getBoundingClientRect();
-    const scale = r.width / card.offsetWidth || 1; // el lienzo está escalado
-    card.style.setProperty('--mx', `${(e.clientX - r.left) / scale}px`);
-    card.style.setProperty('--my', `${(e.clientY - r.top) / scale}px`);
+    if (!litRect) {
+      litRect = card.getBoundingClientRect();
+      litScale = litRect.width / card.offsetWidth || 1; // el lienzo está escalado
+    }
+    card.style.setProperty('--mx', `${(e.clientX - litRect.left) / litScale}px`);
+    card.style.setProperty('--my', `${(e.clientY - litRect.top) / litScale}px`);
     lit = card;
   }, { passive: true });
   document.documentElement.addEventListener('pointerleave', unlight);
@@ -370,16 +371,8 @@
   const next = button('fx-next', '›', 'Paso siguiente', () => move(1));
   const count = ui('small', 'fx-count');
 
-  const tourButton = button('fx-tour', 'Recorrido', '', () => {
-    if (tour) { stopTour(); refresh(); } else startTour();
-  });
-  const LITE_BUTTON_ENABLED = false;
-  const liteButton = button('fx-lite', 'Efectos', '', () => setLite(!lite));
   const presentButton = button('fx-present', 'Presentar', '', () => setPresenting(!presenting()));
   const tools = ui('div', 'fx-tools');
-  const themeButton = button('fx-theme', '', '', () => {});
-  themeButton.hidden = true; // tema claro desactivado: solo modo oscuro
-  liteButton.hidden = !LITE_BUTTON_ENABLED;
   /* ---------- 8. Panel lateral ---------- */
   // El mismo botón oculta y muestra el panel de la vista: necesidades en Inicio, opciones en las soluciones.
   // La elección se mantiene al cambiar de vista. En tableta sigue el cajón del botón "Necesidades"
@@ -400,7 +393,7 @@
     refresh();
   }
   labelPanel(false);
-  tools.append(panelButton, tourButton, themeButton, liteButton, presentButton);
+  tools.append(panelButton, presentButton);
   $('.topnav').append(tools);
 
   const caption = ui('div', 'fx-caption');
@@ -413,7 +406,7 @@
   /* Crédito de los íconos. ESTADO: oculto; para mostrarlo, poner ICON_CREDIT_ENABLED en true.
    * ATENCIÓN: el uso gratuito de Icons8 exige un enlace visible a su sitio. Mientras esté oculto,
    * hace falta una licencia que no pida atribución o cambiar esos íconos por otros. */
-  const ICON_CREDIT_ENABLED = false;
+  const ICON_CREDIT_ENABLED = true;
   const credit = ui('a', 'fx-credit', 'Íconos de Icons8');
   credit.href = 'https://icons8.com/';
   credit.target = '_blank';
@@ -435,9 +428,6 @@
     setText(captionTitle, title);
     setText(captionText, text);
     setHidden(caption, !title);
-    setHidden(tourButton, !TOUR_ENABLED || !tourFor(stage));
-    setText(tourButton, tour ? 'Terminar' : 'Recorrido');
-    tourButton.setAttribute('aria-pressed', String(!!tour));
 
     // El subtítulo reserva su espacio debajo del diagrama
     const reserve = `${desktop() && title ? 100 : 0}px`;
@@ -456,31 +446,13 @@
     syncUI();
   }
 
-  /* ---------- 7. Tema oscuro único ---------- */
-  const root = document.documentElement;
-  function setTheme() {
-    setClass(root, 'fx-light', false);
-    $('.nav-brand img')?.setAttribute('src', 'assets/logo-gms-blanco.png');
-    $('meta[name="theme-color"]')?.setAttribute('content', '#00205D');
-    refresh();
-  }
-
   /* ---------- 4. Efectos reducidos ----------
-   * ESTADO: los efectos arrancan siempre activos y el botón "Efectos" está oculto. El código se
-   * conserva; para volver a mostrar el botón basta con poner LITE_BUTTON_ENABLED en true.
-   *
-   * QUÉ HACE: setLite(true) añade la clase fx-lite, que detiene la aurora, los pulsos, el globo y
-   * la luz del cursor, y quita desenfoques (estilos en css/tema.css).
-   *
-   * EXCEPCIÓN: si el sistema operativo pide "reducir movimiento" (accesibilidad), la página
-   * arranca con los efectos reducidos aunque el botón esté oculto.
+   * Si el sistema operativo pide "reducir movimiento" (accesibilidad), la página
+   * arranca con los efectos reducidos (clase fx-lite).
    */
   function setLite(value) {
     lite = value;
     setClass(body, 'fx-lite', value);
-    setText(liteButton, value ? 'Efectos: no' : 'Efectos');
-    liteButton.setAttribute('aria-pressed', String(!value));
-    liteButton.title = value ? 'Activar efectos y movimiento' : 'Reducir efectos y detener el movimiento';
     if (value) unlight();
     refresh();
   }
@@ -542,7 +514,7 @@
   addEventListener('transitionend', (e) => { if (e.target.matches?.('path.link, path.a-line')) refresh(); });
   reduced.addEventListener('change', () => setLite(reduced.matches));
 
-  setTheme();
+  $('meta[name="theme-color"]')?.setAttribute('content', '#00205D');
   // Con "reducir movimiento" en el sistema, la vista arranca con los efectos reducidos
   setLite(reduced.matches);
 })();

@@ -37,7 +37,7 @@
    */
   const NEEDS = [
     {
-      id: 'antimalware', name: 'Protección antimalware', tab: 'Kaspersky', short: 'Antimalware', icon: 'logo:kaspersky-badge', color: 'red',
+      id: 'antimalware', name: 'Protección antimalware', tab: 'Kaspersky', short: 'Antimalware', abbr: 'AV', icon: 'logo:kaspersky-badge', color: 'red',
       desc: 'Prevenir y detener malware y ransomware en portátiles, PCs y servidores, estén donde estén.',
       targets: ['home', 'suc', 'v10', 'v20', 'v30', 'v40', 'v50'],
       components: [
@@ -49,7 +49,7 @@
       ],
     },
     {
-      id: 'pam', name: 'Protección de accesos privilegiados', tab: 'Accesos privilegiados (PAM)', short: 'PAM', icon: 'key-security', color: 'amber',
+      id: 'pam', name: 'Protección de accesos privilegiados', tab: 'Accesos privilegiados (PAM)', short: 'PAM', abbr: 'PAM', icon: 'key-security', color: 'amber',
       desc: 'Controlar, rotar y grabar el uso de cuentas de administrador sobre servidores, infraestructura y nube.',
       targets: ['v50', 'v40', 'v60', 'fw', 'nube', 'dmz'],
       components: [
@@ -61,7 +61,7 @@
       ],
     },
     {
-      id: 'vuln', name: 'Análisis de vulnerabilidades', short: 'Vulnerabilidades', icon: 'bug', color: 'violet',
+      id: 'vuln', name: 'Análisis de vulnerabilidades', short: 'Vulnerabilidades', abbr: 'VUL', icon: 'bug', color: 'violet',
       desc: 'Descubrir los activos, detectar sus vulnerabilidades y priorizarlas según el riesgo, dentro y fuera de la red.',
       targets: ['home', 'suc', 'fw', 'dmz', 'nube', 'v10', 'v20', 'v30', 'v40', 'v50', 'v60'],
       components: [
@@ -74,7 +74,7 @@
       ],
     },
     {
-      id: 'mail', name: 'Protección de correo', short: 'Correo', icon: 'fluency/96/secure-mail', color: 'blue',
+      id: 'mail', name: 'Protección de correo', short: 'Correo', abbr: 'MAIL', icon: 'fluency/96/secure-mail', color: 'blue',
       desc: 'Detener phishing, malware y suplantación antes de que lleguen al buzón, en la nube o en el servidor local.',
       targets: ['saas', 'v40'],
       components: [
@@ -88,7 +88,7 @@
       ],
     },
     {
-      id: 'backup', name: 'Backup y recuperación', short: 'Backup', icon: 'data-backup', color: 'teal',
+      id: 'backup', name: 'Backup y recuperación', short: 'Backup', abbr: 'BKP', icon: 'data-backup', color: 'teal',
       desc: 'Copias inmutables y recuperación rápida de servidores, máquinas virtuales y Microsoft 365, incluso tras un ransomware.',
       targets: ['v40', 'v60', 'saas', 'nube'],
       components: [
@@ -129,8 +129,8 @@
   // 'logo:<nombre>' usa un logo oficial guardado en assets/logos (descargado de thesvg.org); lo demás viene de Icons8
   /* Zonas superiores de cada vista (y = 20, alto 280): el contenido empieza 60 px bajo el borde
      para dejar aire bajo el título, termina 24 px antes del borde inferior y las filas se separan 16 px */
-  const ZT = 80, ZB = 276, ZG = 16;
-  const ZH2 = (ZB - ZT - ZG) / 2, ZT2 = ZT + ZH2 + ZG; // dos filas iguales: 90 px de alto, la segunda empieza en 186
+  const ZT = 80, ZB = 288, ZG = 12;
+  const ZH2 = (ZB - ZT - ZG) / 2, ZT2 = ZT + ZH2 + ZG; // dos filas iguales: 98 px de alto, la segunda empieza en 190
   /* Fila de activos de la red del cliente (8 columnas): 24 px de margen a cada lado de la zona y 16 px entre tarjetas */
   const ROW_X = (i) => 44 + i * 196, ROW_W = 180;
   // index.html define GMS_ICON_BASE para usar copias locales y funcionar sin internet
@@ -420,16 +420,39 @@
         s.className = `badge c-${n.color}`;
         s.title = n.name;
         s.setAttribute('aria-label', n.name);
-        s.innerHTML = `<img src="${iconUrl(n.icon)}" alt=""><span class="t"></span>`;
+        s.innerHTML = `<img src="${iconUrl(n.icon)}" alt=""><span class="t"></span><span class="t-abbr"></span>`;
         s.querySelector('.t').textContent = n.short;
+        s.querySelector('.t-abbr').textContent = n.abbr || n.short.slice(0, 3).toUpperCase();
         wrap.appendChild(s);
       }
       badgeLayer.appendChild(wrap);
-      // Las VLAN tienen espacio debajo para 2 filas; el resto de bloques, 1.
-      // Si el texto no cabe en esas filas, las etiquetas pasan a iconos (el nombre queda en el tooltip).
-      const maxRows = id.startsWith('v') ? 2 : 1;
+      // Si las etiquetas no caben en 1 fila dentro del bloque, pasan a abreviaturas (el nombre completo queda en el tooltip).
+      const maxRows = 1;
       const rowH = wrap.firstElementChild.offsetHeight;
       if (wrap.offsetHeight > rowH * maxRows + 4 * (maxRows - 1) + 1) wrap.classList.add('compact');
+    }
+
+    // Leyenda de colores para las soluciones activas
+    let legend = document.getElementById('diagLegend');
+    if (!legend && viewport) {
+      legend = document.createElement('div');
+      legend.id = 'diagLegend';
+      legend.className = 'diag-legend';
+      legend.setAttribute('aria-label', 'Leyenda de soluciones activas');
+      viewport.appendChild(legend);
+    }
+    if (legend) {
+      const activeNeeds = NEEDS.filter((n) => selected.has(n.id));
+      legend.hidden = !activeNeeds.length || stage.classList.contains('sim');
+      legend.innerHTML = '';
+      for (const n of activeNeeds) {
+        const item = document.createElement('span');
+        item.className = `diag-legend-item c-${n.color}`;
+        item.innerHTML = `<i></i><b></b><small></small>`;
+        item.querySelector('b').textContent = n.short;
+        item.querySelector('small').textContent = `(${n.abbr || n.short.slice(0, 3).toUpperCase()})`;
+        legend.appendChild(item);
+      }
     }
 
     // Camino de la solución: se iluminan los enlaces cuyos dos extremos participan
@@ -500,7 +523,7 @@
   // index.html: en escritorio el ajuste a pantalla es el zoom máximo y desde ahí solo se aleja.
   // En tableta se sigue pudiendo acercar, porque el diagrama se ve pequeño
   const ZOOM_OUT = !!window.GMS_ZOOM_OUT;
-  const zoomLimits = () => (ZOOM_OUT && mode === 'desktop' ? [.5, 1] : [1, 4]);
+  const zoomLimits = () => (ZOOM_OUT && mode === 'desktop' ? [.5, 2] : [1, 4]);
   // El panel de necesidades vive dentro del lienzo, pero debe llegar a los bordes del área visible:
   // si la proporción de la pantalla no coincide con la del lienzo, se estira sobre el margen sobrante.
   // Al alejar, además se compensa para que no se encoja
@@ -557,6 +580,7 @@
   viewport.addEventListener('pointerdown', (e) => {
     if (isUI(e.target)) return;
     ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (ptrs.size === 1 && z > 1) { try { viewport.setPointerCapture?.(e.pointerId); } catch {} }
     if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinchD = Math.hypot(a.x - b.x, a.y - b.y); }
   });
   viewport.addEventListener('pointermove', (e) => {
@@ -574,9 +598,14 @@
       clamp(); applyTransform();
     }
   });
-  const release = (e) => { ptrs.delete(e.pointerId); if (ptrs.size < 2) pinchD = 0; };
+  const release = (e) => {
+    ptrs.delete(e.pointerId);
+    if (ptrs.size < 2) pinchD = 0;
+    try { if (viewport.hasPointerCapture?.(e.pointerId)) viewport.releasePointerCapture(e.pointerId); } catch {}
+  };
   viewport.addEventListener('pointerup', release);
   viewport.addEventListener('pointercancel', release);
+  viewport.addEventListener('lostpointercapture', release);
   viewport.addEventListener('pointerleave', release);
   viewport.addEventListener('wheel', (e) => {
     if (isUI(e.target)) return; // la lista de necesidades sigue desplazándose con la rueda
@@ -595,9 +624,28 @@
     else resetZoom();
   });
 
+  /* Teclado en el lienzo: flechas para mover cuando hay zoom; +/-/0 para acercar, alejar y ajustar */
+  viewport.addEventListener('keydown', (e) => {
+    if (e.target !== viewport) return;
+    const cx = viewport.clientWidth / 2, cy = viewport.clientHeight / 2;
+    if (e.key === '+' || e.key === '=') { e.preventDefault(); zoomAt(1.3, cx, cy); }
+    else if (e.key === '-') { e.preventDefault(); zoomAt(1 / 1.3, cx, cy); }
+    else if (e.key === '0') { e.preventDefault(); resetZoom(); }
+    else if (z > 1 && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+      e.preventDefault();
+      const step = 60;
+      if (e.key === 'ArrowLeft') tx += step;
+      else if (e.key === 'ArrowRight') tx -= step;
+      else if (e.key === 'ArrowUp') ty += step;
+      else if (e.key === 'ArrowDown') ty -= step;
+      clamp();
+      applyTransform();
+    }
+  });
+
   /* F: pantalla completa */
   addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') setDrawer(false);
+    if (e.key === 'Escape' && document.body.classList.contains('drawer-open')) setDrawer(false);
     if (e.key.toLowerCase() !== 'f' || e.target.closest('input, textarea, select')) return;
     try { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); } catch (_) {}
   });
@@ -608,10 +656,29 @@
   closeBtn.addEventListener('click', () => setDrawer(false));
   needsPanel.querySelector('.needs-head').appendChild(closeBtn);
   function setDrawer(open) {
+    const wasOpen = document.body.classList.contains('drawer-open');
     document.body.classList.toggle('drawer-open', open);
     backdrop.hidden = !open;
     needsToggle.setAttribute('aria-expanded', String(open));
+    if (open) {
+      needsPanel.setAttribute('role', 'dialog');
+      needsPanel.setAttribute('aria-modal', 'true');
+      closeBtn.focus();
+    } else {
+      needsPanel.removeAttribute('role');
+      needsPanel.removeAttribute('aria-modal');
+      if (wasOpen) needsToggle.focus();
+    }
   }
+  needsPanel.addEventListener('keydown', (e) => {
+    if (e.key !== 'Tab' || !document.body.classList.contains('drawer-open')) return;
+    const focusables = [...needsPanel.querySelectorAll('button:not([disabled]), a[href], input, select, [tabindex]:not([tabindex="-1"])')]
+      .filter((el) => el.offsetParent !== null);
+    if (!focusables.length) return;
+    const first = focusables[0], last = focusables[focusables.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  });
   needsToggle.addEventListener('click', () => setDrawer(!document.body.classList.contains('drawer-open')));
   backdrop.addEventListener('click', () => setDrawer(false));
   const updateToggle = () => { needsToggle.textContent = selected.size ? `Necesidades (${selected.size})` : 'Necesidades'; };
@@ -1159,7 +1226,6 @@
     const a = document.createElement('a');
     a.className = `tab ${cls}`;
     a.href = `#${id}`;
-    a.setAttribute('role', 'tab');
     a.innerHTML = `<img src="${iconUrl(icon)}" alt=""><span></span>`;
     a.querySelector('span').textContent = label;
     parent.appendChild(a);
@@ -1580,25 +1646,25 @@
         `<div class="k-rows">${row('classroom', 'KASAP', 'Concientización')}${row('test-tube', 'Sandbox', 'Análisis en la nube')}</div>`, 'INT')}
       ${card('n-osmp', 300, ZT, 230, ZH2, 'cloud-checked', 'Consola cloud', 'OSMP, opción B', [], 'k-console', '', 'CON b')}
       ${card('n-kuma-cloud', 300, ZT2, 230, ZH2, 'combo-chart', 'SIEM en la nube', 'Recibe los eventos directamente de las fuentes', ['KUMA'], '', '', 'KUMA cloud')}
-      ${card('n-mdr', 546, ZB - 62, 210, 62, 'customer-support', 'MDR', 'Monitoreo y respuesta 24/7', ['MDR'], 'k-mdr', '', 'MDR')}
-      ${card('n-ko365', 546, ZT, 210, ZB - 62 - ZG - ZT, 'logo:kaspersky-badge', 'Protección de Microsoft 365', 'De nube a nube, sin agentes', ['KO365'], '', '', 'KO365')}
+      ${card('n-mdr', 546, ZT2, 210, ZH2, 'customer-support', 'MDR', 'Monitoreo y respuesta 24/7', ['MDR'], '', '', 'MDR')}
+      ${card('n-ko365', 546, ZT, 210, ZH2, 'logo:kaspersky-badge', 'Protección de Microsoft 365', 'De nube a nube, sin agentes', ['KO365'], '', '', 'KO365')}
       ${zone(800, 20, 820, 280, 'cloud', 'Nube pública y SaaS del cliente', 'Cargas de trabajo y servicios en la nube')}
       ${card('n-m365', 824, ZT, 250, 110, 'office-365', 'Microsoft 365', 'Exchange Online, OneDrive, Teams', ['KO365'])}
       ${card('n-vms', 1090, ZT, 250, 110, 'virtual-machine', 'VMs en la nube', 'AWS, Azure, Google Cloud', ['KHCS'])}
       ${card('n-cont', 1356, ZT, 240, 110, 'docker', 'Contenedores', 'Docker y Kubernetes', ['KCS'])}
-      ${card('n-gws', 824, 206, 772, 70, 'google-logo', 'Google Workspace y otros SaaS', 'Correo, archivos y colaboración en otros servicios', [], 'k-gws')}
+      ${card('n-gws', 824, 204, 772, 76, 'google-logo', 'Google Workspace y otros SaaS', 'Correo, archivos y colaboración en otros servicios', [], 'k-gws')}
       ${card('n-remote', 20, 340, 330, 104, 'laptop', 'Usuarios remotos y sedes', 'Laptops y PCs fuera de la red', ['KES'])}
       ${card('n-mobile', 370, 340, 330, 104, 'android-os', 'Móviles Android', 'Teléfonos y tabletas corporativas', ['Mobile'])}
       <div class="box internet k-inet" data-n="n-inet" style="left:760px;top:340px;width:220px;height:90px"><img src="${iconUrl('globe')}" alt=""><strong>Internet</strong></div>
       <div class="box device" data-n="n-fw" data-k="KUMA KSMG" style="left:740px;top:480px;width:260px;height:56px"><img src="${iconUrl('firewall')}" alt=""><span>Firewall perimetral</span></div>
-      <section class="box k-dmzzone" style="left:1296px;top:446px;width:324px;height:124px"><span>DMZ</span></section>
-      ${card('n-ksmg', 1320, 470, 290, 90, 'new-post', 'Gateway de correo', 'Filtra el correo antes del servidor local', ['KSMG'], '', '', 'KSMG')}
+      <section class="box k-dmzzone" style="left:1296px;top:442px;width:324px;height:132px"><span>DMZ</span></section>
+      ${card('n-ksmg', 1320, 468, 290, 96, 'new-post', 'Gateway de correo', 'Filtra el correo antes del servidor local', ['KSMG'], '', '', 'KSMG')}
       ${zone(20, 600, 1600, 404, 'data-center', 'Red del cliente', 'Centro de datos y sedes')}
       ${card('n-ksc', 44, 660, 280, 96, 'administrative-tools', '<span class="x-off">Consola on‑premise</span><span class="x-on">OSMP on‑premise</span>',
         '<span class="x-off">KSC, opción A</span><span class="x-on">Gestiona KSC, el SIEM y el NDR</span>', [], 'k-console', '', 'CON a')}
       ${card('n-kuma', 344, 660, 300, 96, 'combo-chart', 'SIEM en sitio', 'Recibe los eventos de todas las fuentes', ['KUMA'], '', '', 'KUMA on')}
       <div class="box device" data-n="n-core" data-k="KATA" style="left:740px;top:666px;width:260px;height:56px"><img src="${iconUrl('switch')}" alt=""><span>Core switch</span></div>
-      ${card('n-kata', 1040, 660, 220, 96, 'radar', 'NDR', 'Copia del tráfico por puerto SPAN', ['KATA'], '', '', 'KATA')}
+      ${card('n-kata', 1040, 660, 220, 102, 'radar', 'NDR', 'Copia del tráfico por puerto SPAN', ['KATA'], '', '', 'KATA')}
       ${assets.map(([id, icon, t, sub, ks], i) => card(id, ASSET_X(i), ASSET_Y, ASSET_W, 150, icon, t, sub, ks, 'k-asset')).join('')}
       ${pill(154, 272, 'API', 'CON INT a')}
       ${pill(282, 150, 'API', 'CON INT b')}
@@ -1639,7 +1705,7 @@
       ['osmp-integr', [[300, 150], [264, 150]], 'both', 'api', 'CON INT b'],
       // MDR: servicio propio que recibe la telemetría de la consola
       ['ksc-mdr', [[780, 340], [780, 316], [651, 316], [651, 276]], 'end', 'api', 'CON MDR a'],
-      ['osmp-mdr', [[530, 124], [538, 124], [538, ZB - 31], [546, ZB - 31]], 'end', 'api', 'CON MDR b'],
+      ['osmp-mdr', [[530, 124], [538, 124], [538, ZT2 + ZH2 / 2], [546, ZT2 + ZH2 / 2]], 'end', 'api', 'CON MDR b'],
       // Agentes (KES, KHCS, KESS, Mobile) reportando a su consola
       ...[[0, 'KES'], [1, 'KES'], [2, 'KHCS'], [5, 'KESS']].flatMap(([i, k]) => [
         ['ag-a' + i, [[cx(i) - 25, ASSET_Y], [cx(i) - 25, 788], [200, 788], [200, 756]], 'end', 'agent', `${k} CON a`],
@@ -2539,6 +2605,7 @@
   let pdfJsPromise = null;
   function loadPdfJs() {
     if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+    if (navigator.onLine === false) return Promise.reject(new Error('Sin conexión para PDF.js'));
     if (pdfJsPromise) return pdfJsPromise;
     pdfJsPromise = new Promise((resolve, reject) => {
       const s = document.createElement('script');
@@ -2834,7 +2901,10 @@
     const info = !need ? INFO_PAGES[id] : null;
     const current = need || info ? id : 'inicio';
     if (!need) { archStop(); arch.stage = null; }
-    for (const [k, a] of Object.entries(tabBtns)) a.setAttribute('aria-selected', String(k === current));
+    for (const [k, a] of Object.entries(tabBtns)) {
+      if (k === current) a.setAttribute('aria-current', 'page');
+      else a.removeAttribute('aria-current');
+    }
     tabSelect.value = need || info ? id : '';
     document.body.classList.toggle('on-solution', !!(need || info));
     setDrawer(false);

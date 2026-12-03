@@ -40,22 +40,17 @@ también se ve en ellas. El estado exacto de cada una en su momento está en el 
 ## Opciones de la página principal
 
 - Panel lateral: el botón "Ocultar panel" del menú lo oculta y lo vuelve a mostrar (escritorio).
-- Tema claro: botón del menú, o `index.html?tema=claro`.
-- Efectos: siempre activos, salvo que el sistema pida reducir el movimiento. Su botón está oculto
-  (`LITE_BUTTON_ENABLED` en `js/fx.js`).
-- Menú "Soluciones Preventa": las arquitecturas van agrupadas en T1, T2 y T3. Los niveles y nombres se
+- Tema: modo oscuro único optimizado para el diagrama de red.
+- Efectos: siempre activos, salvo que el sistema pida reducir el movimiento (`prefers-reduced-motion`).
+- Menú "Soluciones Preventa": las arquitecturas van agrupadas por categoría de solución. Los grupos y nombres se
   editan en `MENU`, en `js/menu.js`.
-- Recorrido guiado: está oculto. Se activa con `TOUR_ENABLED` en `js/fx.js`, donde está documentado.
 
 ## Íconos
 
 Los de Icons8 (`assets/icons8/`) no se guardan en git porque su licencia gratuita no permite
 redistribuirlos. Si faltan las copias locales, la principal los pide en línea.
 
-**Pendiente de licencia:** el uso gratuito de Icons8 exige un enlace visible a su sitio y el crédito
-está oculto (`ICON_CREDIT_ENABLED` en `js/fx.js`). Antes de usar la página con terceros hay que
-volver a mostrarlo, tener una licencia que no pida atribución o cambiar esos íconos.
+**Atribución:** el crédito visible a Icons8 está activo (`ICON_CREDIT_ENABLED = true` en `js/fx.js`) para cumplir con las condiciones de uso gratuito.
 Al copiar el proyecto a otro equipo, la carpeta hay que copiarla aparte para usarlo sin internet.
-Antes de compartirla conviene confirmar las condiciones con Icons8.
 
 Las versiones anteriores cargan los íconos y las fuentes desde internet.

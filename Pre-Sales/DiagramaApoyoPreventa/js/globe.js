@@ -193,16 +193,48 @@
     return true;
   }
 
+  function snapEndpoint(px, py, left, top, right, bottom, cx, cy, R) {
+    const dx = px - cx, dy = py - cy;
+    const onLR = Math.abs(px - left) < 8 || Math.abs(px - right) < 8;
+    const onTB = Math.abs(py - top) < 8 || Math.abs(py - bottom) < 8;
+    if (onLR && Math.abs(dy) < R - 2) {
+      return [Math.round((cx + Math.sign(dx) * Math.sqrt(R * R - dy * dy)) * 10) / 10, py];
+    }
+    if (onTB && Math.abs(dx) < R - 2) {
+      return [px, Math.round((cy + Math.sign(dy) * Math.sqrt(R * R - dx * dx)) * 10) / 10];
+    }
+    return [px, py];
+  }
+
   function findPorts(box, g) {
     const stage = box.closest('.arch-stage, #stage');
     if (!stage) return [];
     const left = box.offsetLeft, top = box.offsetTop, right = left + box.offsetWidth, bottom = top + box.offsetHeight;
+    const gcx = left + box.offsetWidth / 2, gcy = top + box.offsetHeight / 2;
+    const R = g.r + 3;
     const near = (p) => p.x >= left - 8 && p.x <= right + 8 && p.y >= top - 8 && p.y <= bottom + 8;
     const found = new Map();
     stage.querySelectorAll('svg.links path.link, svg.arch-links path.a-line').forEach((path) => {
       const cs = getComputedStyle(path);
       if (cs.display === 'none' || cs.visibility === 'hidden') return;
-      [path.getPointAtLength(0), path.getPointAtLength(path.getTotalLength())].filter(near).forEach((p) => {
+      const orig = path.dataset.origD || path.getAttribute('d') || '';
+      if (!path.dataset.origD && orig) path.dataset.origD = orig;
+      if (orig !== path.getAttribute('d')) path.setAttribute('d', orig);
+      const len = path.getTotalLength();
+      if (!len) return;
+      const p0 = path.getPointAtLength(0), p1 = path.getPointAtLength(len);
+      let d = orig;
+      if (near(p0)) {
+        const [nx, ny] = snapEndpoint(p0.x, p0.y, left, top, right, bottom, gcx, gcy, R);
+        d = d.replace(/^M\s*-?[\d.]+\s*[\s,]-?[\d.]+/, `M${nx} ${ny}`);
+      }
+      if (near(p1)) {
+        const [nx, ny] = snapEndpoint(p1.x, p1.y, left, top, right, bottom, gcx, gcy, R);
+        d = d.replace(/L\s*-?[\d.]+\s*[\s,]-?[\d.]+$/, `L${nx} ${ny}`);
+      }
+      if (d !== path.getAttribute('d')) path.setAttribute('d', d);
+      const newLen = path.getTotalLength();
+      [path.getPointAtLength(0), path.getPointAtLength(newLen)].filter(near).forEach((p) => {
         // Varias líneas pueden llegar al mismo punto: manda la que se ve más
         const key = `${Math.round(p.x / 6)}:${Math.round(p.y / 6)}`;
         const port = { x: p.x - left + g.padX, y: p.y - top + g.padY, color: cs.stroke, alpha: Math.max(.3, +cs.opacity) };
@@ -235,13 +267,23 @@
   let last = 0;
   function tick(now) {
     requestAnimationFrame(tick);
-    if (now - last < 33 || still()) return; // 30 cuadros por segundo bastan para el giro
+    if (document.hidden || now - last < 33 || still()) return; // 30 cuadros por segundo bastan para el giro
     last = now;
     globes.forEach((g, box) => { if (g.r && box.getClientRects().length) draw(g, now); });
   }
 
+  let scanTimer = 0;
+  const scheduleScan = () => {
+    clearTimeout(scanTimer);
+    scanTimer = setTimeout(scan, 80);
+  };
   scan();
-  setInterval(scan, 600); // las vistas y las conexiones cambian al navegar o activar componentes
-  addEventListener('hashchange', () => setTimeout(scan, 60));
+  new MutationObserver((records) => {
+    if (records.some((r) => ![...(r.addedNodes || [])].every((n) => n.nodeType === 1 && n.classList?.contains('fx-globe')))) {
+      scheduleScan();
+    }
+  }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'hidden'] });
+  addEventListener('hashchange', scheduleScan);
+  addEventListener('resize', scheduleScan);
   requestAnimationFrame(tick);
 })();
