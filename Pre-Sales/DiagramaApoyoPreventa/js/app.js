@@ -1509,7 +1509,7 @@
         <li><img src="${iconUrl('webcam')}" alt=""><span><b>Sesiones grabadas</b>Auditoría de quién hizo qué y cuándo</span></li>
       </ul>
       <h2>Flujo de acceso</h2>
-      <div class="ap-flow"></div>
+      <div class="ap-flow" aria-live="polite"></div>
       <div class="ap-actions"><button class="sol-btn ghost" data-act="map">Ver PAM en el diagrama general</button></div>`;
     panel.querySelector('h1').textContent = n.tab || n.name;
     // Fabricante de referencia: texto fijo si hay uno; selector si hay varios
