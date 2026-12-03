@@ -2805,7 +2805,7 @@
       { id: 'qui', name: 'Quito', x: 235.7, y: 745.6, anchor: 'end', lx: 216, ly: 730, qx: 268, qy: 520, color: '#8FD0FF', cls: 'reg', dur: '1.85s', delay: '.2s' },
       { id: 'gye', name: 'Guayaquil', x: 161.8, y: 849.1, anchor: 'end', lx: 144, ly: 834, qx: 185, qy: 555, color: '#8FD0FF', cls: 'reg', dur: '2.15s', delay: '.55s' },
       { id: 'cue', name: 'Cuenca', x: 207.7, y: 887.0, anchor: 'start', lx: 226, ly: 910, qx: 335, qy: 665, color: '#8FD0FF', cls: 'reg', dur: '2.05s', delay: '.85s' },
-      { id: 'lim', name: 'Lima', x: 309.8, y: 1362.6, anchor: 'start', lx: 330, ly: 1352, qx: 525, qy: 920, color: '#FFC24D', cls: 'pe', dur: '2.5s', delay: '.4s' },
+      { id: 'lim', name: 'Lima', x: 309.8, y: 1362.6, anchor: 'start', lx: 334, ly: 1352, qx: 525, qy: 920, color: '#CDB5FF', cls: 'pe', dur: '2.5s', delay: '.4s' },
     ];
 
     const flowsMarkup = CITIES.map((c) => {
@@ -2832,26 +2832,26 @@
       <svg class="sa-map" viewBox="0 0 920 1800" role="img" aria-label="Mapa de Colombia, Ecuador y Perú">
         <defs>
           <linearGradient id="gradCO" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stop-color="#005BFD" stop-opacity=".68"/>
-            <stop offset="55%" stop-color="#22347A" stop-opacity=".88"/>
-            <stop offset="100%" stop-color="#0C2A6E" stop-opacity=".94"/>
+            <stop offset="0%" stop-color="#005BFD" stop-opacity=".72"/>
+            <stop offset="55%" stop-color="#1D358C" stop-opacity=".9"/>
+            <stop offset="100%" stop-color="#0D2060" stop-opacity=".95"/>
           </linearGradient>
           <linearGradient id="gradEC" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stop-color="#2C4090" stop-opacity=".86"/>
-            <stop offset="100%" stop-color="#172763" stop-opacity=".94"/>
+            <stop offset="0%" stop-color="#2440A0" stop-opacity=".88"/>
+            <stop offset="100%" stop-color="#142668" stop-opacity=".95"/>
           </linearGradient>
           <linearGradient id="gradPE" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stop-color="#3B2E7E" stop-opacity=".84"/>
-            <stop offset="100%" stop-color="#1A225E" stop-opacity=".94"/>
+            <stop offset="0%" stop-color="#2A3394" stop-opacity=".88"/>
+            <stop offset="100%" stop-color="#161F62" stop-opacity=".95"/>
           </linearGradient>
           <filter id="glowCO" x="-25%" y="-25%" width="150%" height="150%">
-            <feDropShadow dx="0" dy="0" stdDeviation="12" flood-color="#5FFFE5" flood-opacity=".65"/>
+            <feDropShadow dx="0" dy="0" stdDeviation="12" flood-color="#5FFFE5" flood-opacity=".55"/>
           </filter>
           <filter id="glowEC" x="-25%" y="-25%" width="150%" height="150%">
-            <feDropShadow dx="0" dy="0" stdDeviation="12" flood-color="#8FD0FF" flood-opacity=".65"/>
+            <feDropShadow dx="0" dy="0" stdDeviation="12" flood-color="#8FD0FF" flood-opacity=".55"/>
           </filter>
           <filter id="glowPE" x="-25%" y="-25%" width="150%" height="150%">
-            <feDropShadow dx="0" dy="0" stdDeviation="12" flood-color="#FFC24D" flood-opacity=".65"/>
+            <feDropShadow dx="0" dy="0" stdDeviation="12" flood-color="#A78BFA" flood-opacity=".55"/>
           </filter>
         </defs>
 
@@ -2865,7 +2865,7 @@
         <g>
           <ellipse class="sa-beacon-ellipse" cx="${bog.x}" cy="${bog.y}" rx="26" ry="16" stroke="#5FFFE5"/>
           <circle cx="${bog.x}" cy="${bog.y}" r="13" fill="#5FFFE5" stroke="#00205D" stroke-width="4"/>
-          <text class="sa-city-label" x="${bog.x + 22}" y="${bog.y - 12}" text-anchor="start">Bogotá · Base</text>
+          <text class="sa-city-label" x="${bog.x + 26}" y="${bog.y - 10}" text-anchor="start">Bogotá · Base</text>
         </g>
       </svg>`;
   }

@@ -681,8 +681,8 @@ body.mode-mobile .solmenu, body.mode-mobile .nav-extra, body.mode-mobile .nav-ex
   perspective: 1000px;
 }
 .sa-map {
-  width: min(100%, 412px);
-  max-height: 78vh;
+  width: min(100%, 474px);
+  max-height: 88vh;
   height: auto;
   display: block;
   overflow: visible;
@@ -711,7 +711,7 @@ body.mode-mobile .solmenu, body.mode-mobile .nav-extra, body.mode-mobile .nav-ex
 }
 .sa-country.co { fill: url(#gradCO); stroke: #5FFFE5; filter: url(#glowCO); }
 .sa-country.ec { fill: url(#gradEC); stroke: #8FD0FF; filter: url(#glowEC); }
-.sa-country.pe { fill: url(#gradPE); stroke: #FFC24D; filter: url(#glowPE); }
+.sa-country.pe { fill: url(#gradPE); stroke: #A78BFA; filter: url(#glowPE); }
 .sa-arc-glow {
   fill: none;
   stroke: rgba(95, 255, 229, .2);
@@ -730,7 +730,7 @@ body.mode-mobile .solmenu, body.mode-mobile .nav-extra, body.mode-mobile .nav-ex
   pointer-events: none;
 }
 .sa-arc.reg { stroke: #8FD0FF; stroke-width: 3.6; }
-.sa-arc.pe { stroke: #FFC24D; stroke-width: 4; }
+.sa-arc.pe { stroke: #CDB5FF; stroke-width: 4; }
 @keyframes saArcFlow { to { stroke-dashoffset: -48; } }
 .sa-beacon-ellipse {
   fill: none;
@@ -741,15 +741,15 @@ body.mode-mobile .solmenu, body.mode-mobile .nav-extra, body.mode-mobile .nav-ex
   pointer-events: none;
 }
 .sa-city-label {
-  font: 700 24px var(--font);
-  fill: #fff;
+  font: 700 34px var(--font);
+  fill: #FFFFFF;
   paint-order: stroke;
-  stroke: #031438;
-  stroke-width: 5px;
+  stroke: #041236;
+  stroke-width: 7px;
   stroke-linejoin: round;
   pointer-events: none;
 }
-.sa-city-label.sub { font-size: 20px; fill: #CBE0FF; font-weight: 600; }
+.sa-city-label.sub { font-size: 28px; fill: #F0F5FF; font-weight: 600; stroke-width: 6px; }
 @keyframes saPulse25d {
   0% { transform: scale(.75); opacity: .95; }
   100% { transform: scale(2.5); opacity: 0; }
