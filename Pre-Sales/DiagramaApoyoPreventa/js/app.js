@@ -2893,6 +2893,24 @@
     const comps = card.querySelector('.sol-comps');
     (info.items || []).forEach((txt) => comps.appendChild(h('span', null, txt)));
     card.querySelector('[data-act="home"]').addEventListener('click', () => { location.hash = '#inicio'; });
+    const bookingBtn = card.querySelector('.sol-actions a.sol-btn');
+    if (bookingBtn) {
+      bookingBtn.addEventListener('click', (e) => {
+        const w = Math.min(980, Math.round(screen.availWidth * 0.9));
+        const h = Math.min(760, Math.round(screen.availHeight * 0.9));
+        const left = Math.round((screen.availWidth - w) / 2 + (screen.availLeft || 0));
+        const top = Math.round((screen.availHeight - h) / 2 + (screen.availTop || 0));
+        const popup = window.open(
+          bookingBtn.href,
+          'gmsBookingsPopup',
+          `popup=yes,width=${w},height=${h},left=${left},top=${top},resizable=yes,scrollbars=yes`
+        );
+        if (popup) {
+          e.preventDefault();
+          popup.focus();
+        }
+      });
+    }
     solView.appendChild(card);
   }
 
