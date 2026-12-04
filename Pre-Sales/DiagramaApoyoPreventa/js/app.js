@@ -1258,7 +1258,7 @@
       title: 'Mi disponibilidad',
       icon: 'checklist',
       tag: 'Agenda · Microsoft Bookings',
-      desc: 'Reserva directamente un espacio en mi calendario para sesiones de descubrimiento AS‑IS, diseño de arquitectura, demostraciones técnicas o acompañamiento con clientes. (Microsoft Bookings no permite incrustarse en iframe por políticas de seguridad de Microsoft, por lo que el botón abre tu agenda oficial).',
+      desc: 'Reserva directamente un espacio en mi calendario para sesiones de descubrimiento AS‑IS, diseño de arquitectura, demostraciones técnicas o acompañamiento con clientes.',
       items: ['Descubrimiento AS‑IS', 'Revisión de arquitectura', 'Demo técnica / PoC', 'Acompañamiento comercial'],
       link: { label: 'Agendar en Microsoft Bookings', href: 'https://outlook.office.com/bookwithme/user/68e7e56cbb494f5eb12e03416097c4f6@gmsseguridad.com?anonymous&ep=bwmEmailSignature' },
     },
@@ -2884,7 +2884,7 @@
       <h1></h1><p class="desc"></p>
       <div class="sol-comps"></div>
       <div class="sol-actions">
-        ${info.link ? `<a class="sol-btn" href="${info.link.href}" target="_blank" rel="noopener">${info.link.label}</a>` : ''}
+        ${info.link ? `<a class="sol-btn sol-btn-booking" href="${info.link.href}" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg><span>${info.link.label}</span><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8"/></svg></a>` : ''}
         <button class="sol-btn ghost" data-act="home">Volver a Inicio</button>
       </div>`;
     card.querySelector('.sol-status').textContent = info.tag;

@@ -409,7 +409,9 @@ body.fx-lite .topnav, body.fx-lite .needs, body.fx-lite .arch-panel { background
   background: linear-gradient(100deg, #005CFF, #6A3BE8); color: #fff;
   border: 1px solid rgba(95, 255, 229, .5); box-shadow: 0 8px 18px -8px rgba(2, 6, 23, .6);
 }
-.atk-ctrl .main:hover:not(:disabled), .sol-btn:not(.ghost):hover { border-color: var(--gms-aqua); box-shadow: 0 10px 22px -8px rgba(2, 6, 23, .7); }
+.atk-ctrl .main:hover:not(:disabled), .sol-btn:not(.ghost):hover { border-color: var(--gms-aqua); box-shadow: 0 10px 22px -8px rgba(2, 6, 23, .7); transform: translateY(-1px); }
+.sol-btn-booking svg:last-child { opacity: .82; transition: transform .15s ease, opacity .15s ease; }
+.sol-btn-booking:hover svg:last-child { opacity: 1; transform: translate(1px, -1px); }
 .sol-btn.ghost, .m-clear { background: rgba(130, 150, 255, .12); border-color: var(--glass-line); color: #fff; }
 .atk-ctrl::before { background: rgba(0, 42, 138, .38); border-radius: 14px; }
 .atk-ctrl button:not(.main) { background: rgba(130, 150, 255, .12); border-color: var(--glass-line); color: #fff; box-shadow: none; }
