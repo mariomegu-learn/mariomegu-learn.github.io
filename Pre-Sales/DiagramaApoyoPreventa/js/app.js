@@ -2736,7 +2736,9 @@
             </div>
             <div class="about-tier-grid">
               <div class="about-tech">
-                <b>Kaspersky</b>
+                <div class="about-logos">
+                  <span class="about-logo lg"><img src="${ASSET_BASE}logos/Kaspersky_logo.svg" alt="Kaspersky"></span>
+                </div>
                 <span>Protección endpoint, EDR/XDR, servidores, nube híbrida y correo</span>
               </div>
             </div>
@@ -2750,11 +2752,19 @@
             <div class="about-tier-grid">
               <div class="about-tech">
                 <b>Plataforma de gestión de identidades</b>
-                <span>Delinea, Idira y One Identity</span>
+                <div class="about-logos">
+                  <span class="about-logo"><img src="${ASSET_BASE}logos/Delinea.svg" alt="Delinea"></span>
+                  <span class="about-logo"><img src="${ASSET_BASE}logos/Paloalto_Idira.svg" alt="Idira"></span>
+                  <span class="about-logo"><img src="${ASSET_BASE}logos/OneIdentity.svg" alt="One Identity"></span>
+                </div>
               </div>
               <div class="about-tech">
                 <b>Plataformas de gestión de vulnerabilidades</b>
-                <span>Qualys, Tenable y Vicarius</span>
+                <div class="about-logos">
+                  <span class="about-logo"><img src="${ASSET_BASE}logos/Qualys_Complete.svg" alt="Qualys"></span>
+                  <span class="about-logo"><img src="${ASSET_BASE}logos/Tenable.svg" alt="Tenable"></span>
+                  <span class="about-logo"><img src="${ASSET_BASE}logos/Vicarius.png" alt="Vicarius"></span>
+                </div>
               </div>
             </div>
           </div>
@@ -2767,11 +2777,18 @@
             <div class="about-tier-grid">
               <div class="about-tech">
                 <b>Plataforma de respaldo de información</b>
-                <span>Acronis, Veritas y Veeam</span>
+                <div class="about-logos">
+                  <span class="about-logo"><img src="${ASSET_BASE}logos/Acronis.svg" alt="Acronis"></span>
+                  <span class="about-logo"><img src="${ASSET_BASE}logos/Veritas%20(Cohesity).svg" alt="Veritas (Cohesity)"></span>
+                  <span class="about-logo"><img src="${ASSET_BASE}logos/Veeam.svg" alt="Veeam"></span>
+                </div>
               </div>
               <div class="about-tech">
                 <b>Plataformas de seguridad de correo</b>
-                <span>Proofpoint y Trellix</span>
+                <div class="about-logos">
+                  <span class="about-logo"><img src="${ASSET_BASE}logos/Proofpoint.svg" alt="Proofpoint"></span>
+                  <span class="about-logo"><img src="${ASSET_BASE}logos/Trellix.svg" alt="Trellix"></span>
+                </div>
               </div>
             </div>
           </div>
