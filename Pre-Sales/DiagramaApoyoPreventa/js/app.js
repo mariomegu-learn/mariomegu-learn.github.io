@@ -2729,7 +2729,7 @@
         </div>
 
         <div class="about-tiers">
-          <div class="about-tier" data-tier="1" style="--tc:#7CF29A">
+          <div class="about-tier" data-tier="1" style="--tc:#5FFFE5">
             <div class="about-tier-head">
               <strong>Tier 1</strong>
               <span class="about-tier-scope">Colombia (salvo desborde de Ecuador)</span>
@@ -2744,7 +2744,7 @@
             </div>
           </div>
 
-          <div class="about-tier" data-tier="2" style="--tc:#FFC24D">
+          <div class="about-tier" data-tier="2" style="--tc:#75A8FF">
             <div class="about-tier-head">
               <strong>Tier 2</strong>
               <span class="about-tier-scope">Regional · Colombia, Ecuador y Perú</span>
@@ -2769,7 +2769,7 @@
             </div>
           </div>
 
-          <div class="about-tier" data-tier="3" style="--tc:#8FD0FF">
+          <div class="about-tier" data-tier="3" style="--tc:#C8C8C8">
             <div class="about-tier-head">
               <strong>Tier 3</strong>
               <span class="about-tier-scope">Regional · Colombia, Ecuador y Perú</span>

@@ -670,6 +670,7 @@ body.mode-mobile .solmenu, body.mode-mobile .nav-extra, body.mode-mobile .nav-ex
   display: grid; grid-template-columns: minmax(340px, 460px) minmax(0, 1fr); gap: 28px; align-items: start;
 }
 .about-map-stage {
+  position: sticky; top: 24px; align-self: start;
   display: flex; flex-direction: column; align-items: center; gap: 12px;
   background: transparent; border: 0; box-shadow: none; padding: 0; color: var(--text);
 }
@@ -806,8 +807,8 @@ body.mode-mobile .solmenu, body.mode-mobile .nav-extra, body.mode-mobile .nav-ex
   display: grid; gap: 8px;
 }
 .about-tier-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
-.about-tier-head strong { font-size: 15px; color: var(--tc); }
-.about-tier-scope { font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 999px; background: color-mix(in srgb, var(--tc) 16%, transparent); color: #fff; border: 1px solid color-mix(in srgb, var(--tc) 45%, transparent); }
+.about-tier-head strong { font-size: 15px; color: color-mix(in srgb, var(--tc) 70%, #fff); }
+.about-tier-scope { font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 999px; background: color-mix(in srgb, var(--tc) 18%, #00205C); color: #fff; border: 1px solid color-mix(in srgb, var(--tc) 70%, transparent); }
 .about-tier-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
 .about-tech { padding: 10px 12px; border-radius: 10px; background: rgba(130, 150, 255, .1); border: 1px solid rgba(170, 192, 255, .2); }
 .about-tech b { display: block; font-size: 13.5px; color: #fff; margin-bottom: 6px; }
@@ -821,4 +822,7 @@ body.mode-mobile .solmenu, body.mode-mobile .nav-extra, body.mode-mobile .nav-ex
 .about-logo img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .about-logo.lg { margin-bottom: 6px; }
 .about-logo-text { font-size: 13px; font-weight: 700; color: #162252; letter-spacing: -.01em; line-height: 1; }
-@media (max-width: 960px) { .about-view { grid-template-columns: 1fr; } }
+@media (max-width: 960px) {
+  .about-view { grid-template-columns: 1fr; }
+  .about-map-stage { position: static; }
+}
