@@ -1,4 +1,5 @@
-/* Flujos de datos de Inicio (solo index.html): cada solución lleva su flujo, en su color, hasta su consola.
+/* Autor: Mario Raúl Mendoza Guzmán (@mariomegu) · GMS
+ * Flujos de datos de Inicio (solo index.html): cada solución lleva su flujo, en su color, hasta su consola.
  * Se muestran A LA VEZ los flujos de todas las necesidades seleccionadas (un cliente puede tener varias).
  * Para que se distingan, cada solución va en su carril: donde comparten camino, las líneas corren en
  * paralelo. El selector del panel permite resaltar una sola sin quitar las demás de la selección.

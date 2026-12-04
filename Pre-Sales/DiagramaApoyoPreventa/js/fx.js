@@ -1,4 +1,5 @@
-/* Funciones de presentación de la página principal (solo index.html). No cambia la lógica del diagrama: lee lo que
+/* Autor: Mario Raúl Mendoza Guzmán (@mariomegu) · GMS
+ * Funciones de presentación de la página principal (solo index.html). No cambia la lógica del diagrama: lee lo que
  * app.js dibuja y le suma clases y elementos propios.
  * 1. Pulsos de luz solo en los flujos de las soluciones; la infraestructura queda quieta.
  * 2. Luz que sigue al cursor sobre las tarjetas (variables --mx y --my).

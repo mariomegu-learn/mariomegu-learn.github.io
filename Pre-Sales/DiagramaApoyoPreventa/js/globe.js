@@ -1,4 +1,5 @@
-/* Globo 3D de "Internet" (solo index.html). Sustituye la tarjeta y el ícono del mundo.
+/* Autor: Mario Raúl Mendoza Guzmán (@mariomegu) · GMS
+ * Globo 3D de "Internet" (solo index.html). Sustituye la tarjeta y el ícono del mundo.
  * Es un canvas 2D que proyecta puntos sobre una esfera: no necesita bibliotecas y funciona sin internet.
  * La caja original se conserva, invisible, porque las conexiones, el trazado y los recorridos usan su posición. */
 (() => {

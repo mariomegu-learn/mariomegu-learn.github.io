@@ -1,4 +1,5 @@
-/* Diagrama AS-IS + necesidades del cliente sobre la red */
+/* Autor: Mario Raúl Mendoza Guzmán (@mariomegu) · GMS
+ * Diagrama AS-IS + necesidades del cliente sobre la red */
 (() => {
   'use strict';
   /*

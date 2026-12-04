@@ -1,4 +1,5 @@
-/* Menú "Soluciones Preventa" (solo index.html): agrupa las arquitecturas por nivel (T1, T2, T3).
+/* Autor: Mario Raúl Mendoza Guzmán (@mariomegu) · GMS
+ * Menú "Soluciones Preventa" (solo index.html): agrupa las arquitecturas por nivel (T1, T2, T3).
  * Reemplaza las pestañas de solución que crea app.js; "Inicio" se mantiene aparte. En celular se usa el
  * selector del sistema con los mismos grupos.
  *
