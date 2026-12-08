@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fondo GMS · OBS (Presentación + Cámara)</title>
+<style>
+  :root {
+    --gms-blue: #005cff;
+    --gms-cyan: #00aaff;
+    --gms-aqua: #5fffe5;
+  }
+  * { box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+  body { background: transparent; }
+
+  /* Escena 16:9 adaptable (1920x1080) con compensación +1px a la derecha para OBS. */
+  .stage {
+    position: absolute;
+    width: calc(min(100vw, 177.7778vh) + 1px);
+    height: min(100vh, 56.25vw);
+    left: 50%; top: 50%;
+    transform: translate(calc(-50% + 0.5px), -50%);
+    overflow: hidden;
+  }
+
+  /* Fondo exterior con dos recortes transparentes:
+     1) Presentación: 35px izq., 497px der., 106px arriba/abajo (1388x868px, radio 16px).
+     2) Cámara circular: diámetro 256px centrada en el área de cámara (cx=1664.5px, cy=540px). */
+  .artwork {
+    position: absolute;
+    inset: 0;
+    background: #00143d url("BG-Camara.png") center / 100% 100% no-repeat;
+    -webkit-mask: url(#frame-mask);
+    mask: url(#frame-mask);
+  }
+
+  /* Borde animado GPU compartido para presentación y cámara. */
+  .hud-frame {
+    position: absolute;
+    z-index: 10;
+    border: 2px solid var(--gms-aqua);
+    pointer-events: none;
+  }
+  .hud-frame::before,
+  .hud-frame::after {
+    content: "";
+    position: absolute;
+    inset: -2px;
+    border: 2px solid transparent;
+    border-radius: inherit;
+    will-change: opacity;
+  }
+  .hud-frame::before {
+    border-color: var(--gms-cyan);
+    animation: frame-cyan 6s ease-in-out infinite;
+  }
+  .hud-frame::after {
+    border-color: var(--gms-blue);
+    animation: frame-blue 6s ease-in-out infinite;
+  }
+
+  .pres-frame {
+    left: 35px;
+    top: 106px;
+    width: 1388px;
+    height: 868px;
+    border-radius: 16px;
+  }
+
+  .cam-frame {
+    left: 1477px;
+    top: 114px;
+    width: 412px;
+    height: 412px;
+    border-radius: 50%;
+  }
+
+  /* Usuario @mariomegu debajo del círculo de cámara. */
+  .cam-handle {
+    position: absolute;
+    z-index: 10;
+    left: 1477px;
+    top: 544px;
+    width: 412px;
+    text-align: center;
+    font: 600 26px/1.2 "Segoe UI", system-ui, -apple-system, sans-serif;
+    letter-spacing: 0.04em;
+    color: var(--gms-aqua);
+    text-shadow: 0 0 12px rgba(95, 255, 229, 0.45);
+    pointer-events: none;
+  }
+
+  @keyframes frame-cyan {
+    0%, 66%, 100% { opacity: 0; }
+    33% { opacity: 1; }
+  }
+  @keyframes frame-blue {
+    0%, 33%, 100% { opacity: 0; }
+    66% { opacity: 1; }
+  }
+
+  @media (max-aspect-ratio: 16/9) { .stage { width: calc(100vw + 1px); height: 56.25vw; } }
+  @media (min-aspect-ratio: 16/9) { .stage { width: calc(177.7778vh + 1px); height: 100vh; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <mask id="frame-mask" maskContentUnits="objectBoundingBox">
+      <rect x="0" y="0" width="1" height="1" fill="white"/>
+      <rect x="0.018229" y="0.098148" width="0.722917" height="0.803704" rx="0.008333" ry="0.014815" fill="black"/>
+      <ellipse cx="0.876563" cy="0.296296" rx="0.107292" ry="0.190741" fill="black"/>
+    </mask>
+  </defs>
+</svg>
+
+<div class="stage" role="img" aria-label="Fondo tecnológico GMS para presentación y cámara circular en OBS">
+  <div class="artwork"></div>
+  <div class="hud-frame pres-frame" aria-hidden="true"></div>
+  <div class="hud-frame cam-frame" aria-hidden="true"></div>
+  <div class="cam-handle">@mariomegu</div>
+</div>
+</body>
+</html>

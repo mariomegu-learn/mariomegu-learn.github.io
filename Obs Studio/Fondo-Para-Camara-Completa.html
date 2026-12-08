@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fondo GMS · OBS (Cámara Completa)</title>
+<style>
+  :root {
+    --gms-blue: #005cff;
+    --gms-cyan: #00aaff;
+    --gms-aqua: #5fffe5;
+  }
+  * { box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+  body { background: transparent; }
+
+  /* Escena 16:9 adaptable (1920x1080) con compensación +1px a la derecha para OBS. */
+  .stage {
+    position: absolute;
+    width: calc(min(100vw, 177.7778vh) + 1px);
+    height: min(100vh, 56.25vw);
+    left: 50%; top: 50%;
+    transform: translate(calc(-50% + 0.5px), -50%);
+    overflow: hidden;
+  }
+
+  /* Fondo exterior con ventana interior transparente para cámara completa (1610x907px):
+     155px izq./der., 87px arriba y 86px abajo, esquinas redondeadas de 16px. */
+  .artwork {
+    position: absolute;
+    inset: 0;
+    background: #00143d url("bg.png") center / 100% 100% no-repeat;
+    -webkit-mask: url(#frame-mask);
+    mask: url(#frame-mask);
+  }
+
+  /* Marco interior transparente con bordes redondeados y animación GPU por opacidad. */
+  .center-frame {
+    position: absolute;
+    z-index: 10;
+    left: 155px; right: 155px; top: 87px; bottom: 86px;
+    border: 2px solid var(--gms-aqua);
+    border-radius: 16px;
+    pointer-events: none;
+  }
+  .center-frame::before,
+  .center-frame::after {
+    content: "";
+    position: absolute;
+    inset: -2px;
+    border: 2px solid transparent;
+    border-radius: 16px;
+    will-change: opacity;
+  }
+  .center-frame::before {
+    border-color: var(--gms-cyan);
+    animation: frame-cyan 6s ease-in-out infinite;
+  }
+  .center-frame::after {
+    border-color: var(--gms-blue);
+    animation: frame-blue 6s ease-in-out infinite;
+  }
+  @keyframes frame-cyan {
+    0%, 66%, 100% { opacity: 0; }
+    33% { opacity: 1; }
+  }
+  @keyframes frame-blue {
+    0%, 33%, 100% { opacity: 0; }
+    66% { opacity: 1; }
+  }
+
+  @media (max-aspect-ratio: 16/9) { .stage { width: calc(100vw + 1px); height: 56.25vw; } }
+  @media (min-aspect-ratio: 16/9) { .stage { width: calc(177.7778vh + 1px); height: 100vh; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <mask id="frame-mask" maskContentUnits="objectBoundingBox">
+      <rect x="0" y="0" width="1" height="1" fill="white"/>
+      <rect x="0.080729" y="0.080556" width="0.838542" height="0.839815" rx="0.008333" ry="0.014815" fill="black"/>
+    </mask>
+  </defs>
+</svg>
+
+<div class="stage" role="img" aria-label="Fondo tecnológico GMS para cámara completa en OBS">
+  <div class="artwork"></div>
+  <div class="center-frame" aria-hidden="true"></div>
+</div>
+</body>
+</html>

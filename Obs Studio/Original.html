@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fondo GMS · OBS</title>
+<style>
+  :root {
+    --gms-blue: #005cff;
+    --gms-navy: #00205c;
+    --gms-aqua: #5fffe5;
+    --gms-black: #222222;
+  }
+  * { box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+  body { background: #001b50; }
+  /* Escena 16:9 adaptable: conserva proporciones y llena la ventana. */
+  .stage {
+    position: absolute;
+    width: calc(min(100vw, 177.7778vh) + 1px);
+    height: min(100vh, 56.25vw);
+    left: 50%; top: 50%; transform: translate(calc(-50% + 0.5px), -50%);
+    overflow: hidden;
+  }
+  .artwork {
+    position:absolute; inset:0;
+    background:
+      radial-gradient(ellipse 44% 52% at 0% 0%, rgba(0,92,255,.96) 0%, rgba(0,75,224,.55) 34%, transparent 75%),
+      radial-gradient(ellipse 32% 27% at 100% 100%, rgba(0,92,255,.95) 0%, rgba(0,72,205,.48) 48%, transparent 80%),
+      radial-gradient(ellipse 60% 65% at 51% 52%, #00205c 0%, #001d55 55%, #00194b 100%);
+    isolation: isolate;
+    /* Ventana transparente con esquinas redondeadas (16 px):
+       137 px a izquierda/derecha y 26 px arriba/abajo sobre 1920 × 1080. */
+    -webkit-mask: url(#frame-mask);
+    mask: url(#frame-mask);
+  }
+  .center-frame {
+    position:absolute; z-index:10;
+    left:137px; right:137px; top:26px; bottom:26px;
+    border:2px solid var(--gms-aqua);
+    border-radius:16px;
+    pointer-events:none;
+  }
+  .center-frame::before,
+  .center-frame::after {
+    content:""; position:absolute; inset:-2px;
+    border:2px solid transparent;
+    border-radius:16px;
+    will-change:opacity;
+  }
+  .center-frame::before {
+    border-color:#00aaff;
+    animation: frame-cyan 6s ease-in-out infinite;
+  }
+  .center-frame::after {
+    border-color:var(--gms-blue);
+    animation: frame-blue 6s ease-in-out infinite;
+  }
+  @keyframes frame-cyan {
+    0%, 66%, 100% { opacity: 0; }
+    33% { opacity: 1; }
+  }
+  @keyframes frame-blue {
+    0%, 33%, 100% { opacity: 0; }
+    66% { opacity: 1; }
+  }
+  .artwork::before {
+    content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 1;
+    background:
+      linear-gradient(90deg, rgba(0,92,255,.10), transparent 27%, transparent 76%, rgba(0,92,255,.08)),
+      radial-gradient(ellipse at 50% 48%, transparent 35%, rgba(0,10,37,.14) 100%);
+  }
+  /* Halftone sutil en esquinas y borde superior. */
+  .dots { position:absolute; pointer-events:none; z-index:2; background-image: radial-gradient(circle, rgba(0,164,255,.72) 1.25px, transparent 1.7px); background-size: 19px 19px; }
+  .dots.top { top:0; right:0; width:54%; height:15%; opacity:.55; mask-image:linear-gradient(90deg, transparent, #000 28%, #000 90%, transparent); }
+  .dots.left { left:-8px; top:0; width:9%; height:16%; opacity:.5; }
+  .dots.lower-left { left:0; bottom:0; width:16%; height:29%; opacity:.8; mask-image:linear-gradient(0deg,#000,transparent 95%); }
+  .dots.lower-mid { right:15%; bottom:0; width:18%; height:41%; opacity:.55; mask-image:linear-gradient(0deg,#000,transparent 92%); }
+  .dots.lower-right { right:0; bottom:0; width:14%; height:14%; opacity:.65; }
+  .network { position:absolute; z-index:3; right:-1%; top:8%; width:23%; height:65%; opacity:.88; }
+  .network path { fill:none; stroke:#0879ff; stroke-width:1.15; opacity:.65; }
+  .network circle { fill:#087dff; }
+  .network circle.aqua { fill:#12cfff; }
+  .circuit { position:absolute; z-index:4; inset:0; width:100%; height:100%; pointer-events:none; }
+  .circuit path { fill:none; stroke:#087bff; stroke-width:1.2; opacity:.65; }
+  .circuit .bright { stroke:#00aaff; stroke-width:2; opacity:.95; filter:drop-shadow(0 0 4px #00aaff); }
+  .circuit .aqua { stroke:var(--gms-aqua); stroke-width:1.5; opacity:.85; filter:drop-shadow(0 0 5px rgba(95,255,229,.7)); }
+  .ribbons { position:absolute; z-index:2; inset:0; pointer-events:none; }
+  .ribbons .top-band {
+    position:absolute; top:-15%; right:3%; width:15%; height:53%; transform:skewX(-43deg);
+    border-left:2px solid rgba(0,116,255,.85); border-right:2px solid rgba(0,150,255,.8);
+    background:linear-gradient(90deg,rgba(0,92,255,.02),rgba(0,92,255,.18),rgba(0,92,255,.04));
+  }
+  .ribbons .top-band::after { content:""; position:absolute; right:-3px; top:0; height:45%; width:2px; background:var(--gms-aqua); box-shadow:0 0 9px var(--gms-aqua); }
+  .ribbons .bottom-band {
+    position:absolute; right:-3%; bottom:-29%; width:27%; height:72%; transform:skewX(-44deg);
+    border-left:2px solid rgba(0,112,255,.8); border-right:2px solid rgba(0,112,255,.75);
+    background:linear-gradient(90deg,rgba(0,92,255,.02),rgba(0,92,255,.16),rgba(0,92,255,.04));
+  }
+  .ribbons .bottom-band::before { content:""; position:absolute; left:23%; top:0; height:100%; width:2px; background:linear-gradient(transparent,#007bff,transparent); }
+  .ribbons .bottom-band::after { content:""; position:absolute; right:0; top:0; height:100%; width:2px; background:linear-gradient(transparent,var(--gms-aqua),transparent); box-shadow:0 0 8px rgba(95,255,229,.8); }
+  .edge-glow { position:absolute; z-index:1; pointer-events:none; }
+  .edge-glow.top { left:0; top:0; width:40%; height:14%; background:radial-gradient(ellipse at 20% 0%,rgba(0,92,255,.45),transparent 70%); }
+  .edge-glow.bottom { right:0; bottom:0; width:50%; height:40%; background:radial-gradient(ellipse at 100% 100%,rgba(0,92,255,.55),transparent 72%); }
+  @media (max-aspect-ratio: 16/9) { .stage { width:calc(100vw + 1px); height:56.25vw; } }
+  @media (min-aspect-ratio: 16/9) { .stage { width:calc(177.7778vh + 1px); height:100vh; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <mask id="frame-mask" maskContentUnits="objectBoundingBox">
+      <rect x="0" y="0" width="1" height="1" fill="white"/>
+      <rect x="0.071354" y="0.024074" width="0.857292" height="0.951852" rx="0.008333" ry="0.014815" fill="black"/>
+    </mask>
+  </defs>
+</svg>
+<div class="stage" role="img" aria-label="Fondo tecnológico azul GMS con ventana central transparente para OBS">
+  <div class="artwork">
+  <div class="edge-glow top"></div><div class="edge-glow bottom"></div>
+  <div class="dots top"></div><div class="dots left"></div><div class="dots lower-left"></div><div class="dots lower-mid"></div><div class="dots lower-right"></div>
+  <div class="ribbons"><div class="top-band"></div><div class="bottom-band"></div></div>
+  <svg class="circuit" viewBox="0 0 1920 1080" preserveAspectRatio="none" aria-hidden="true">
+    <path d="M0 0H742L694 48H390L350 88H0"/>
+    <path class="bright" d="M0 0H742L694 48H390"/>
+    <path d="M0 1058H520L560 1018H864L906 976H1120L1160 920H1510"/>
+    <path class="bright" d="M0 1058H520L560 1018H864L906 976H1120"/>
+    <path class="aqua" d="M1040 920H1510L1550 920"/>
+    <path d="M0 1068H470L510 1028H860" opacity=".4"/>
+    <path d="M1920 0L1860 125H1755L1605 280" opacity=".35"/>
+    <path class="aqua" d="M1888 0L1760 148H1595"/>
+  </svg>
+  <svg class="network" viewBox="0 0 440 690" preserveAspectRatio="none" aria-hidden="true">
+    <path d="M365 8L300 126L410 180L330 280L430 350L300 430L410 540L260 630M300 126L180 150L145 300L260 340L330 280M180 150L80 245L145 300L45 455L160 510L260 430M145 300L260 340L300 430L160 510L170 650M330 280L410 180L435 80M260 340L430 350M45 455L160 510L260 630"/>
+    <circle cx="365" cy="8" r="6"/><circle cx="300" cy="126" r="8"/><circle cx="410" cy="180" r="6"/><circle cx="330" cy="280" r="9" class="aqua"/><circle cx="430" cy="350" r="6"/><circle cx="300" cy="430" r="8" class="aqua"/><circle cx="410" cy="540" r="6"/><circle cx="260" cy="630" r="5"/><circle cx="180" cy="150" r="6"/><circle cx="145" cy="300" r="6"/><circle cx="260" cy="340" r="6"/><circle cx="80" cy="245" r="5"/><circle cx="45" cy="455" r="7"/><circle cx="160" cy="510" r="6"/><circle cx="170" cy="650" r="5"/>
+  </svg>
+  </div>
+  <div class="center-frame" aria-hidden="true"></div>
+</div>
+</body>
+</html>
