@@ -168,8 +168,10 @@ export async function exportToMp4({
 }) {
   const support = await checkExportSupport(width, height, fps);
   if (!support.supported) {
+    console.error('[AudioWave] Codecs no soportados:', support.reason);
     throw new Error(support.reason);
   }
+  console.info('[AudioWave] Codecs verificados:', support);
 
   if (signal?.aborted) {
     throw new DOMException('Exportación cancelada', 'AbortError');
@@ -212,6 +214,7 @@ export async function exportToMp4({
     audioEncoder = new AudioEncoder({
       output: (chunk, meta) => muxer.addAudioChunk(chunk, meta),
       error: (err) => {
+        console.error('[AudioWave] AudioEncoder error:', err);
         encoderError = err;
       },
     });
@@ -259,14 +262,24 @@ export async function exportToMp4({
     await audioEncoder.flush();
     audioEncoder.close();
     audioEncoder = null;
+    console.info('[AudioWave] Pista de audio codificada y cerrada.');
 
     if (encoderError) throw encoderError;
 
     // 2. Now create and configure VideoEncoder right when frame rendering starts
     const bitrate = width >= 1920 ? 6_000_000 : width >= 1280 ? 4_000_000 : 3_000_000;
+    console.info('[AudioWave] Configurando VideoEncoder:', {
+      codec: support.videoCodec,
+      width,
+      height,
+      fps,
+      bitrate,
+      totalFrames,
+    });
     videoEncoder = new VideoEncoder({
       output: (chunk, meta) => muxer.addVideoChunk(chunk, meta),
       error: (err) => {
+        console.error('[AudioWave] VideoEncoder error:', err);
         encoderError = err;
       },
     });
@@ -290,6 +303,7 @@ export async function exportToMp4({
     const barCount = config.barCount || 64;
     const smoothingState = new Float32Array(barCount);
     const keyFrameInterval = fps * 2;
+    const renderStartMs = performance.now();
 
     for (let frameIdx = 0; frameIdx < totalFrames; frameIdx++) {
       if (signal?.aborted) throw new DOMException('Exportación cancelada', 'AbortError');
@@ -332,6 +346,13 @@ export async function exportToMp4({
           totalFrames,
         });
       }
+      if ((frameIdx + 1) % 300 === 0 || frameIdx === totalFrames - 1) {
+        const elapsedSec = Math.max(0.001, (performance.now() - renderStartMs) / 1000);
+        const fpsAvg = ((frameIdx + 1) / elapsedSec).toFixed(2);
+        console.info(
+          `[AudioWave] Progreso video: ${frameIdx + 1}/${totalFrames} (${fpsAvg} fps, queue=${videoEncoder.encodeQueueSize})`
+        );
+      }
     }
 
     // 3. Flush and finalize MP4
@@ -352,6 +373,7 @@ export async function exportToMp4({
     onProgress?.({ phase: 'Completado', progress: 1, frame: totalFrames, totalFrames });
     return { blob, streamedToDisk: Boolean(fileWritableStream), totalFrames, duration };
   } catch (err) {
+    console.error('[AudioWave] exportToMp4 falló:', err);
     if (fileWritableStream) {
       await fileWritableStream.abort().catch(() => {});
     }

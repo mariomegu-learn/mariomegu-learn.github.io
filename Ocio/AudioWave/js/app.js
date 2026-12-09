@@ -703,6 +703,12 @@ async function loadAudioFile(file) {
     const audioBuffer = await state.audioCtx.decodeAudioData(arrayBuffer);
 
     state.audioBuffer = audioBuffer;
+    console.info('[AudioWave] Audio decodificado:', {
+      file: file.name,
+      durationSec: Number(audioBuffer.duration.toFixed(2)),
+      sampleRate: audioBuffer.sampleRate,
+      channels: audioBuffer.numberOfChannels,
+    });
     state.analyzer = new AudioAnalyzer(audioBuffer, 2048);
     state.overviewPeaks = state.analyzer.getOverviewPeaks(160);
     state.fileName = file.name.replace(/\.[^.]+$/, '');
@@ -928,10 +934,24 @@ async function startExport() {
         types: [{ description: 'Video MP4', accept: { 'video/mp4': ['.mp4'] } }],
       });
       fileWritableStream = await handle.createWritable();
+      console.info('[AudioWave] Escritura directa a disco activada:', outName);
     } catch (pickerErr) {
-      if (pickerErr?.name === 'AbortError') return;
+      if (pickerErr?.name === 'AbortError') {
+        console.warn('[AudioWave] Diálogo de guardado cancelado por el usuario.');
+        return;
+      }
+      console.warn('[AudioWave] showSaveFilePicker falló, usando memoria:', pickerErr);
     }
   }
+
+  console.info('[AudioWave] Iniciando exportación MP4:', {
+    outName,
+    width: state.width,
+    height: state.height,
+    fps: state.fps,
+    durationSec: Number(state.audioBuffer.duration.toFixed(2)),
+    streamedToDisk: Boolean(fileWritableStream),
+  });
 
   state.exportAbort = new AbortController();
   setExportLock(true);
@@ -967,6 +987,10 @@ async function startExport() {
     });
 
     els.exportProgressBox.classList.add('hidden');
+    console.info('[AudioWave] Exportación finalizada:', {
+      streamedToDisk,
+      sizeBytes: blob?.size ?? null,
+    });
 
     if (streamedToDisk) {
       els.exportResultText.textContent = 'MP4 guardado en disco';
@@ -992,7 +1016,10 @@ async function startExport() {
     }
   } catch (err) {
     els.exportProgressBox.classList.add('hidden');
-    if (err?.name !== 'AbortError') {
+    if (err?.name === 'AbortError') {
+      console.warn('[AudioWave] Exportación cancelada.');
+    } else {
+      console.error('[AudioWave] Error en exportación MP4:', err);
       els.codecNotice.textContent = err?.message || 'Error al generar el video MP4.';
       els.codecNotice.classList.remove('hidden');
     }
