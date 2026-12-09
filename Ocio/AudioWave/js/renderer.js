@@ -63,6 +63,51 @@ export function formatTimeShort(sec) {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
+const bgCache = {
+  canvas: null,
+  key: '',
+};
+
+function getCachedBackground(width, height, config) {
+  const imgSrc = config.bgImage ? config.bgImage.currentSrc || config.bgImage.src || 'img' : '';
+  const key = `${width}x${height}|${imgSrc}|${Boolean(config.bgGradient)}|${config.bgColor}|${config.bgColor2}`;
+  if (bgCache.canvas && bgCache.key === key) {
+    return bgCache.canvas;
+  }
+
+  const c =
+    typeof OffscreenCanvas !== 'undefined'
+      ? new OffscreenCanvas(width, height)
+      : Object.assign(document.createElement('canvas'), { width, height });
+  if (c.width !== width) c.width = width;
+  if (c.height !== height) c.height = height;
+  const bctx = c.getContext('2d', { alpha: false });
+
+  if (config.bgImage) {
+    drawCoverImage(bctx, config.bgImage, width, height);
+  } else if (config.bgGradient) {
+    const grad = bctx.createRadialGradient(
+      width * 0.5,
+      height * 0.48,
+      Math.min(width, height) * 0.05,
+      width * 0.5,
+      height * 0.5,
+      Math.max(width, height) * 0.78
+    );
+    grad.addColorStop(0, config.bgColor2);
+    grad.addColorStop(1, config.bgColor);
+    bctx.fillStyle = grad;
+    bctx.fillRect(0, 0, width, height);
+  } else {
+    bctx.fillStyle = config.bgColor;
+    bctx.fillRect(0, 0, width, height);
+  }
+
+  bgCache.canvas = c;
+  bgCache.key = key;
+  return c;
+}
+
 /**
  * Draws a single video frame onto `ctx`.
  * @param {CanvasRenderingContext2D|OffscreenCanvasRenderingContext2D} ctx
@@ -76,26 +121,9 @@ export function formatTimeShort(sec) {
 export function renderWaveformFrame(ctx, width, height, analyzer, currentTime, config, smoothingState) {
   ctx.save();
 
-  // 1. Background
-  if (config.bgImage) {
-    drawCoverImage(ctx, config.bgImage, width, height);
-  } else if (config.bgGradient) {
-    const grad = ctx.createRadialGradient(
-      width * 0.5,
-      height * 0.48,
-      Math.min(width, height) * 0.05,
-      width * 0.5,
-      height * 0.5,
-      Math.max(width, height) * 0.78
-    );
-    grad.addColorStop(0, config.bgColor2);
-    grad.addColorStop(1, config.bgColor);
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, width, height);
-  } else {
-    ctx.fillStyle = config.bgColor;
-    ctx.fillRect(0, 0, width, height);
-  }
+  // 1. Background (pre-rendered & cached for fast 30+ min exports)
+  const bg = getCachedBackground(width, height, config);
+  ctx.drawImage(bg, 0, 0);
 
   const minDim = Math.min(width, height);
   const barCount = config.barCount || 64;
@@ -154,15 +182,32 @@ export function renderWaveformFrame(ctx, width, height, analyzer, currentTime, c
   // Reset shadow before drawing crisp text/progress
   ctx.shadowBlur = 0;
 
-  // 3. Optional Title Overlay
+  // 3. Top Title Overlay
   if (config.titleText && config.titleText.trim()) {
-    const fontSize = Math.round(minDim * 0.038);
+    const titleStr = config.titleText.trim();
+    const fontSize = Math.round(minDim * 0.032);
     ctx.font = `600 ${fontSize}px "Plus Jakarta Sans", system-ui, -apple-system, sans-serif`;
+    const maxTextW = width * 0.78;
+    const measuredW = Math.min(maxTextW, ctx.measureText(titleStr).width);
+    const padX = Math.round(minDim * 0.03);
+    const padY = Math.round(minDim * 0.014);
+    const pillW = measuredW + padX * 2;
+    const pillH = fontSize + padY * 2;
+    const pillX = (width - pillW) * 0.5;
+    const pillY = height * 0.055;
+
+    ctx.fillStyle = 'rgba(10, 14, 24, 0.72)';
+    roundRect(ctx, pillX, pillY, pillW, pillH, pillH * 0.5);
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+    ctx.lineWidth = Math.max(1, minDim * 0.0016);
+    ctx.stroke();
+
     ctx.fillStyle = config.textColor;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const textY = config.style === 'bars' ? height * 0.12 : height * 0.84;
-    ctx.fillText(config.titleText.trim(), width * 0.5, textY, width * 0.84);
+    ctx.fillText(titleStr, width * 0.5, pillY + pillH * 0.52, maxTextW);
   }
 
   // 3.5 Dynamic Broadcast Lower-Third Cues
@@ -351,6 +396,94 @@ function drawSmoothWave(ctx, width, height, centerY, analyzer, currentTime, spec
   ctx.stroke();
 }
 
+const _ribbonCache = new WeakMap();
+
+function getRibbonCache(ctx, startX, centerY, areaWidth, layers, points, len, waveColor1, waveColor2) {
+  let entry = _ribbonCache.get(ctx);
+  if (
+    entry &&
+    entry.startX === startX &&
+    entry.centerY === centerY &&
+    entry.areaWidth === areaWidth &&
+    entry.layers === layers &&
+    entry.points === points &&
+    entry.len === len &&
+    entry.waveColor1 === waveColor1 &&
+    entry.waveColor2 === waveColor2
+  ) {
+    return entry;
+  }
+
+  const axisGrad = ctx.createLinearGradient(startX, centerY, startX + areaWidth, centerY);
+  axisGrad.addColorStop(0, 'rgba(255,255,255,0)');
+  axisGrad.addColorStop(0.15, withAlpha(waveColor1, 0.35));
+  axisGrad.addColorStop(0.5, 'rgba(255,255,255,0.65)');
+  axisGrad.addColorStop(0.85, withAlpha(waveColor2, 0.35));
+  axisGrad.addColorStop(1, 'rgba(255,255,255,0)');
+
+  const layerGrads = new Array(layers);
+  const layerScale = new Float32Array(layers);
+  const freqShift = new Float32Array(layers);
+  const depthArr = new Float32Array(layers);
+
+  for (let l = 0; l < layers; l++) {
+    const depth = l / (layers - 1);
+    depthArr[l] = depth;
+    layerScale[l] = 0.42 + 0.58 * Math.sin(depth * Math.PI * 0.78 + 0.22);
+    freqShift[l] = 1 + (depth - 0.5) * 0.18;
+
+    const isHighlight = l === layers - 1 || l === layers - 2;
+    const alpha = isHighlight ? 0.85 : 0.07 + 0.22 * Math.sin(depth * Math.PI);
+
+    const grad = ctx.createLinearGradient(startX, centerY, startX + areaWidth, centerY);
+    if (l === layers - 1) {
+      grad.addColorStop(0, withAlpha(waveColor1, 0.2));
+      grad.addColorStop(0.5, 'rgba(255, 255, 255, 0.92)');
+      grad.addColorStop(1, withAlpha(waveColor2, 0.2));
+    } else {
+      grad.addColorStop(0, withAlpha(waveColor1, alpha * 0.35));
+      grad.addColorStop(0.35, withAlpha(waveColor1, alpha));
+      grad.addColorStop(0.65, withAlpha(waveColor2, alpha));
+      grad.addColorStop(1, withAlpha(waveColor2, alpha * 0.35));
+    }
+    layerGrads[l] = grad;
+  }
+
+  const tArr = new Float32Array(points);
+  const envArr = new Float32Array(points);
+  const xPos = new Float32Array(points);
+  const specIdx = new Uint16Array(points);
+  for (let i = 0; i < points; i++) {
+    const t = i / (points - 1);
+    tArr[i] = t;
+    envArr[i] = Math.pow(Math.sin(t * Math.PI), 1.65);
+    xPos[i] = startX + t * areaWidth;
+    specIdx[i] = Math.min(len - 1, Math.floor(t * len));
+  }
+
+  entry = {
+    startX,
+    centerY,
+    areaWidth,
+    layers,
+    points,
+    len,
+    waveColor1,
+    waveColor2,
+    axisGrad,
+    layerGrads,
+    layerScale,
+    freqShift,
+    depthArr,
+    tArr,
+    envArr,
+    xPos,
+    specIdx,
+  };
+  _ribbonCache.set(ctx, entry);
+  return entry;
+}
+
 function drawRibbonMeshWave(ctx, width, height, centerY, analyzer, currentTime, spectrum, thickness, sensitivity, minDim, config) {
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
@@ -358,8 +491,8 @@ function drawRibbonMeshWave(ctx, width, height, centerY, analyzer, currentTime, 
   const widthPct = config.waveWidthPct ?? 0.88;
   const areaWidth = width * widthPct;
   const startX = (width - areaWidth) * 0.5;
-  const points = 140;
-  const layers = 22;
+  const points = 96;
+  const layers = 14;
   const maxAmp = height * 0.27;
 
   // Extract 3 frequency bands from spectrum for organic multi-lobe motion
@@ -376,75 +509,71 @@ function drawRibbonMeshWave(ctx, width, height, centerY, analyzer, currentTime, 
   mid = (mid / (b2 - b1)) * sensitivity;
   high = (high / Math.max(1, len - b2)) * sensitivity;
 
+  const lowAmp = 0.28 + low * 0.75;
+  const midAmp = 0.18 + mid * 0.65;
+  const highAmp = 0.08 + high * 0.45;
+
   const samples = analyzer
     ? analyzer.getWaveformAt(currentTime, points, 42, sensitivity)
     : null;
 
-  // Subtle horizontal glowing axis
-  const axisGrad = ctx.createLinearGradient(startX, centerY, startX + areaWidth, centerY);
-  axisGrad.addColorStop(0, 'rgba(255,255,255,0)');
-  axisGrad.addColorStop(0.15, withAlpha(config.waveColor1, 0.35));
-  axisGrad.addColorStop(0.5, 'rgba(255,255,255,0.65)');
-  axisGrad.addColorStop(0.85, withAlpha(config.waveColor2, 0.35));
-  axisGrad.addColorStop(1, 'rgba(255,255,255,0)');
+  const cache = getRibbonCache(
+    ctx,
+    startX,
+    centerY,
+    areaWidth,
+    layers,
+    points,
+    len,
+    config.waveColor1,
+    config.waveColor2
+  );
 
+  // Subtle horizontal glowing axis
   ctx.beginPath();
   ctx.moveTo(startX, centerY);
   ctx.lineTo(startX + areaWidth, centerY);
-  ctx.strokeStyle = axisGrad;
+  ctx.strokeStyle = cache.axisGrad;
   ctx.lineWidth = Math.max(1, minDim * 0.0022 * thickness);
   ctx.stroke();
 
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  const baseLineW = Math.max(1, minDim * 0.0018 * thickness);
+  const topLineW = Math.max(1, minDim * 0.003 * thickness);
+  const { tArr, envArr, xPos, specIdx, layerGrads, layerScale, freqShift, depthArr } = cache;
+
   // Layered 3D mesh ribbons
   for (let l = 0; l < layers; l++) {
-    const depth = l / (layers - 1); // 0 = back, 1 = front crest
+    const depth = depthArr[l];
     const phase = currentTime * 2.6 + depth * 1.45;
-    const layerScale = 0.42 + 0.58 * Math.sin(depth * Math.PI * 0.78 + 0.22);
-    const freqShift = 1 + (depth - 0.5) * 0.18;
-
-    const isHighlight = l === layers - 1 || l === layers - 2;
-    const alpha = isHighlight ? 0.85 : 0.07 + 0.22 * Math.sin(depth * Math.PI);
-
-    const grad = ctx.createLinearGradient(startX, centerY, startX + areaWidth, centerY);
-    if (l === layers - 1) {
-      grad.addColorStop(0, withAlpha(config.waveColor1, 0.2));
-      grad.addColorStop(0.5, 'rgba(255, 255, 255, 0.92)');
-      grad.addColorStop(1, withAlpha(config.waveColor2, 0.2));
-    } else {
-      grad.addColorStop(0, withAlpha(config.waveColor1, alpha * 0.35));
-      grad.addColorStop(0.35, withAlpha(config.waveColor1, alpha));
-      grad.addColorStop(0.65, withAlpha(config.waveColor2, alpha));
-      grad.addColorStop(1, withAlpha(config.waveColor2, alpha * 0.35));
-    }
+    const lScale = layerScale[l] * maxAmp;
+    const fShift = freqShift[l];
+    const k1 = Math.PI * 5 * fShift;
+    const k2 = Math.PI * 9 * fShift;
+    const p2 = -phase * 0.7 + depth * 2.1;
+    const k3 = Math.PI * 14;
+    const p3 = phase * 1.2;
 
     ctx.beginPath();
     for (let i = 0; i < points; i++) {
-      const t = i / (points - 1);
-      const env = Math.pow(Math.sin(t * Math.PI), 1.65);
+      const t = tArr[i];
+      const localSpec = spectrum[specIdx[i]];
 
-      const specIdx = Math.min(len - 1, Math.floor(t * len));
-      const localSpec = spectrum[specIdx];
-
-      const wave1 = Math.sin(t * Math.PI * 5 * freqShift + phase) * (0.28 + low * 0.75);
-      const wave2 = Math.sin(t * Math.PI * 9 * freqShift - phase * 0.7 + depth * 2.1) * (0.18 + mid * 0.65);
-      const wave3 = Math.cos(t * Math.PI * 14 + phase * 1.2) * (0.08 + high * 0.45);
+      const wave1 = Math.sin(t * k1 + phase) * lowAmp;
+      const wave2 = Math.sin(t * k2 + p2) * midAmp;
+      const wave3 = Math.cos(t * k3 + p3) * highAmp;
       const timeSample = samples ? samples[i] * 0.45 : 0;
 
       const combined = (wave1 + wave2 + wave3) * (0.45 + localSpec * 0.75) + timeSample;
-      const x = startX + t * areaWidth;
-      const y = centerY + combined * env * maxAmp * layerScale;
+      const y = centerY + combined * envArr[i] * lScale;
 
-      if (i === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
+      if (i === 0) ctx.moveTo(xPos[i], y);
+      else ctx.lineTo(xPos[i], y);
     }
 
-    ctx.strokeStyle = grad;
-    ctx.lineWidth = Math.max(
-      1,
-      minDim * (l === layers - 1 ? 0.003 : 0.0018) * thickness
-    );
-    ctx.lineJoin = 'round';
-    ctx.lineCap = 'round';
+    ctx.strokeStyle = layerGrads[l];
+    ctx.lineWidth = l === layers - 1 ? topLineW : baseLineW;
     ctx.stroke();
   }
 

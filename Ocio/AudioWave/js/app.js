@@ -121,17 +121,141 @@ const els = {
   exportedVideoPlayer: document.getElementById('exportedVideoPlayer'),
 };
 
+const STORAGE_KEY = 'audiowave_settings_v1';
+
 const previewCtx = els.previewCanvas.getContext('2d', { alpha: false });
 const timelineCtx = els.timelineCanvas.getContext('2d');
 
 function init() {
   buildPresetSwatches();
+  loadSettings();
+  syncUIFromState();
   renderCuesList();
   bindEvents();
-  loadBackgroundImage('assets/fondo-entrevista.jpg');
+  if (state.bgImageMode !== 'none') {
+    loadBackgroundImage('assets/fondo-entrevista.jpg');
+  }
   drawPreviewFrame(0);
   verifyCodecSupport();
   startIdleLoop();
+}
+
+function saveSettings() {
+  try {
+    const payload = {
+      width: state.width,
+      height: state.height,
+      fps: state.fps,
+      nextCueId: state.nextCueId,
+      bgImageMode: state.bgImageMode || 'default',
+      config: {
+        style: state.config.style,
+        barCount: state.config.barCount,
+        sensitivity: state.config.sensitivity,
+        thickness: state.config.thickness,
+        waveWidthPct: state.config.waveWidthPct,
+        waveCenterYPct: state.config.waveCenterYPct,
+        glow: state.config.glow,
+        showProgress: state.config.showProgress,
+        bgGradient: state.config.bgGradient,
+        bgColor: state.config.bgColor,
+        bgColor2: state.config.bgColor2,
+        waveColor1: state.config.waveColor1,
+        waveColor2: state.config.waveColor2,
+        textColor: state.config.textColor,
+        titleText: state.config.titleText,
+        textCues: state.config.textCues,
+      },
+    };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function loadSettings() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return;
+    const data = JSON.parse(raw);
+    if (data.width && data.height) {
+      state.width = Number(data.width);
+      state.height = Number(data.height);
+    }
+    if (data.fps) state.fps = Number(data.fps);
+    if (data.nextCueId) state.nextCueId = Number(data.nextCueId);
+    if (data.bgImageMode) state.bgImageMode = data.bgImageMode;
+    if (data.config) {
+      const c = data.config;
+      Object.assign(state.config, {
+        style: c.style || state.config.style,
+        barCount: Number(c.barCount) || state.config.barCount,
+        sensitivity: Number(c.sensitivity) || state.config.sensitivity,
+        thickness: Number(c.thickness) || state.config.thickness,
+        waveWidthPct: c.waveWidthPct ?? state.config.waveWidthPct,
+        waveCenterYPct: c.waveCenterYPct ?? state.config.waveCenterYPct,
+        glow: typeof c.glow === 'boolean' ? c.glow : state.config.glow,
+        showProgress: typeof c.showProgress === 'boolean' ? c.showProgress : state.config.showProgress,
+        bgGradient: typeof c.bgGradient === 'boolean' ? c.bgGradient : state.config.bgGradient,
+        bgColor: c.bgColor || state.config.bgColor,
+        bgColor2: c.bgColor2 || state.config.bgColor2,
+        waveColor1: c.waveColor1 || state.config.waveColor1,
+        waveColor2: c.waveColor2 || state.config.waveColor2,
+        textColor: c.textColor || state.config.textColor,
+        titleText: typeof c.titleText === 'string' ? c.titleText : state.config.titleText,
+      });
+      if (Array.isArray(c.textCues)) {
+        state.config.textCues = c.textCues.map((cue, idx) => ({
+          id: cue.id ?? idx + 1,
+          startSec: Number(cue.startSec) || 0,
+          durationSec: Math.max(1, Number(cue.durationSec) || 5),
+          tag: String(cue.tag || ''),
+          title: String(cue.title || ''),
+          subtitle: String(cue.subtitle || ''),
+        }));
+      }
+      state.smoothingState = new Float32Array(state.config.barCount);
+    }
+  } catch {
+    // Ignore malformed saved settings
+  }
+}
+
+function syncUIFromState() {
+  els.previewCanvas.width = state.width;
+  els.previewCanvas.height = state.height;
+  els.resolutionSelect.value = `${state.width}x${state.height}`;
+  els.fpsSelect.value = String(state.fps);
+
+  els.styleButtons.forEach((b) => {
+    b.classList.toggle('active', b.dataset.style === state.config.style);
+  });
+
+  els.barCountInput.value = String(state.config.barCount);
+  els.barCountVal.textContent = String(state.config.barCount);
+  els.sensitivityInput.value = String(state.config.sensitivity);
+  els.sensitivityVal.textContent = `${state.config.sensitivity.toFixed(2)}×`;
+  els.thicknessInput.value = String(state.config.thickness);
+  els.thicknessVal.textContent = `${state.config.thickness.toFixed(2)}×`;
+
+  const wPct = Math.round((state.config.waveWidthPct ?? 0.42) * 100);
+  els.waveWidthInput.value = String(wPct);
+  els.waveWidthVal.textContent = `${wPct}%`;
+
+  const yPct = Math.round((state.config.waveCenterYPct ?? 0.46) * 100);
+  els.wavePosYInput.value = String(yPct);
+  els.wavePosYVal.textContent = `${yPct}%`;
+
+  els.glowToggle.checked = state.config.glow;
+  els.showProgressToggle.checked = state.config.showProgress;
+  els.bgGradientToggle.checked = state.config.bgGradient;
+
+  els.bgColorInput.value = state.config.bgColor;
+  els.bgColor2Input.value = state.config.bgColor2;
+  els.waveColor1Input.value = state.config.waveColor1;
+  els.waveColor2Input.value = state.config.waveColor2;
+  els.textColorInput.value = state.config.textColor;
+  els.titleTextInput.value = state.config.titleText || '';
 }
 
 function parseTimeInput(str) {
@@ -163,6 +287,7 @@ function renderCuesList() {
     timeInput.addEventListener('change', () => {
       cue.startSec = parseTimeInput(timeInput.value);
       timeInput.value = formatTimeShort(cue.startSec);
+      saveSettings();
       if (!state.isPlaying) drawPreviewFrame(getCurrentTime());
     });
 
@@ -176,6 +301,7 @@ function renderCuesList() {
     durInput.setAttribute('aria-label', 'Duración en segundos');
     durInput.addEventListener('input', () => {
       cue.durationSec = Math.max(1, parseFloat(durInput.value) || 5);
+      saveSettings();
       if (!state.isPlaying) drawPreviewFrame(getCurrentTime());
     });
 
@@ -187,6 +313,7 @@ function renderCuesList() {
     tagInput.setAttribute('aria-label', 'Etiqueta');
     tagInput.addEventListener('input', () => {
       cue.tag = tagInput.value;
+      saveSettings();
       if (!state.isPlaying) drawPreviewFrame(getCurrentTime());
     });
 
@@ -211,6 +338,7 @@ function renderCuesList() {
     delBtn.title = 'Eliminar entrada';
     delBtn.addEventListener('click', () => {
       state.config.textCues = state.config.textCues.filter((c) => c.id !== cue.id);
+      saveSettings();
       renderCuesList();
       if (!state.isPlaying) drawPreviewFrame(getCurrentTime());
     });
@@ -224,6 +352,7 @@ function renderCuesList() {
     titleInput.value = cue.title || '';
     titleInput.addEventListener('input', () => {
       cue.title = titleInput.value;
+      saveSettings();
       if (!state.isPlaying) drawPreviewFrame(getCurrentTime());
     });
 
@@ -234,6 +363,7 @@ function renderCuesList() {
     subInput.value = cue.subtitle || '';
     subInput.addEventListener('input', () => {
       cue.subtitle = subInput.value;
+      saveSettings();
       if (!state.isPlaying) drawPreviewFrame(getCurrentTime());
     });
 
@@ -292,6 +422,7 @@ function applyColorPreset(preset) {
   els.waveColor2Input.value = preset.waveColor2;
   els.textColorInput.value = preset.textColor;
 
+  saveSettings();
   drawTimelineOverview();
   if (!state.isPlaying) drawPreviewFrame(getCurrentTime());
 }
@@ -386,6 +517,7 @@ function bindEvents() {
       els.styleButtons.forEach((b) => b.classList.remove('active'));
       btn.classList.add('active');
       state.config.style = btn.dataset.style;
+      saveSettings();
       if (!state.isPlaying) drawPreviewFrame(getCurrentTime());
     });
   });
@@ -396,6 +528,7 @@ function bindEvents() {
     state.config.barCount = val;
     state.smoothingState = new Float32Array(val);
     els.barCountVal.textContent = String(val);
+    saveSettings();
     if (!state.isPlaying) drawPreviewFrame(getCurrentTime());
   });
 
@@ -403,6 +536,7 @@ function bindEvents() {
     const val = parseFloat(e.target.value);
     state.config.sensitivity = val;
     els.sensitivityVal.textContent = `${val.toFixed(2)}×`;
+    saveSettings();
     if (!state.isPlaying) drawPreviewFrame(getCurrentTime());
   });
 
@@ -410,6 +544,7 @@ function bindEvents() {
     const val = parseFloat(e.target.value);
     state.config.thickness = val;
     els.thicknessVal.textContent = `${val.toFixed(2)}×`;
+    saveSettings();
     if (!state.isPlaying) drawPreviewFrame(getCurrentTime());
   });
 
@@ -417,6 +552,7 @@ function bindEvents() {
     const pct = parseInt(e.target.value, 10);
     state.config.waveWidthPct = pct / 100;
     els.waveWidthVal.textContent = `${pct}%`;
+    saveSettings();
     if (!state.isPlaying) drawPreviewFrame(getCurrentTime());
   });
 
@@ -424,6 +560,7 @@ function bindEvents() {
     const pct = parseInt(e.target.value, 10);
     state.config.waveCenterYPct = pct / 100;
     els.wavePosYVal.textContent = `${pct}%`;
+    saveSettings();
     if (!state.isPlaying) drawPreviewFrame(getCurrentTime());
   });
 
@@ -431,26 +568,33 @@ function bindEvents() {
     const file = e.target.files?.[0];
     if (!file) return;
     const url = URL.createObjectURL(file);
+    state.bgImageMode = 'custom';
     loadBackgroundImage(url);
   });
 
   els.defaultBgBtn.addEventListener('click', () => {
+    state.bgImageMode = 'default';
+    saveSettings();
     loadBackgroundImage('assets/fondo-entrevista.jpg');
   });
 
   els.clearBgBtn.addEventListener('click', () => {
+    state.bgImageMode = 'none';
     state.config.bgImage = null;
     els.bgImageInput.value = '';
+    saveSettings();
     if (!state.isPlaying) drawPreviewFrame(getCurrentTime());
   });
 
   els.glowToggle.addEventListener('change', (e) => {
     state.config.glow = e.target.checked;
+    saveSettings();
     if (!state.isPlaying) drawPreviewFrame(getCurrentTime());
   });
 
   els.showProgressToggle.addEventListener('change', (e) => {
     state.config.showProgress = e.target.checked;
+    saveSettings();
     if (!state.isPlaying) drawPreviewFrame(getCurrentTime());
   });
 
@@ -459,6 +603,7 @@ function bindEvents() {
     input.addEventListener('input', (e) => {
       clearActivePreset();
       state.config[key] = e.target.value;
+      saveSettings();
       if (redrawTimeline) drawTimelineOverview();
       if (!state.isPlaying) drawPreviewFrame(getCurrentTime());
     });
@@ -472,12 +617,14 @@ function bindEvents() {
 
   els.bgGradientToggle.addEventListener('change', (e) => {
     state.config.bgGradient = e.target.checked;
+    saveSettings();
     if (!state.isPlaying) drawPreviewFrame(getCurrentTime());
   });
 
   // Title & format
   els.titleTextInput.addEventListener('input', (e) => {
     state.config.titleText = e.target.value;
+    saveSettings();
     if (!state.isPlaying) drawPreviewFrame(getCurrentTime());
   });
 
@@ -487,12 +634,14 @@ function bindEvents() {
     state.height = h;
     els.previewCanvas.width = w;
     els.previewCanvas.height = h;
+    saveSettings();
     verifyCodecSupport();
     if (!state.isPlaying) drawPreviewFrame(getCurrentTime());
   });
 
   els.fpsSelect.addEventListener('change', (e) => {
     state.fps = parseInt(e.target.value, 10);
+    saveSettings();
     verifyCodecSupport();
   });
 
@@ -508,6 +657,7 @@ function bindEvents() {
       title: 'Nueva entrada de texto',
       subtitle: '',
     });
+    saveSettings();
     renderCuesList();
     if (!state.isPlaying) drawPreviewFrame(getCurrentTime());
   });
@@ -572,7 +722,8 @@ async function loadAudioFile(file) {
     els.exportResultBox.classList.add('hidden');
 
     if (!els.titleTextInput.value) {
-      els.titleTextInput.placeholder = state.fileName;
+      els.titleTextInput.value = state.fileName;
+      state.config.titleText = state.fileName;
     }
 
     drawTimelineOverview();
@@ -750,12 +901,40 @@ function drawTimelineOverview() {
   }
 }
 
+function setExportLock(locked) {
+  const scrollPane = document.querySelector('.controls-scroll');
+  if (scrollPane) {
+    scrollPane.classList.toggle('is-exporting', locked);
+    scrollPane.querySelectorAll('input, select, button').forEach((el) => {
+      el.disabled = locked;
+    });
+  }
+  els.audioInput.disabled = locked;
+  els.playPauseBtn.disabled = locked || !state.audioBuffer;
+}
+
 async function startExport() {
   if (!state.audioBuffer || !state.analyzer) return;
 
   if (state.isPlaying) pausePlayback();
 
+  const outName = `${state.fileName || 'audiowave'}-wave.mp4`;
+  let fileWritableStream = null;
+  const useSavePicker = !new URLSearchParams(window.location.search).has('noSavePicker');
+  if (useSavePicker && state.audioBuffer.duration >= 180 && typeof window.showSaveFilePicker === 'function') {
+    try {
+      const handle = await window.showSaveFilePicker({
+        suggestedName: outName,
+        types: [{ description: 'Video MP4', accept: { 'video/mp4': ['.mp4'] } }],
+      });
+      fileWritableStream = await handle.createWritable();
+    } catch (pickerErr) {
+      if (pickerErr?.name === 'AbortError') return;
+    }
+  }
+
   state.exportAbort = new AbortController();
+  setExportLock(true);
   els.exportBtn.disabled = true;
   els.exportResultBox.classList.add('hidden');
   els.codecNotice.classList.add('hidden');
@@ -764,14 +943,20 @@ async function startExport() {
   els.exportPctText.textContent = '0%';
   els.exportPhaseText.textContent = 'Iniciando...';
 
+  const frozenConfig = {
+    ...state.config,
+    textCues: state.config.textCues.map((c) => ({ ...c })),
+  };
+
   try {
-    const { blob } = await exportToMp4({
+    const { blob, streamedToDisk } = await exportToMp4({
       audioBuffer: state.audioBuffer,
       analyzer: state.analyzer,
-      config: { ...state.config },
+      config: frozenConfig,
       width: state.width,
       height: state.height,
       fps: state.fps,
+      fileWritableStream,
       signal: state.exportAbort.signal,
       onProgress: ({ phase, progress }) => {
         const pct = Math.round(progress * 100);
@@ -781,22 +966,30 @@ async function startExport() {
       },
     });
 
-    if (state.lastExportUrl) {
-      URL.revokeObjectURL(state.lastExportUrl);
-    }
-    state.lastExportUrl = URL.createObjectURL(blob);
-
-    const sizeMb = (blob.size / (1024 * 1024)).toFixed(1);
-    const outName = `${state.fileName || 'audiowave'}-wave.mp4`;
-
-    els.downloadMp4Link.href = state.lastExportUrl;
-    els.downloadMp4Link.download = outName;
-    els.exportResultText.textContent = `MP4 listo (${sizeMb} MB)`;
     els.exportProgressBox.classList.add('hidden');
-    els.exportResultBox.classList.remove('hidden');
 
-    // Trigger automatic download
-    els.downloadMp4Link.click();
+    if (streamedToDisk) {
+      els.exportResultText.textContent = 'MP4 guardado en disco';
+      els.downloadMp4Link.classList.add('hidden');
+      els.previewMp4Btn.classList.add('hidden');
+      els.exportResultBox.classList.remove('hidden');
+    } else {
+      if (state.lastExportUrl) {
+        URL.revokeObjectURL(state.lastExportUrl);
+      }
+      state.lastExportUrl = URL.createObjectURL(blob);
+
+      const sizeMb = (blob.size / (1024 * 1024)).toFixed(1);
+      els.downloadMp4Link.classList.remove('hidden');
+      els.previewMp4Btn.classList.remove('hidden');
+      els.downloadMp4Link.href = state.lastExportUrl;
+      els.downloadMp4Link.download = outName;
+      els.exportResultText.textContent = `MP4 listo (${sizeMb} MB)`;
+      els.exportResultBox.classList.remove('hidden');
+
+      // Trigger automatic download
+      els.downloadMp4Link.click();
+    }
   } catch (err) {
     els.exportProgressBox.classList.add('hidden');
     if (err?.name !== 'AbortError') {
@@ -805,6 +998,7 @@ async function startExport() {
     }
   } finally {
     state.exportAbort = null;
+    setExportLock(false);
     els.exportBtn.disabled = false;
   }
 }
