@@ -15,14 +15,26 @@ export class AudioAnalyzer {
     this.length = audioBuffer.length;
     this.fftSize = fftSize;
 
-    // Mix down to mono for deterministic analysis
+    // Mezcla a mono "al vuelo": no se duplica el audio en memoria
+    // (en 30 min estéreo a 44.1 kHz ahorra ~320 MB). Acepta un AudioBuffer
+    // o cualquier objeto con getChannelData / numberOfChannels.
     const numChannels = audioBuffer.numberOfChannels;
-    this.mono = new Float32Array(this.length);
-    for (let ch = 0; ch < numChannels; ch++) {
-      const channelData = audioBuffer.getChannelData(ch);
-      for (let i = 0; i < this.length; i++) {
-        this.mono[i] += channelData[i] / numChannels;
-      }
+    const chs = [];
+    for (let ch = 0; ch < numChannels; ch++) chs.push(audioBuffer.getChannelData(ch));
+    if (numChannels === 1) {
+      const c0 = chs[0];
+      this.mixAt = (i) => c0[i];
+    } else if (numChannels === 2) {
+      const c0 = chs[0];
+      const c1 = chs[1];
+      this.mixAt = (i) => (c0[i] + c1[i]) * 0.5;
+    } else {
+      const inv = 1 / numChannels;
+      this.mixAt = (i) => {
+        let sum = 0;
+        for (let k = 0; k < numChannels; k++) sum += chs[k][i];
+        return sum * inv;
+      };
     }
 
     // Precompute Hann window
@@ -56,7 +68,34 @@ export class AudioAnalyzer {
     // Reusable buffers to avoid GC pressure during 60fps rendering/export
     this.real = new Float32Array(fftSize);
     this.imag = new Float32Array(fftSize);
-    this.magnitudes = new Float32Array(fftSize / 2);
+    this.power = new Float32Array(fftSize / 2);
+    this._bands = null;
+  }
+
+  _getBands(numBins) {
+    if (this._bands && this._bands.numBins === numBins) return this._bands;
+    const n = this.fftSize;
+    const half = n >> 1;
+    const minFreq = 45;
+    const maxFreq = Math.min(15000, this.sampleRate * 0.45);
+    const freqRatio = maxFreq / minFreq;
+    const binHz = this.sampleRate / n;
+    const i0 = new Uint16Array(numBins);
+    const i1 = new Uint16Array(numBins);
+    let lo = half;
+    let hi = 0;
+    for (let b = 0; b < numBins; b++) {
+      const f0 = minFreq * Math.pow(freqRatio, b / numBins);
+      const f1 = minFreq * Math.pow(freqRatio, (b + 1) / numBins);
+      const a = Math.max(1, Math.floor(f0 / binHz));
+      const c = Math.min(half - 1, Math.max(a, Math.ceil(f1 / binHz)));
+      i0[b] = a;
+      i1[b] = c;
+      if (a < lo) lo = a;
+      if (c > hi) hi = c;
+    }
+    this._bands = { numBins, i0, i1, lo, hi };
+    return this._bands;
   }
 
   /**
@@ -76,14 +115,14 @@ export class AudioAnalyzer {
     const real = this.real;
     const imag = this.imag;
     const win = this.window;
-    const mono = this.mono;
+    const mixAt = this.mixAt;
     const bitRev = this.bitRev;
     const n = this.fftSize;
 
     // Load windowed samples in bit-reversed order
     for (let i = 0; i < n; i++) {
       const idx = startSample + i;
-      const sample = idx >= 0 && idx < this.length ? mono[idx] : 0;
+      const sample = idx >= 0 && idx < this.length ? mixAt(idx) : 0;
       const rev = bitRev[i];
       real[rev] = sample * win[i];
       imag[rev] = 0;
@@ -111,39 +150,34 @@ export class AudioAnalyzer {
       }
     }
 
-    // Compute magnitude spectrum in dB
-    const mags = this.magnitudes;
+    // Bandas logarítmicas (45 Hz .. 15000 Hz) precalculadas por numBins
+    const bands = this._getBands(numBins);
+    const out = prevBins && prevBins.length === numBins ? prevBins : new Float32Array(numBins);
+
+    // Potencia |X|^2 solo en el rango de bins usado (sin sqrt ni log por bin)
+    const pow = this.power;
+    for (let k = bands.lo; k <= bands.hi; k++) {
+      pow[k] = real[k] * real[k] + imag[k] * imag[k];
+    }
+
     const minDb = -78;
     const maxDb = -16;
     const dbRange = maxDb - minDb;
     const normFactor = 2 / n;
 
-    for (let i = 0; i < half; i++) {
-      const mag = Math.hypot(real[i], imag[i]) * normFactor;
-      const db = 20 * Math.log10(mag + 1e-7);
-      let norm = (db - minDb) / dbRange;
-      if (norm < 0) norm = 0;
-      if (norm > 1) norm = 1;
-      mags[i] = norm;
-    }
-
-    // Map to logarithmically-spaced frequency bins (45 Hz .. 15000 Hz)
-    const out = prevBins && prevBins.length === numBins ? prevBins : new Float32Array(numBins);
-    const minFreq = 45;
-    const maxFreq = Math.min(15000, this.sampleRate * 0.45);
-    const freqRatio = maxFreq / minFreq;
-    const binHz = this.sampleRate / n;
-
     for (let b = 0; b < numBins; b++) {
-      const f0 = minFreq * Math.pow(freqRatio, b / numBins);
-      const f1 = minFreq * Math.pow(freqRatio, (b + 1) / numBins);
-      const i0 = Math.max(1, Math.floor(f0 / binHz));
-      const i1 = Math.min(half - 1, Math.max(i0, Math.ceil(f1 / binHz)));
-
-      let peak = 0;
+      const i0 = bands.i0[b];
+      const i1 = bands.i1[b];
+      let maxPow = 0;
       for (let k = i0; k <= i1; k++) {
-        if (mags[k] > peak) peak = mags[k];
+        if (pow[k] > maxPow) maxPow = pow[k];
       }
+      // log y clamp son monótonos: el máximo de la banda se convierte una sola vez
+      const mag = Math.sqrt(maxPow) * normFactor;
+      const db = 20 * Math.log10(mag + 1e-7);
+      let peak = (db - minDb) / dbRange;
+      if (peak < 0) peak = 0;
+      if (peak > 1) peak = 1;
 
       let val = Math.min(1, peak * sensitivity);
       // Slight curve for visual punch
@@ -180,7 +214,7 @@ export class AudioAnalyzer {
 
     for (let i = 0; i < numPoints; i++) {
       const idx = Math.floor(startSample + i * step);
-      const sample = idx >= 0 && idx < this.length ? this.mono[idx] : 0;
+      const sample = idx >= 0 && idx < this.length ? this.mixAt(idx) : 0;
       out[i] = Math.max(-1, Math.min(1, sample * sensitivity));
     }
     return out;
@@ -202,7 +236,7 @@ export class AudioAnalyzer {
       let max = 0;
       const stride = Math.max(1, Math.floor((end - start) / 64));
       for (let i = start; i < end; i += stride) {
-        const abs = Math.abs(this.mono[i]);
+        const abs = Math.abs(this.mixAt(i));
         if (abs > max) max = abs;
       }
       peaks[b] = max;

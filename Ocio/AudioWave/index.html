@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AudioWave v0.1.0 — Generador de Ondas a MP4</title>
+  <title>AudioWave v0.2.0 — Generador de Ondas a MP4</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -18,7 +18,7 @@
           <span></span><span></span><span></span><span></span>
         </div>
         <h1 class="brand-name">AudioWave</h1>
-        <span class="version-badge">v0.1.0</span>
+        <span class="version-badge">v0.2.0</span>
       </div>
 
       <div class="topbar-meta">
@@ -228,10 +228,33 @@
               <div class="field-stack">
                 <label for="fpsSelect">Fluidez</label>
                 <select id="fpsSelect">
+                  <option value="24">24 fps (más rápido)</option>
                   <option value="30" selected>30 fps</option>
                   <option value="60">60 fps</option>
                 </select>
               </div>
+            </div>
+
+            <div class="select-row">
+              <div class="field-stack">
+                <label for="qualitySelect">Calidad de video</label>
+                <select id="qualitySelect">
+                  <option value="high">Alta (archivo más grande)</option>
+                  <option value="standard" selected>Estándar</option>
+                  <option value="light">Ligera (archivo más pequeño)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="toggle-row">
+              <label class="toggle-label" for="draftToggle" title="Malla 3D con menos capas: exporta más rápido, con aspecto algo más simple">
+                <input id="draftToggle" type="checkbox" />
+                <span>Modo borrador (Malla 3D)</span>
+              </label>
+              <label class="toggle-label" for="recoverableToggle" title="Al guardar en disco usa MP4 fragmentado y puntos de control: si la exportación se corta, queda un archivo parcial reproducible">
+                <input id="recoverableToggle" type="checkbox" checked />
+                <span>Recuperable si se corta</span>
+              </label>
             </div>
           </div>
 
@@ -257,6 +280,7 @@
             <div class="progress-track">
               <div id="exportProgressBar" class="progress-fill"></div>
             </div>
+            <div id="exportTimeText" class="progress-times" aria-live="off">Inicio --:--:--</div>
             <button id="cancelExportBtn" class="btn btn-ghost btn-sm" type="button">Cancelar</button>
           </div>
 
@@ -265,6 +289,12 @@
               <span class="result-dot"></span>
               <span id="exportResultText">Video MP4 listo</span>
             </div>
+            <dl id="exportTimes" class="result-times">
+              <div><dt>Inicio</dt><dd id="exportStartText">--:--:--</dd></div>
+              <div><dt>Fin</dt><dd id="exportEndText">--:--:--</dd></div>
+              <div><dt>Total</dt><dd id="exportTotalText">--</dd></div>
+              <div><dt>Velocidad</dt><dd id="exportSpeedText">--</dd></div>
+            </dl>
             <div class="result-actions">
               <a id="downloadMp4Link" class="btn btn-primary btn-sm" download="audiowave.mp4">Descargar MP4</a>
               <button id="previewMp4Btn" class="btn btn-secondary btn-sm" type="button">Ver</button>

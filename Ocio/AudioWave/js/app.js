@@ -1,5 +1,5 @@
 import { AudioAnalyzer } from './fft.js';
-import { COLOR_PRESETS, formatTimeShort, renderWaveformFrame } from './renderer.js';
+import { COLOR_PRESETS, clearRenderCaches, formatTimeShort, renderWaveformFrame } from './renderer.js';
 import { checkExportSupport, exportToMp4 } from './exporter.js';
 
 const state = {
@@ -20,6 +20,8 @@ const state = {
   width: 1280,
   height: 720,
   fps: 30,
+  quality: 'standard',
+  recoverable: true,
 
   config: {
     style: 'ribbon',
@@ -31,6 +33,7 @@ const state = {
     waveCenterYPct: 0.46,
     glow: true,
     showProgress: true,
+    draft: false,
     bgGradient: true,
     bgImage: null,
     bgColor: COLOR_PRESETS[0].bgColor,
@@ -100,6 +103,9 @@ const els = {
   titleTextInput: document.getElementById('titleTextInput'),
   resolutionSelect: document.getElementById('resolutionSelect'),
   fpsSelect: document.getElementById('fpsSelect'),
+  qualitySelect: document.getElementById('qualitySelect'),
+  draftToggle: document.getElementById('draftToggle'),
+  recoverableToggle: document.getElementById('recoverableToggle'),
   addCueBtn: document.getElementById('addCueBtn'),
   cuesList: document.getElementById('cuesList'),
 
@@ -108,6 +114,11 @@ const els = {
   exportProgressBox: document.getElementById('exportProgressBox'),
   exportPhaseText: document.getElementById('exportPhaseText'),
   exportPctText: document.getElementById('exportPctText'),
+  exportTimeText: document.getElementById('exportTimeText'),
+  exportStartText: document.getElementById('exportStartText'),
+  exportEndText: document.getElementById('exportEndText'),
+  exportTotalText: document.getElementById('exportTotalText'),
+  exportSpeedText: document.getElementById('exportSpeedText'),
   exportProgressBar: document.getElementById('exportProgressBar'),
   cancelExportBtn: document.getElementById('cancelExportBtn'),
 
@@ -127,12 +138,18 @@ const previewCtx = els.previewCanvas.getContext('2d', { alpha: false });
 const timelineCtx = els.timelineCanvas.getContext('2d');
 
 function init() {
+  document.fonts?.addEventListener?.('loadingdone', () => {
+    clearRenderCaches();
+    if (!state.isPlaying) drawPreviewFrame(getCurrentTime());
+  });
   buildPresetSwatches();
   loadSettings();
   syncUIFromState();
   renderCuesList();
   bindEvents();
-  if (state.bgImageMode !== 'none') {
+  if (state.bgImageMode === 'custom') {
+    restoreCustomBackground();
+  } else if (state.bgImageMode !== 'none') {
     loadBackgroundImage('assets/fondo-entrevista.jpg');
   }
   drawPreviewFrame(0);
@@ -146,6 +163,8 @@ function saveSettings() {
       width: state.width,
       height: state.height,
       fps: state.fps,
+      quality: state.quality,
+      recoverable: state.recoverable,
       nextCueId: state.nextCueId,
       bgImageMode: state.bgImageMode || 'default',
       config: {
@@ -157,6 +176,7 @@ function saveSettings() {
         waveCenterYPct: state.config.waveCenterYPct,
         glow: state.config.glow,
         showProgress: state.config.showProgress,
+        draft: state.config.draft,
         bgGradient: state.config.bgGradient,
         bgColor: state.config.bgColor,
         bgColor2: state.config.bgColor2,
@@ -173,35 +193,48 @@ function saveSettings() {
   }
 }
 
+function clampNum(v, min, max, fallback) {
+  const n = Number(v);
+  return Number.isFinite(n) && v !== null && v !== '' ? Math.min(max, Math.max(min, n)) : fallback;
+}
+
+function validHex(v) {
+  return typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v);
+}
+
 function loadSettings() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return;
     const data = JSON.parse(raw);
-    if (data.width && data.height) {
+    const SIZES = ['1280x720', '1920x1080', '1080x1080', '1080x1920'];
+    if (SIZES.includes(`${data.width}x${data.height}`)) {
       state.width = Number(data.width);
       state.height = Number(data.height);
     }
-    if (data.fps) state.fps = Number(data.fps);
+    if ([24, 30, 60].includes(Number(data.fps))) state.fps = Number(data.fps);
+    if (['high', 'standard', 'light'].includes(data.quality)) state.quality = data.quality;
+    if (typeof data.recoverable === 'boolean') state.recoverable = data.recoverable;
     if (data.nextCueId) state.nextCueId = Number(data.nextCueId);
     if (data.bgImageMode) state.bgImageMode = data.bgImageMode;
     if (data.config) {
       const c = data.config;
       Object.assign(state.config, {
         style: c.style || state.config.style,
-        barCount: Number(c.barCount) || state.config.barCount,
-        sensitivity: Number(c.sensitivity) || state.config.sensitivity,
-        thickness: Number(c.thickness) || state.config.thickness,
-        waveWidthPct: c.waveWidthPct ?? state.config.waveWidthPct,
-        waveCenterYPct: c.waveCenterYPct ?? state.config.waveCenterYPct,
+        barCount: clampNum(c.barCount, 16, 128, state.config.barCount),
+        sensitivity: clampNum(c.sensitivity, 0.2, 3, state.config.sensitivity),
+        thickness: clampNum(c.thickness, 0.2, 3, state.config.thickness),
+        waveWidthPct: clampNum(c.waveWidthPct, 0.1, 1, state.config.waveWidthPct),
+        waveCenterYPct: clampNum(c.waveCenterYPct, 0.1, 0.9, state.config.waveCenterYPct),
         glow: typeof c.glow === 'boolean' ? c.glow : state.config.glow,
         showProgress: typeof c.showProgress === 'boolean' ? c.showProgress : state.config.showProgress,
+        draft: typeof c.draft === 'boolean' ? c.draft : state.config.draft,
         bgGradient: typeof c.bgGradient === 'boolean' ? c.bgGradient : state.config.bgGradient,
-        bgColor: c.bgColor || state.config.bgColor,
-        bgColor2: c.bgColor2 || state.config.bgColor2,
-        waveColor1: c.waveColor1 || state.config.waveColor1,
-        waveColor2: c.waveColor2 || state.config.waveColor2,
-        textColor: c.textColor || state.config.textColor,
+        bgColor: validHex(c.bgColor) ? c.bgColor : state.config.bgColor,
+        bgColor2: validHex(c.bgColor2) ? c.bgColor2 : state.config.bgColor2,
+        waveColor1: validHex(c.waveColor1) ? c.waveColor1 : state.config.waveColor1,
+        waveColor2: validHex(c.waveColor2) ? c.waveColor2 : state.config.waveColor2,
+        textColor: validHex(c.textColor) ? c.textColor : state.config.textColor,
         titleText: typeof c.titleText === 'string' ? c.titleText : state.config.titleText,
       });
       if (Array.isArray(c.textCues)) {
@@ -226,6 +259,9 @@ function syncUIFromState() {
   els.previewCanvas.height = state.height;
   els.resolutionSelect.value = `${state.width}x${state.height}`;
   els.fpsSelect.value = String(state.fps);
+  els.qualitySelect.value = state.quality;
+  els.draftToggle.checked = state.config.draft;
+  els.recoverableToggle.checked = state.recoverable;
 
   els.styleButtons.forEach((b) => {
     b.classList.toggle('active', b.dataset.style === state.config.style);
@@ -372,17 +408,65 @@ function renderCuesList() {
   });
 }
 
+/* ---- Fondo personalizado persistente (IndexedDB) ---- */
+const IDB_NAME = 'audiowave';
+const IDB_STORE = 'kv';
+
+function idbOpen() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(IDB_NAME, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore(IDB_STORE);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function idbRun(mode, fn) {
+  try {
+    const db = await idbOpen();
+    const result = await new Promise((resolve, reject) => {
+      const tx = db.transaction(IDB_STORE, mode);
+      const req = fn(tx.objectStore(IDB_STORE));
+      tx.oncomplete = () => resolve(req?.result);
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+    return result;
+  } catch (err) {
+    console.warn('[AudioWave] IndexedDB no disponible:', err);
+    return undefined;
+  }
+}
+
+const idbSet = (key, value) => idbRun('readwrite', (st) => st.put(value, key));
+const idbGet = (key) => idbRun('readonly', (st) => st.get(key));
+const idbDelete = (key) => idbRun('readwrite', (st) => st.delete(key));
+
+async function restoreCustomBackground() {
+  const blob = await idbGet('customBg');
+  if (blob instanceof Blob) {
+    if (state.customBgUrl) URL.revokeObjectURL(state.customBgUrl);
+    state.customBgUrl = URL.createObjectURL(blob);
+    loadBackgroundImage(state.customBgUrl);
+  } else {
+    state.bgImageMode = 'default';
+    saveSettings();
+    loadBackgroundImage('assets/fondo-entrevista.jpg');
+  }
+}
+
 function loadBackgroundImage(src) {
   const img = new Image();
   img.onload = () => {
     state.config.bgImage = img;
     if (!state.isPlaying) drawPreviewFrame(getCurrentTime());
   };
+  img.onerror = () => console.warn('[AudioWave] No se pudo cargar la imagen de fondo:', src);
   img.src = src;
 }
 
 async function verifyCodecSupport() {
-  const res = await checkExportSupport(state.width, state.height, state.fps);
+  const res = await checkExportSupport(state.width, state.height, state.fps, 48000, state.quality);
   if (!res.supported) {
     els.codecNotice.textContent = res.reason;
     els.codecNotice.classList.remove('hidden');
@@ -473,7 +557,7 @@ function bindEvents() {
 
   window.addEventListener('keydown', (e) => {
     if (e.code === 'Space' && !['INPUT', 'SELECT', 'TEXTAREA', 'BUTTON'].includes(document.activeElement?.tagName)) {
-      if (state.audioBuffer) {
+      if (state.audioBuffer && !state.exportAbort) {
         e.preventDefault();
         togglePlayback();
       }
@@ -497,7 +581,7 @@ function bindEvents() {
   };
 
   els.timelineWrap.addEventListener('pointerdown', (e) => {
-    if (!state.audioBuffer) return;
+    if (!state.audioBuffer || state.exportAbort) return;
     isScrubbing = true;
     els.timelineWrap.setPointerCapture(e.pointerId);
     scrubToClientX(e.clientX);
@@ -567,19 +651,24 @@ function bindEvents() {
   els.bgImageInput.addEventListener('change', (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const url = URL.createObjectURL(file);
+    if (state.customBgUrl) URL.revokeObjectURL(state.customBgUrl);
+    state.customBgUrl = URL.createObjectURL(file);
     state.bgImageMode = 'custom';
-    loadBackgroundImage(url);
+    idbSet('customBg', file);
+    saveSettings();
+    loadBackgroundImage(state.customBgUrl);
   });
 
   els.defaultBgBtn.addEventListener('click', () => {
     state.bgImageMode = 'default';
+    idbDelete('customBg');
     saveSettings();
     loadBackgroundImage('assets/fondo-entrevista.jpg');
   });
 
   els.clearBgBtn.addEventListener('click', () => {
     state.bgImageMode = 'none';
+    idbDelete('customBg');
     state.config.bgImage = null;
     els.bgImageInput.value = '';
     saveSettings();
@@ -645,6 +734,22 @@ function bindEvents() {
     verifyCodecSupport();
   });
 
+  els.qualitySelect.addEventListener('change', (e) => {
+    state.quality = e.target.value;
+    saveSettings();
+  });
+
+  els.draftToggle.addEventListener('change', (e) => {
+    state.config.draft = e.target.checked;
+    saveSettings();
+    if (!state.isPlaying) drawPreviewFrame(getCurrentTime());
+  });
+
+  els.recoverableToggle.addEventListener('change', (e) => {
+    state.recoverable = e.target.checked;
+    saveSettings();
+  });
+
   els.addCueBtn.addEventListener('click', () => {
     const cues = state.config.textCues;
     const last = cues[cues.length - 1];
@@ -689,6 +794,7 @@ function bindEvents() {
 }
 
 async function loadAudioFile(file) {
+  if (state.exportAbort) return; // no cambiar audio durante la exportación
   stopPlayback();
 
   try {
@@ -919,21 +1025,175 @@ function setExportLock(locked) {
   els.playPauseBtn.disabled = locked || !state.audioBuffer;
 }
 
+/** Fuentes web (Plus Jakarta Sans) como binarios, para que el worker dibuje igual que la página. */
+async function getFontBuffers() {
+  if (state.fontBuffers) return state.fontBuffers;
+  const list = [];
+  try {
+    const link = document.querySelector('link[href*="fonts.googleapis.com/css2"]');
+    if (link) {
+      const css = await (await fetch(link.href)).text();
+      const blocks = [...css.matchAll(/\/\*\s*([\w-]+)\s*\*\/\s*@font-face\s*\{([^}]+)\}/g)];
+      await Promise.all(
+        blocks
+          .filter(([, subset]) => subset === 'latin' || subset === 'latin-ext')
+          .map(async ([, , body]) => {
+            const url = body.match(/url\(([^)]+)\)/)?.[1]?.replace(/["']/g, '');
+            if (!url) return;
+            const weight = body.match(/font-weight:\s*(\d+)/)?.[1] || '400';
+            const unicodeRange = body.match(/unicode-range:\s*([^;]+)/)?.[1]?.trim();
+            const data = await (await fetch(url)).arrayBuffer();
+            list.push({ family: 'Plus Jakarta Sans', weight, unicodeRange, data });
+          })
+      );
+    }
+  } catch (err) {
+    console.warn('[AudioWave] No se pudieron obtener las fuentes para el worker:', err);
+  }
+  state.fontBuffers = list;
+  return list;
+}
+
+/** Copia de los canales a exportar (máx. 2) a 44.1/48 kHz; remuestrea aquí porque el worker no tiene OfflineAudioContext. */
+async function prepareExportChannels() {
+  let buf = state.audioBuffer;
+  if (buf.sampleRate !== 48000 && buf.sampleRate !== 44100) {
+    const off = new OfflineAudioContext(2, Math.ceil(buf.duration * 48000), 48000);
+    const src = off.createBufferSource();
+    src.buffer = buf;
+    src.connect(off.destination);
+    src.start(0);
+    buf = await off.startRendering();
+  }
+  const count = Math.min(2, buf.numberOfChannels);
+  const channels = [];
+  for (let ch = 0; ch < count; ch++) channels.push(buf.getChannelData(ch).slice());
+  return { channels, sampleRate: buf.sampleRate };
+}
+
+/**
+ * Exporta en un Worker (render + codificación fuera del hilo principal).
+ * Rechaza con { fallback: true } si el entorno no lo permite, para usar el hilo principal.
+ */
+async function exportInWorker({ frozenConfig, fileHandle, signal, onProgress }) {
+  if (typeof Worker === 'undefined' || typeof OffscreenCanvas === 'undefined') {
+    throw Object.assign(new Error('Worker/OffscreenCanvas no soportados'), { fallback: true });
+  }
+
+  const { channels, sampleRate } = await prepareExportChannels();
+  const fonts = (await getFontBuffers()).map((f) => ({ ...f, data: f.data.slice(0) }));
+  const bgBitmap = frozenConfig.bgImage ? await createImageBitmap(frozenConfig.bgImage) : null;
+  const { bgImage, ...config } = frozenConfig;
+
+  let worker;
+  try {
+    worker = new Worker(new URL('./export-worker.js', import.meta.url), { type: 'module' });
+  } catch (err) {
+    throw Object.assign(err, { fallback: true });
+  }
+
+  return new Promise((resolve, reject) => {
+    let started = false;
+    const finish = (fn, value) => {
+      signal.removeEventListener('abort', onAbort);
+      worker.terminate();
+      fn(value);
+    };
+    const onAbort = () => worker.postMessage({ type: 'abort' });
+    signal.addEventListener('abort', onAbort);
+
+    worker.onmessage = (e) => {
+      const m = e.data;
+      if (m.type === 'progress') {
+        started = true;
+        onProgress(m);
+      } else if (m.type === 'done') {
+        finish(resolve, m);
+      } else if (m.type === 'error') {
+        if (m.name === 'AbortError') finish(reject, new DOMException('Exportación cancelada', 'AbortError'));
+        else
+          finish(
+            reject,
+            Object.assign(new Error(m.message), {
+              name: m.name,
+              fallback: !started && m.name === 'DataCloneError',
+              partialSaved: m.partialSaved,
+              partialSeconds: m.partialSeconds,
+            })
+          );
+      }
+    };
+    worker.onerror = (e) => {
+      e.preventDefault?.();
+      finish(reject, Object.assign(new Error(e.message || 'Error en el worker'), { fallback: !started }));
+    };
+
+    try {
+      worker.postMessage(
+        {
+          type: 'start',
+          channels,
+          sampleRate,
+          config,
+          bgBitmap,
+          fonts,
+          fileHandle,
+          width: state.width,
+          height: state.height,
+          fps: state.fps,
+          quality: state.quality,
+          recoverable: state.recoverable,
+        },
+        [...channels.map((c) => c.buffer), ...(bgBitmap ? [bgBitmap] : []), ...fonts.map((f) => f.data)]
+      );
+    } catch (err) {
+      finish(reject, Object.assign(err, { fallback: true }));
+    }
+  });
+}
+
+function fmtClock(date) {
+  return date.toLocaleTimeString('es', { hour12: false });
+}
+
+function fmtDuration(ms) {
+  const total = Math.max(0, Math.round(ms / 1000));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  if (h > 0) return `${h} h ${String(m).padStart(2, '0')} min ${String(s).padStart(2, '0')} s`;
+  if (m > 0) return `${m} min ${String(s).padStart(2, '0')} s`;
+  return `${s} s`;
+}
+
+function describeExportError(err) {
+  let msg;
+  if (err?.name === 'QuotaExceededError') msg = 'No hay espacio suficiente en el disco para guardar el video.';
+  else if (err?.name === 'NotAllowedError' || err?.name === 'SecurityError') msg = 'El navegador no permitió escribir el archivo. Vuelve a elegir la ubicación de guardado.';
+  else if (err?.name === 'EncodingError' || /encod/i.test(err?.message || '')) msg = `Falló el codificador de video del navegador (${err.message}). Prueba con menor resolución, 30 fps o calidad Ligera.`;
+  else msg = err?.message || 'Error al generar el video MP4.';
+  if (err?.partialSaved) {
+    const sec = Math.round(err.partialSeconds || 0);
+    msg += ` Se conservó un MP4 parcial reproducible (hasta ~${formatTimeShort(sec)}) en la ubicación elegida.`;
+  }
+  return msg;
+}
+
 async function startExport() {
   if (!state.audioBuffer || !state.analyzer) return;
 
   if (state.isPlaying) pausePlayback();
 
   const outName = `${state.fileName || 'audiowave'}-wave.mp4`;
-  let fileWritableStream = null;
+  let fileHandle = null;
+  let pickerNotice = '';
   const useSavePicker = !new URLSearchParams(window.location.search).has('noSavePicker');
-  if (useSavePicker && state.audioBuffer.duration >= 180 && typeof window.showSaveFilePicker === 'function') {
+  if (useSavePicker && state.audioBuffer.duration >= 60 && typeof window.showSaveFilePicker === 'function') {
     try {
-      const handle = await window.showSaveFilePicker({
+      fileHandle = await window.showSaveFilePicker({
         suggestedName: outName,
         types: [{ description: 'Video MP4', accept: { 'video/mp4': ['.mp4'] } }],
       });
-      fileWritableStream = await handle.createWritable();
       console.info('[AudioWave] Escritura directa a disco activada:', outName);
     } catch (pickerErr) {
       if (pickerErr?.name === 'AbortError') {
@@ -941,6 +1201,7 @@ async function startExport() {
         return;
       }
       console.warn('[AudioWave] showSaveFilePicker falló, usando memoria:', pickerErr);
+      pickerNotice = 'No se pudo abrir el diálogo de guardado: el video se generará en memoria y se descargará al terminar.';
     }
   }
 
@@ -950,14 +1211,30 @@ async function startExport() {
     height: state.height,
     fps: state.fps,
     durationSec: Number(state.audioBuffer.duration.toFixed(2)),
-    streamedToDisk: Boolean(fileWritableStream),
+    streamedToDisk: Boolean(fileHandle),
   });
 
   state.exportAbort = new AbortController();
+  const startedAt = new Date();
+  let lastProgress = 0;
+  const renderTimes = () => {
+    const elapsed = Date.now() - startedAt.getTime();
+    let text = `Inicio ${fmtClock(startedAt)} · Transcurrido ${fmtDuration(elapsed)}`;
+    if (lastProgress > 0.08 && lastProgress < 1) {
+      text += ` · Restante ~${fmtDuration((elapsed * (1 - lastProgress)) / lastProgress)}`;
+    }
+    els.exportTimeText.textContent = text;
+  };
+  renderTimes();
+  const timeTicker = setInterval(renderTimes, 1000);
   setExportLock(true);
   els.exportBtn.disabled = true;
   els.exportResultBox.classList.add('hidden');
   els.codecNotice.classList.add('hidden');
+  if (pickerNotice) {
+    els.codecNotice.textContent = pickerNotice;
+    els.codecNotice.classList.remove('hidden');
+  }
   els.exportProgressBox.classList.remove('hidden');
   els.exportProgressBar.style.width = '0%';
   els.exportPctText.textContent = '0%';
@@ -969,22 +1246,43 @@ async function startExport() {
   };
 
   try {
-    const { blob, streamedToDisk } = await exportToMp4({
-      audioBuffer: state.audioBuffer,
-      analyzer: state.analyzer,
-      config: frozenConfig,
-      width: state.width,
-      height: state.height,
-      fps: state.fps,
-      fileWritableStream,
-      signal: state.exportAbort.signal,
-      onProgress: ({ phase, progress }) => {
-        const pct = Math.round(progress * 100);
-        els.exportPhaseText.textContent = phase;
-        els.exportPctText.textContent = `${pct}%`;
-        els.exportProgressBar.style.width = `${pct}%`;
-      },
-    });
+    const onProgress = ({ phase, progress }) => {
+      lastProgress = progress;
+      const pct = Math.round(progress * 100);
+      els.exportPhaseText.textContent = phase;
+      els.exportPctText.textContent = `${pct}%`;
+      els.exportProgressBar.style.width = `${pct}%`;
+    };
+    const signal = state.exportAbort.signal;
+
+    let result;
+    try {
+      result = await exportInWorker({ frozenConfig, fileHandle, signal, onProgress });
+    } catch (workerErr) {
+      if (!workerErr?.fallback) throw workerErr;
+      console.warn('[AudioWave] Worker no disponible, exportando en el hilo principal:', workerErr.message);
+      result = await exportToMp4({
+        audioBuffer: state.audioBuffer,
+        analyzer: state.analyzer,
+        config: frozenConfig,
+        width: state.width,
+        height: state.height,
+        fps: state.fps,
+        fileHandle,
+        quality: state.quality,
+        recoverable: state.recoverable,
+        signal,
+        onProgress,
+      });
+    }
+    const { blob, streamedToDisk } = result;
+    const finishedAt = new Date();
+    const totalMs = finishedAt.getTime() - startedAt.getTime();
+    els.exportStartText.textContent = fmtClock(startedAt);
+    els.exportEndText.textContent = fmtClock(finishedAt);
+    els.exportTotalText.textContent = fmtDuration(totalMs);
+    els.exportSpeedText.textContent = `${(state.audioBuffer.duration / Math.max(0.001, totalMs / 1000)).toFixed(1)}× tiempo real`;
+    console.info(`[AudioWave] Conversión: inicio ${fmtClock(startedAt)}, fin ${fmtClock(finishedAt)}, total ${fmtDuration(totalMs)}`);
 
     els.exportProgressBox.classList.add('hidden');
     console.info('[AudioWave] Exportación finalizada:', {
@@ -1020,10 +1318,11 @@ async function startExport() {
       console.warn('[AudioWave] Exportación cancelada.');
     } else {
       console.error('[AudioWave] Error en exportación MP4:', err);
-      els.codecNotice.textContent = err?.message || 'Error al generar el video MP4.';
+      els.codecNotice.textContent = describeExportError(err);
       els.codecNotice.classList.remove('hidden');
     }
   } finally {
+    clearInterval(timeTicker);
     state.exportAbort = null;
     setExportLock(false);
     els.exportBtn.disabled = false;

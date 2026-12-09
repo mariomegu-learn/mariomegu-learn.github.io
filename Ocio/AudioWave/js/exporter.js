@@ -1,4 +1,4 @@
-import { Muxer, ArrayBufferTarget, FileSystemWritableFileStreamTarget } from '../vendor/mp4-muxer.mjs';
+import { Muxer, ArrayBufferTarget, StreamTarget } from '../vendor/mp4-muxer.mjs';
 import { renderWaveformFrame } from './renderer.js';
 
 const H264_CODECS = [
@@ -24,13 +24,26 @@ function yieldToUI() {
   });
 }
 
+/** Multiplicadores de bitrate por nivel de calidad de video. */
+export const QUALITY_FACTORS = { high: 1.25, standard: 1, light: 0.65 };
+
+/** Bitrate objetivo (bps) según resolución, fluidez y calidad. */
+export function computeVideoBitrate(width, height, fps, quality = 'standard') {
+  const base = width >= 1920 ? 6_000_000 : width >= 1280 ? 4_000_000 : 3_000_000;
+  const fpsFactor = fps > 30 ? 1.6 : Math.min(1, fps / 30);
+  return Math.round(base * fpsFactor * (QUALITY_FACTORS[quality] ?? 1));
+}
+
 /**
- * Checks browser WebCodecs support for H.264 + AAC/Opus MP4 export.
+ * Checks browser WebCodecs support for H.264 + AAC/Opus MP4 export and picks the best
+ * video encoder configuration (hardware + variable bitrate when available).
  * @param {number} width
  * @param {number} height
  * @param {number} fps
+ * @param {number} audioRate
+ * @param {'high'|'standard'|'light'} quality
  */
-export async function checkExportSupport(width = 1280, height = 720, fps = 30) {
+export async function checkExportSupport(width = 1280, height = 720, fps = 30, audioRate = 48000, quality = 'standard') {
   if (
     typeof VideoEncoder === 'undefined' ||
     typeof AudioEncoder === 'undefined' ||
@@ -43,22 +56,29 @@ export async function checkExportSupport(width = 1280, height = 720, fps = 30) {
     };
   }
 
+  const bitrate = computeVideoBitrate(width, height, fps, quality);
+  const tiers = [
+    { hardwareAcceleration: 'prefer-hardware', bitrateMode: 'variable' },
+    { hardwareAcceleration: 'prefer-hardware', bitrateMode: 'constant' },
+    { hardwareAcceleration: 'no-preference', bitrateMode: 'variable' },
+    { hardwareAcceleration: 'no-preference', bitrateMode: 'constant' },
+  ];
+
   let videoCodec = null;
-  for (const codec of H264_CODECS) {
-    try {
-      const res = await VideoEncoder.isConfigSupported({
-        codec,
-        width,
-        height,
-        bitrate: width >= 1920 ? 6_000_000 : 3_500_000,
-        framerate: fps,
-      });
-      if (res.supported) {
-        videoCodec = codec;
-        break;
+  let videoConfig = null;
+  outer: for (const codec of H264_CODECS) {
+    for (const tier of tiers) {
+      const cfg = { codec, width, height, bitrate, framerate: fps, latencyMode: 'quality', ...tier };
+      try {
+        const res = await VideoEncoder.isConfigSupported(cfg);
+        if (res.supported) {
+          videoCodec = codec;
+          videoConfig = cfg;
+          break outer;
+        }
+      } catch {
+        // Probar la siguiente combinación
       }
-    } catch {
-      // Try next codec
     }
   }
 
@@ -72,35 +92,24 @@ export async function checkExportSupport(width = 1280, height = 720, fps = 30) {
   let audioCodec = null;
   let muxerAudioCodec = null;
 
-  try {
-    const aacRes = await AudioEncoder.isConfigSupported({
-      codec: 'mp4a.40.2',
-      numberOfChannels: 2,
-      sampleRate: 48000,
-      bitrate: 192_000,
-    });
-    if (aacRes.supported) {
-      audioCodec = 'mp4a.40.2';
-      muxerAudioCodec = 'aac';
-    }
-  } catch {
-    // Fallback to opus
-  }
-
-  if (!audioCodec) {
+  for (const [codec, muxName] of [
+    ['mp4a.40.2', 'aac'],
+    ['opus', 'opus'],
+  ]) {
     try {
-      const opusRes = await AudioEncoder.isConfigSupported({
-        codec: 'opus',
+      const res = await AudioEncoder.isConfigSupported({
+        codec,
         numberOfChannels: 2,
-        sampleRate: 48000,
+        sampleRate: audioRate,
         bitrate: 192_000,
       });
-      if (opusRes.supported) {
-        audioCodec = 'opus';
-        muxerAudioCodec = 'opus';
+      if (res.supported) {
+        audioCodec = codec;
+        muxerAudioCodec = muxName;
+        break;
       }
     } catch {
-      // No audio encoder
+      // Probar siguiente códec de audio
     }
   }
 
@@ -111,13 +120,78 @@ export async function checkExportSupport(width = 1280, height = 720, fps = 30) {
     };
   }
 
-  return {
-    supported: true,
-    videoCodec,
-    audioCodec,
-    muxerAudioCodec,
-  };
+  return { supported: true, videoCodec, videoConfig, audioCodec, muxerAudioCodec };
 }
+
+/**
+ * Escritor a disco con puntos de control: cierra y reabre el archivo cada cierto tiempo
+ * para que lo ya escrito quede guardado de forma permanente aunque la pestaña se cierre
+ * o el navegador falle (File System Access solo confirma los datos al cerrar el stream).
+ */
+class FileSink {
+  constructor(handle) {
+    this.handle = handle;
+    this.cur = null;
+    this.queue = [];
+    this.busy = false;
+    this.error = null;
+    this.lastCheckpoint = performance.now();
+    this.checkpoints = 0;
+  }
+
+  async open() {
+    this.cur = await this.handle.createWritable();
+  }
+
+  write(data, position) {
+    if (this.busy) {
+      this.queue.push({ type: 'write', data: data.slice(), position });
+      return;
+    }
+    this.cur.write({ type: 'write', data, position }).catch((e) => {
+      this.error = e;
+    });
+  }
+
+  async checkpoint() {
+    this.busy = true;
+    try {
+      await this.cur.close();
+      this.cur = await this.handle.createWritable({ keepExistingData: true });
+      while (this.queue.length) await this.cur.write(this.queue.shift());
+      this.checkpoints++;
+      this.lastCheckpoint = performance.now();
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  /** Confirma lo escrito (archivo completo o parcial recuperable). */
+  async commit() {
+    while (this.queue.length) await this.cur.write(this.queue.shift());
+    await this.cur.close();
+  }
+
+  /** Descarta: cancelación del usuario o archivo parcial no recuperable. */
+  async discard() {
+    try {
+      await this.cur?.abort();
+    } catch {
+      /* ya cerrado */
+    }
+    try {
+      if (typeof this.handle.remove === 'function') await this.handle.remove();
+      else {
+        const w = await this.handle.createWritable();
+        await w.close();
+      }
+    } catch {
+      /* sin permiso para borrar: queda lo ya confirmado */
+    }
+  }
+}
+
+const CHECKPOINT_INTERVAL_MS = 120_000;
 
 /**
  * Resamples an AudioBuffer to 48000 Hz stereo for universal AAC/MP4 compatibility.
@@ -151,7 +225,9 @@ async function resampleToStereo48k(audioBuffer) {
  * @param {number} params.height
  * @param {number} params.fps
  * @param {(info: {phase: string, progress: number, frame: number, totalFrames: number}) => void} params.onProgress
- * @param {FileSystemWritableFileStream|null} [params.fileWritableStream]
+ * @param {FileSystemFileHandle|null} [params.fileHandle] Guardar directo a disco (en vez de memoria)
+ * @param {'high'|'standard'|'light'} [params.quality]
+ * @param {boolean} [params.recoverable] MP4 fragmentado: un corte deja un archivo parcial reproducible
  * @param {AbortSignal} [params.signal]
  * @returns {Promise<{blob: Blob|null, streamedToDisk: boolean, totalFrames: number, duration: number}>}
  */
@@ -163,10 +239,18 @@ export async function exportToMp4({
   height,
   fps,
   onProgress,
-  fileWritableStream = null,
+  fileHandle = null,
+  quality = 'standard',
+  recoverable = true,
   signal,
 }) {
-  const support = await checkExportSupport(width, height, fps);
+  const support = await checkExportSupport(
+    width,
+    height,
+    fps,
+    audioBuffer.sampleRate === 44100 ? 44100 : 48000,
+    quality
+  );
   if (!support.supported) {
     console.error('[AudioWave] Codecs no soportados:', support.reason);
     throw new Error(support.reason);
@@ -184,9 +268,19 @@ export async function exportToMp4({
   const totalFrames = Math.max(1, Math.ceil(duration * fps));
   const frameDurationUs = Math.round(1_000_000 / fps);
 
-  const target = fileWritableStream
-    ? new FileSystemWritableFileStreamTarget(fileWritableStream)
-    : new ArrayBufferTarget();
+  let sink = null;
+  let target;
+  if (fileHandle) {
+    sink = new FileSink(fileHandle);
+    await sink.open();
+    target = new StreamTarget({
+      onData: (data, position) => sink.write(data, position),
+      chunked: true,
+      chunkSize: 2 ** 20,
+    });
+  } else {
+    target = new ArrayBufferTarget();
+  }
 
   const muxer = new Muxer({
     target,
@@ -200,17 +294,16 @@ export async function exportToMp4({
       numberOfChannels: 2,
       sampleRate,
     },
-    fastStart: fileWritableStream ? false : 'in-memory',
+    fastStart: sink ? (recoverable ? 'fragmented' : false) : 'in-memory',
     firstTimestampBehavior: 'offset',
   });
 
   let encoderError = null;
+  let lastFrameTime = 0;
   let audioEncoder = null;
   let videoEncoder = null;
 
   try {
-    // 1. Create, encode, flush and close AudioEncoder FIRST so it never sits
-    // idle during a long video encode ("Codec reclaimed due to inactivity").
     audioEncoder = new AudioEncoder({
       output: (chunk, meta) => muxer.addAudioChunk(chunk, meta),
       error: (err) => {
@@ -218,7 +311,6 @@ export async function exportToMp4({
         encoderError = err;
       },
     });
-
     audioEncoder.configure({
       codec: support.audioCodec,
       numberOfChannels: 2,
@@ -226,56 +318,7 @@ export async function exportToMp4({
       bitrate: 192_000,
     });
 
-    onProgress?.({ phase: 'Codificando pista de audio...', progress: 0.05, frame: 0, totalFrames });
-    const left = stereoBuffer.getChannelData(0);
-    const right = stereoBuffer.numberOfChannels > 1 ? stereoBuffer.getChannelData(1) : left;
-    const totalSamples = stereoBuffer.length;
-    const chunkSize = 1024;
-
-    for (let offset = 0; offset < totalSamples; offset += chunkSize) {
-      if (signal?.aborted) throw new DOMException('Exportación cancelada', 'AbortError');
-      if (encoderError) throw encoderError;
-
-      const framesInChunk = Math.min(chunkSize, totalSamples - offset);
-      const planarData = new Float32Array(framesInChunk * 2);
-      planarData.set(left.subarray(offset, offset + framesInChunk), 0);
-      planarData.set(right.subarray(offset, offset + framesInChunk), framesInChunk);
-
-      const audioData = new AudioData({
-        format: 'f32-planar',
-        sampleRate,
-        numberOfFrames: framesInChunk,
-        numberOfChannels: 2,
-        timestamp: Math.round((offset / sampleRate) * 1_000_000),
-        data: planarData,
-      });
-
-      audioEncoder.encode(audioData);
-      audioData.close();
-
-      if (audioEncoder.encodeQueueSize > 32) {
-        await yieldToUI();
-      } else if ((offset / chunkSize) % 256 === 0) {
-        await yieldToUI();
-      }
-    }
-    await audioEncoder.flush();
-    audioEncoder.close();
-    audioEncoder = null;
-    console.info('[AudioWave] Pista de audio codificada y cerrada.');
-
-    if (encoderError) throw encoderError;
-
-    // 2. Now create and configure VideoEncoder right when frame rendering starts
-    const bitrate = width >= 1920 ? 6_000_000 : width >= 1280 ? 4_000_000 : 3_000_000;
-    console.info('[AudioWave] Configurando VideoEncoder:', {
-      codec: support.videoCodec,
-      width,
-      height,
-      fps,
-      bitrate,
-      totalFrames,
-    });
+    console.info('[AudioWave] Configurando VideoEncoder:', { ...support.videoConfig, totalFrames, recoverable: Boolean(sink && recoverable) });
     videoEncoder = new VideoEncoder({
       output: (chunk, meta) => muxer.addVideoChunk(chunk, meta),
       error: (err) => {
@@ -283,99 +326,162 @@ export async function exportToMp4({
         encoderError = err;
       },
     });
+    videoEncoder.configure(support.videoConfig);
 
-    videoEncoder.configure({
-      codec: support.videoCodec,
-      width,
-      height,
-      bitrate,
-      framerate: fps,
-    });
-
-    // Use willReadFrequently + explicit RGBA VideoFrame to prevent GPU texture
-    // "Unexpected frame format" errors on hardware H.264 encoders.
     const canvas =
       typeof OffscreenCanvas !== 'undefined'
         ? new OffscreenCanvas(width, height)
         : Object.assign(document.createElement('canvas'), { width, height });
-    const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
+    // Canvas acelerado por GPU: el VideoFrame se crea directo del canvas (sin getImageData).
+    const ctx = canvas.getContext('2d', { alpha: false });
+
+    // Audio intercalado con el video: ambos codificadores trabajan todo el tiempo
+    // (sin "codec reclaimed") y el MP4 queda correctamente intercalado.
+    const left = stereoBuffer.getChannelData(0);
+    const right = stereoBuffer.numberOfChannels > 1 ? stereoBuffer.getChannelData(1) : left;
+    const totalSamples = stereoBuffer.length;
+    const audioChunk = 4096;
+    const planar = new Float32Array(audioChunk * 2);
+    let audioOffset = 0;
+
+    const pumpAudio = (untilSample) => {
+      const limit = Math.min(totalSamples, untilSample);
+      while (audioOffset < limit) {
+        const n = Math.min(audioChunk, limit - audioOffset);
+        planar.set(left.subarray(audioOffset, audioOffset + n), 0);
+        planar.set(right.subarray(audioOffset, audioOffset + n), n);
+        const audioData = new AudioData({
+          format: 'f32-planar',
+          sampleRate,
+          numberOfFrames: n,
+          numberOfChannels: 2,
+          timestamp: Math.round((audioOffset / sampleRate) * 1_000_000),
+          data: planar.subarray(0, n * 2),
+        });
+        audioEncoder.encode(audioData);
+        audioData.close();
+        audioOffset += n;
+      }
+    };
 
     const barCount = config.barCount || 64;
     const smoothingState = new Float32Array(barCount);
     const keyFrameInterval = fps * 2;
     const renderStartMs = performance.now();
+    let useCanvasFrames = true;
+    let lastYield = performance.now();
 
-    for (let frameIdx = 0; frameIdx < totalFrames; frameIdx++) {
-      if (signal?.aborted) throw new DOMException('Exportación cancelada', 'AbortError');
-      if (encoderError) throw encoderError;
-
-      const timeSec = frameIdx / fps;
-      renderWaveformFrame(ctx, width, height, analyzer, timeSec, config, smoothingState);
-
-      const timestampUs = Math.round((frameIdx / fps) * 1_000_000);
+    const makeFrame = (timestampUs) => {
+      if (useCanvasFrames) {
+        try {
+          return new VideoFrame(canvas, { timestamp: timestampUs, duration: frameDurationUs });
+        } catch (e) {
+          console.warn('[AudioWave] VideoFrame(canvas) no disponible, usando getImageData:', e);
+          useCanvasFrames = false;
+        }
+      }
       const imageData = ctx.getImageData(0, 0, width, height);
-      const videoFrame = new VideoFrame(imageData.data, {
+      return new VideoFrame(imageData.data, {
         format: 'RGBA',
         codedWidth: width,
         codedHeight: height,
         timestamp: timestampUs,
         duration: frameDurationUs,
       });
+    };
 
-      videoEncoder.encode(videoFrame, {
-        keyFrame: frameIdx % keyFrameInterval === 0,
-      });
+    for (let frameIdx = 0; frameIdx < totalFrames; frameIdx++) {
+      if (signal?.aborted) throw new DOMException('Exportación cancelada', 'AbortError');
+      if (encoderError) throw encoderError;
+
+      const timeSec = frameIdx / fps;
+      lastFrameTime = timeSec;
+      renderWaveformFrame(ctx, width, height, analyzer, timeSec, config, smoothingState);
+
+      const videoFrame = makeFrame(Math.round(timeSec * 1_000_000));
+      videoEncoder.encode(videoFrame, { keyFrame: frameIdx % keyFrameInterval === 0 });
       videoFrame.close();
 
-      // Backpressure & UI responsiveness without timer throttling
-      while (videoEncoder.encodeQueueSize > 12) {
+      pumpAudio(Math.ceil(((frameIdx + 1) / fps) * sampleRate));
+
+      if (sink) {
+        if (sink.error) throw sink.error;
+        if (recoverable && performance.now() - sink.lastCheckpoint > CHECKPOINT_INTERVAL_MS) {
+          await sink.checkpoint();
+          console.info(`[AudioWave] Punto de control #${sink.checkpoints} guardado en disco (${timeSec.toFixed(0)} s).`);
+        }
+      }
+
+      // Contrapresión: nunca dejar crecer las colas (limita la RAM)
+      while (videoEncoder.encodeQueueSize > 8 || audioEncoder.encodeQueueSize > 64) {
         if (signal?.aborted) throw new DOMException('Exportación cancelada', 'AbortError');
         if (encoderError) throw encoderError;
         await yieldToUI();
       }
-      if (frameIdx % 24 === 0) {
+      // Ceder el hilo ~cada 50 ms para mantener la UI fluida
+      const now = performance.now();
+      if (now - lastYield > 50) {
+        lastYield = now;
         await yieldToUI();
       }
 
-      if (frameIdx % 6 === 0 || frameIdx === totalFrames - 1) {
-        const pct = 0.08 + 0.88 * ((frameIdx + 1) / totalFrames);
+      if (frameIdx % 15 === 0 || frameIdx === totalFrames - 1) {
         onProgress?.({
           phase: `Renderizando video (${frameIdx + 1}/${totalFrames} fotogramas)...`,
-          progress: pct,
+          progress: 0.05 + 0.91 * ((frameIdx + 1) / totalFrames),
           frame: frameIdx + 1,
           totalFrames,
         });
       }
       if ((frameIdx + 1) % 300 === 0 || frameIdx === totalFrames - 1) {
         const elapsedSec = Math.max(0.001, (performance.now() - renderStartMs) / 1000);
-        const fpsAvg = ((frameIdx + 1) / elapsedSec).toFixed(2);
         console.info(
-          `[AudioWave] Progreso video: ${frameIdx + 1}/${totalFrames} (${fpsAvg} fps, queue=${videoEncoder.encodeQueueSize})`
+          `[AudioWave] Progreso: ${frameIdx + 1}/${totalFrames} (${((frameIdx + 1) / elapsedSec).toFixed(1)} fps)`
         );
       }
     }
 
-    // 3. Flush and finalize MP4
-    onProgress?.({ phase: 'Empaquetando archivo MP4...', progress: 0.97, frame: totalFrames, totalFrames });
-    await videoEncoder.flush();
+    // Audio restante (si el último fotograma no cubre todo)
+    pumpAudio(totalSamples);
 
+    onProgress?.({ phase: 'Empaquetando archivo MP4...', progress: 0.97, frame: totalFrames, totalFrames });
+    await Promise.all([videoEncoder.flush(), audioEncoder.flush()]);
     if (encoderError) throw encoderError;
 
     muxer.finalize();
     let blob = null;
-    if (fileWritableStream) {
-      await fileWritableStream.close();
+    if (sink) {
+      await sink.commit();
+      if (sink.error) throw sink.error;
     } else {
       const { buffer } = muxer.target;
       blob = new Blob([buffer], { type: 'video/mp4' });
     }
 
     onProgress?.({ phase: 'Completado', progress: 1, frame: totalFrames, totalFrames });
-    return { blob, streamedToDisk: Boolean(fileWritableStream), totalFrames, duration };
+    return { blob, streamedToDisk: Boolean(sink), totalFrames, duration };
   } catch (err) {
-    console.error('[AudioWave] exportToMp4 falló:', err);
-    if (fileWritableStream) {
-      await fileWritableStream.abort().catch(() => {});
+    if (err?.name !== 'AbortError') console.error('[AudioWave] exportToMp4 falló:', err);
+    if (sink) {
+      const cancelled = err?.name === 'AbortError';
+      if (!cancelled && recoverable) {
+        // Error inesperado: conservar lo escrito (MP4 fragmentado = parcial reproducible)
+        try {
+          // Cierra el fragmento en curso y vacía los buffers del muxer antes de confirmar
+          try {
+            muxer.finalize();
+          } catch {
+            /* ya finalizado o sin muestras */
+          }
+          await sink.commit();
+          err.partialSaved = true;
+          err.partialSeconds = lastFrameTime;
+        } catch {
+          await sink.discard();
+        }
+      } else {
+        await sink.discard();
+      }
     }
     throw err;
   } finally {

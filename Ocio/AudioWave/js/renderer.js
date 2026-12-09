@@ -182,32 +182,10 @@ export function renderWaveformFrame(ctx, width, height, analyzer, currentTime, c
   // Reset shadow before drawing crisp text/progress
   ctx.shadowBlur = 0;
 
-  // 3. Top Title Overlay
+  // 3. Top Title Overlay (capa cacheada: se pinta una vez, luego solo drawImage)
   if (config.titleText && config.titleText.trim()) {
-    const titleStr = config.titleText.trim();
-    const fontSize = Math.round(minDim * 0.032);
-    ctx.font = `600 ${fontSize}px "Plus Jakarta Sans", system-ui, -apple-system, sans-serif`;
-    const maxTextW = width * 0.78;
-    const measuredW = Math.min(maxTextW, ctx.measureText(titleStr).width);
-    const padX = Math.round(minDim * 0.03);
-    const padY = Math.round(minDim * 0.014);
-    const pillW = measuredW + padX * 2;
-    const pillH = fontSize + padY * 2;
-    const pillX = (width - pillW) * 0.5;
-    const pillY = height * 0.055;
-
-    ctx.fillStyle = 'rgba(10, 14, 24, 0.72)';
-    roundRect(ctx, pillX, pillY, pillW, pillH, pillH * 0.5);
-    ctx.fill();
-
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
-    ctx.lineWidth = Math.max(1, minDim * 0.0016);
-    ctx.stroke();
-
-    ctx.fillStyle = config.textColor;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(titleStr, width * 0.5, pillY + pillH * 0.52, maxTextW);
+    const layer = getTitleLayer(width, height, minDim, config.titleText.trim(), config.textColor);
+    ctx.drawImage(layer.canvas, layer.ox, layer.oy);
   }
 
   // 3.5 Dynamic Broadcast Lower-Third Cues
@@ -224,29 +202,23 @@ export function renderWaveformFrame(ctx, width, height, analyzer, currentTime, c
     const barX = (width - barW) * 0.5;
     const barY = height * 0.915;
 
-    // Track
-    ctx.fillStyle = withAlpha(config.textColor, 0.18);
-    roundRect(ctx, barX, barY, barW, barH, barH / 2);
-    ctx.fill();
+    // Parte estática (pista + duración total): capa cacheada
+    const prog = getProgressLayer(width, height, minDim, duration, config.textColor);
+    ctx.drawImage(prog.canvas, prog.ox, prog.oy);
 
-    // Fill
+    // Parte dinámica: relleno y tiempo actual
     ctx.fillStyle = waveGrad;
     if (progress > 0) {
       roundRect(ctx, barX, barY, Math.max(barH, barW * progress), barH, barH / 2);
       ctx.fill();
     }
 
-    // Time labels
     const timeSize = Math.round(minDim * 0.021);
     ctx.font = `500 ${timeSize}px "Plus Jakarta Sans", system-ui, monospace`;
     ctx.fillStyle = withAlpha(config.textColor, 0.72);
     ctx.textBaseline = 'middle';
-
     ctx.textAlign = 'right';
     ctx.fillText(formatTimeShort(currentTime), barX - minDim * 0.018, barY + barH * 0.5);
-
-    ctx.textAlign = 'left';
-    ctx.fillText(formatTimeShort(duration), barX + barW + minDim * 0.018, barY + barH * 0.5);
   }
 
   ctx.restore();
@@ -461,7 +433,33 @@ function getRibbonCache(ctx, startX, centerY, areaWidth, layers, points, len, wa
     specIdx[i] = Math.min(len - 1, Math.floor(t * len));
   }
 
+  // Tablas sin/cos de t*k por capa: permiten usar sin(a+b)=sin a cos b + cos a sin b
+  // y evitar ~4000 llamadas a Math.sin/cos por fotograma.
+  const S1 = new Float32Array(layers * points);
+  const C1 = new Float32Array(layers * points);
+  const S2 = new Float32Array(layers * points);
+  const C2 = new Float32Array(layers * points);
+  const S3 = new Float32Array(points);
+  const C3 = new Float32Array(points);
+  const k3 = Math.PI * 14;
+  for (let i = 0; i < points; i++) {
+    S3[i] = Math.sin(tArr[i] * k3);
+    C3[i] = Math.cos(tArr[i] * k3);
+  }
+  for (let l = 0; l < layers; l++) {
+    const k1 = Math.PI * 5 * freqShift[l];
+    const k2 = Math.PI * 9 * freqShift[l];
+    for (let i = 0; i < points; i++) {
+      const o = l * points + i;
+      S1[o] = Math.sin(tArr[i] * k1);
+      C1[o] = Math.cos(tArr[i] * k1);
+      S2[o] = Math.sin(tArr[i] * k2);
+      C2[o] = Math.cos(tArr[i] * k2);
+    }
+  }
+
   entry = {
+    S1, C1, S2, C2, S3, C3,
     startX,
     centerY,
     areaWidth,
@@ -492,7 +490,7 @@ function drawRibbonMeshWave(ctx, width, height, centerY, analyzer, currentTime, 
   const areaWidth = width * widthPct;
   const startX = (width - areaWidth) * 0.5;
   const points = 96;
-  const layers = 14;
+  const layers = config.draft ? 8 : 14; // modo borrador: menos capas, más rápido
   const maxAmp = height * 0.27;
 
   // Extract 3 frequency bands from spectrum for organic multi-lobe motion
@@ -541,28 +539,27 @@ function drawRibbonMeshWave(ctx, width, height, centerY, analyzer, currentTime, 
   ctx.lineCap = 'round';
   const baseLineW = Math.max(1, minDim * 0.0018 * thickness);
   const topLineW = Math.max(1, minDim * 0.003 * thickness);
-  const { tArr, envArr, xPos, specIdx, layerGrads, layerScale, freqShift, depthArr } = cache;
+  const { envArr, xPos, specIdx, layerGrads, layerScale, depthArr, S1, C1, S2, C2, S3, C3 } = cache;
 
   // Layered 3D mesh ribbons
   for (let l = 0; l < layers; l++) {
     const depth = depthArr[l];
     const phase = currentTime * 2.6 + depth * 1.45;
     const lScale = layerScale[l] * maxAmp;
-    const fShift = freqShift[l];
-    const k1 = Math.PI * 5 * fShift;
-    const k2 = Math.PI * 9 * fShift;
     const p2 = -phase * 0.7 + depth * 2.1;
-    const k3 = Math.PI * 14;
     const p3 = phase * 1.2;
+    const sinP1 = Math.sin(phase), cosP1 = Math.cos(phase);
+    const sinP2 = Math.sin(p2), cosP2 = Math.cos(p2);
+    const sinP3 = Math.sin(p3), cosP3 = Math.cos(p3);
+    const base = l * points;
 
     ctx.beginPath();
     for (let i = 0; i < points; i++) {
-      const t = tArr[i];
       const localSpec = spectrum[specIdx[i]];
 
-      const wave1 = Math.sin(t * k1 + phase) * lowAmp;
-      const wave2 = Math.sin(t * k2 + p2) * midAmp;
-      const wave3 = Math.cos(t * k3 + p3) * highAmp;
+      const wave1 = (S1[base + i] * cosP1 + C1[base + i] * sinP1) * lowAmp;
+      const wave2 = (S2[base + i] * cosP2 + C2[base + i] * sinP2) * midAmp;
+      const wave3 = (C3[i] * cosP3 - S3[i] * sinP3) * highAmp;
       const timeSample = samples ? samples[i] * 0.45 : 0;
 
       const combined = (wave1 + wave2 + wave3) * (0.45 + localSpec * 0.75) + timeSample;
@@ -602,33 +599,162 @@ function drawNewsLowerThirds(ctx, width, height, currentTime, config, minDim) {
   const easeOut = (t) => 1 - Math.pow(1 - Math.max(0, Math.min(1, t)), 3);
 
   let anim = 1;
-  let slideDir = -1; // enter from left
+  const slideDir = -1; // enter from left
   if (elapsed < enterDur) {
     anim = easeOut(elapsed / enterDur);
-    slideDir = -1;
   } else if (remaining < exitDur) {
     anim = easeOut(remaining / exitDur);
-    slideDir = -1;
   }
 
   if (anim <= 0.01) return;
 
+  const L = getCueLayer(width, height, minDim, activeCue, config);
+  const slideOffset = (1 - anim) * minDim * 0.06 * slideDir;
+
   ctx.save();
   ctx.globalAlpha = anim;
+  ctx.drawImage(L.canvas, L.ox + slideOffset, L.oy);
 
-  const titleText = activeCue.title.trim();
-  const subText = (activeCue.subtitle || '').trim();
-  const tagText = (activeCue.tag || '').trim().toUpperCase();
+  // Barra de acento animada (altura depende de la animación)
+  const stripeGrad = ctx.createLinearGradient(0, L.boxY, 0, L.boxY + L.boxH);
+  stripeGrad.addColorStop(0, config.waveColor1);
+  stripeGrad.addColorStop(1, config.waveColor2);
+  ctx.fillStyle = stripeGrad;
+  const stripeH = L.boxH * Math.min(1, anim * 1.15);
+  roundRect(ctx, L.boxX + slideOffset, L.boxY + (L.boxH - stripeH) * 0.5, L.stripeW, stripeH, L.stripeW * 0.5);
+  ctx.fill();
+  ctx.restore();
+}
+
+/* ------------------------------------------------------------------ *
+ * Capas estáticas cacheadas. Cada capa se dibuja una sola vez con las
+ * mismas coordenadas absolutas (ctx.translate) y luego se compone con
+ * drawImage en posición entera: el resultado es idéntico al dibujo directo.
+ * ------------------------------------------------------------------ */
+const layerCache = new Map();
+let _measureCtx = null;
+
+function makeCanvas(w, h) {
+  return typeof OffscreenCanvas !== 'undefined'
+    ? new OffscreenCanvas(w, h)
+    : Object.assign(document.createElement('canvas'), { width: w, height: h });
+}
+
+function getMeasureCtx() {
+  if (!_measureCtx) _measureCtx = makeCanvas(1, 1).getContext('2d');
+  return _measureCtx;
+}
+
+/** Vacía las capas cacheadas (p. ej. cuando termina de cargar una fuente web). */
+export function clearRenderCaches() {
+  layerCache.clear();
+}
+
+function createLayer(key, ox, oy, w, h, draw, meta = {}) {
+  if (layerCache.size > 48) layerCache.clear();
+  const canvas = makeCanvas(Math.max(1, w), Math.max(1, h));
+  const c = canvas.getContext('2d');
+  c.translate(-ox, -oy);
+  draw(c);
+  const entry = { canvas, ox, oy, ...meta };
+  layerCache.set(key, entry);
+  return entry;
+}
+
+function getTitleLayer(width, height, minDim, titleStr, textColor) {
+  const key = `title|${width}x${height}|${titleStr}|${textColor}`;
+  const hit = layerCache.get(key);
+  if (hit) return hit;
+
+  const fontSize = Math.round(minDim * 0.032);
+  const font = `600 ${fontSize}px "Plus Jakarta Sans", system-ui, -apple-system, sans-serif`;
+  const m = getMeasureCtx();
+  m.font = font;
+  const maxTextW = width * 0.78;
+  const measuredW = Math.min(maxTextW, m.measureText(titleStr).width);
+  const padX = Math.round(minDim * 0.03);
+  const padY = Math.round(minDim * 0.014);
+  const pillW = measuredW + padX * 2;
+  const pillH = fontSize + padY * 2;
+  const pillX = (width - pillW) * 0.5;
+  const pillY = height * 0.055;
+
+  return createLayer(
+    key,
+    Math.floor(pillX) - 3,
+    Math.floor(pillY) - 3,
+    Math.ceil(pillW) + 8,
+    Math.ceil(pillH) + 8,
+    (c) => {
+      c.font = font;
+      c.fillStyle = 'rgba(10, 14, 24, 0.72)';
+      roundRect(c, pillX, pillY, pillW, pillH, pillH * 0.5);
+      c.fill();
+
+      c.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+      c.lineWidth = Math.max(1, minDim * 0.0016);
+      c.stroke();
+
+      c.fillStyle = textColor;
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.fillText(titleStr, width * 0.5, pillY + pillH * 0.52, maxTextW);
+    }
+  );
+}
+
+function getProgressLayer(width, height, minDim, duration, textColor) {
+  const durStr = formatTimeShort(duration);
+  const key = `prog|${width}x${height}|${durStr}|${textColor}`;
+  const hit = layerCache.get(key);
+  if (hit) return hit;
+
+  const barW = width * 0.68;
+  const barH = Math.max(3, Math.round(minDim * 0.0045));
+  const barX = (width - barW) * 0.5;
+  const barY = height * 0.915;
+  const timeSize = Math.round(minDim * 0.021);
+  const font = `500 ${timeSize}px "Plus Jakarta Sans", system-ui, monospace`;
+
+  const ox = Math.floor(barX) - 3;
+  const oy = Math.floor(barY - timeSize) - 2;
+  const right = Math.ceil(barX + barW + minDim * 0.018 + timeSize * 6);
+  return createLayer(key, ox, oy, right - ox + 2, Math.ceil(timeSize * 2 + barH) + 6, (c) => {
+    c.fillStyle = withAlpha(textColor, 0.18);
+    roundRect(c, barX, barY, barW, barH, barH / 2);
+    c.fill();
+
+    c.font = font;
+    c.fillStyle = withAlpha(textColor, 0.72);
+    c.textBaseline = 'middle';
+    c.textAlign = 'left';
+    c.fillText(durStr, barX + barW + minDim * 0.018, barY + barH * 0.5);
+  });
+}
+
+function getCueLayer(width, height, minDim, cue, config) {
+  const titleText = cue.title.trim();
+  const subText = (cue.subtitle || '').trim();
+  const tagText = (cue.tag || '').trim().toUpperCase();
+  const key = [
+    'cue', `${width}x${height}`, config.showProgress ? 1 : 0, titleText, subText, tagText,
+    config.waveColor1, config.waveColor2, config.textColor,
+  ].join('|');
+  const hit = layerCache.get(key);
+  if (hit) return hit;
 
   const titleSize = Math.round(minDim * 0.036);
   const subSize = Math.round(minDim * 0.022);
   const tagSize = Math.round(minDim * 0.017);
+  const fTitle = `700 ${titleSize}px "Plus Jakarta Sans", system-ui, sans-serif`;
+  const fSub = `500 ${subSize}px "Plus Jakarta Sans", system-ui, sans-serif`;
+  const fTag = `700 ${tagSize}px "Plus Jakarta Sans", system-ui, sans-serif`;
 
-  ctx.font = `700 ${titleSize}px "Plus Jakarta Sans", system-ui, sans-serif`;
-  const titleW = ctx.measureText(titleText).width;
-
-  ctx.font = `500 ${subSize}px "Plus Jakarta Sans", system-ui, sans-serif`;
-  const subW = subText ? ctx.measureText(subText).width : 0;
+  const m = getMeasureCtx();
+  m.font = fTitle;
+  const titleW = m.measureText(titleText).width;
+  m.font = fSub;
+  const subW = subText ? m.measureText(subText).width : 0;
 
   const padX = Math.round(minDim * 0.028);
   const padY = Math.round(minDim * 0.018);
@@ -636,67 +762,67 @@ function drawNewsLowerThirds(ctx, width, height, currentTime, config, minDim) {
   const maxBoxW = width * 0.64;
   const boxW = Math.min(maxBoxW, Math.max(titleW, subW) + padX * 2 + stripeW + minDim * 0.02);
   const boxH = subText ? padY * 2 + titleSize * 1.15 + subSize * 1.25 : padY * 2 + titleSize * 1.15;
-
-  const baseX = width * 0.055;
-  const slideOffset = (1 - anim) * minDim * 0.06 * slideDir;
-  const boxX = baseX + slideOffset;
+  const boxX = width * 0.055;
   const boxY = (config.showProgress ? height * 0.855 : height * 0.9) - boxH;
 
-  // Optional broadcast tag pill above the plate
+  let tagW = 0;
+  let tagH = 0;
+  let tagY = boxY;
   if (tagText) {
-    ctx.font = `700 ${tagSize}px "Plus Jakarta Sans", system-ui, sans-serif`;
-    const tagW = ctx.measureText(tagText).width + minDim * 0.026;
-    const tagH = Math.round(tagSize * 1.7);
-    const tagY = boxY - tagH - Math.round(minDim * 0.006);
-
-    const tagGrad = ctx.createLinearGradient(boxX, tagY, boxX + tagW, tagY);
-    tagGrad.addColorStop(0, config.waveColor1);
-    tagGrad.addColorStop(1, config.waveColor2);
-    ctx.fillStyle = tagGrad;
-    roundRect(ctx, boxX, tagY, tagW, tagH, Math.round(minDim * 0.006));
-    ctx.fill();
-
-    ctx.fillStyle = '#FFFFFF';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(tagText, boxX + minDim * 0.013, tagY + tagH * 0.52);
+    m.font = fTag;
+    tagW = m.measureText(tagText).width + minDim * 0.026;
+    tagH = Math.round(tagSize * 1.7);
+    tagY = boxY - tagH - Math.round(minDim * 0.006);
   }
 
-  // Dark broadcast plate
-  ctx.fillStyle = 'rgba(10, 14, 24, 0.86)';
-  roundRect(ctx, boxX, boxY, boxW, boxH, Math.round(minDim * 0.01));
-  ctx.fill();
+  const ox = Math.floor(boxX) - 4;
+  const oy = Math.floor(tagY) - 4;
+  const w = Math.ceil(boxW) + 10;
+  const h = Math.ceil(boxY + boxH) - oy + 6;
 
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
-  ctx.lineWidth = Math.max(1, minDim * 0.0018);
-  ctx.stroke();
+  return createLayer(
+    key, ox, oy, w, h,
+    (c) => {
+      if (tagText) {
+        c.font = fTag;
+        const tagGrad = c.createLinearGradient(boxX, tagY, boxX + tagW, tagY);
+        tagGrad.addColorStop(0, config.waveColor1);
+        tagGrad.addColorStop(1, config.waveColor2);
+        c.fillStyle = tagGrad;
+        roundRect(c, boxX, tagY, tagW, tagH, Math.round(minDim * 0.006));
+        c.fill();
 
-  // Left accent bar
-  const stripeGrad = ctx.createLinearGradient(boxX, boxY, boxX, boxY + boxH);
-  stripeGrad.addColorStop(0, config.waveColor1);
-  stripeGrad.addColorStop(1, config.waveColor2);
-  ctx.fillStyle = stripeGrad;
-  const stripeH = boxH * Math.min(1, anim * 1.15);
-  roundRect(ctx, boxX, boxY + (boxH - stripeH) * 0.5, stripeW, stripeH, stripeW * 0.5);
-  ctx.fill();
+        c.fillStyle = '#FFFFFF';
+        c.textAlign = 'left';
+        c.textBaseline = 'middle';
+        c.fillText(tagText, boxX + minDim * 0.013, tagY + tagH * 0.52);
+      }
 
-  // Headline & subtitle
-  const textX = boxX + stripeW + padX;
-  const maxTextW = boxW - stripeW - padX * 1.6;
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'top';
+      c.fillStyle = 'rgba(10, 14, 24, 0.86)';
+      roundRect(c, boxX, boxY, boxW, boxH, Math.round(minDim * 0.01));
+      c.fill();
 
-  ctx.font = `700 ${titleSize}px "Plus Jakarta Sans", system-ui, sans-serif`;
-  ctx.fillStyle = config.textColor;
-  ctx.fillText(titleText, textX, boxY + padY, maxTextW);
+      c.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+      c.lineWidth = Math.max(1, minDim * 0.0018);
+      c.stroke();
 
-  if (subText) {
-    ctx.font = `500 ${subSize}px "Plus Jakarta Sans", system-ui, sans-serif`;
-    ctx.fillStyle = withAlpha(config.textColor, 0.78);
-    ctx.fillText(subText, textX, boxY + padY + titleSize * 1.2, maxTextW);
-  }
+      const textX = boxX + stripeW + padX;
+      const maxTextW = boxW - stripeW - padX * 1.6;
+      c.textAlign = 'left';
+      c.textBaseline = 'top';
 
-  ctx.restore();
+      c.font = fTitle;
+      c.fillStyle = config.textColor;
+      c.fillText(titleText, textX, boxY + padY, maxTextW);
+
+      if (subText) {
+        c.font = fSub;
+        c.fillStyle = withAlpha(config.textColor, 0.78);
+        c.fillText(subText, textX, boxY + padY + titleSize * 1.2, maxTextW);
+      }
+    },
+    { boxX, boxY, boxW, boxH, stripeW }
+  );
 }
 
 function drawCoverImage(ctx, img, targetW, targetH) {

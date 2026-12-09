@@ -802,8 +802,41 @@ input[type="range"]::-webkit-slider-thumb {
   transition: width 0.1s linear;
 }
 
+.progress-times {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.result-times {
+  flex-basis: 100%;
+  display: grid;
+  grid-template-columns: repeat(4, auto);
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin: 0;
+  padding-top: 8px;
+  border-top: 1px solid rgba(16, 185, 129, 0.25);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.result-times dt {
+  color: var(--text-secondary);
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.result-times dd {
+  margin: 0;
+  color: #6EE7B7;
+  font-weight: 600;
+}
+
 .export-result {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
