@@ -564,6 +564,52 @@ function bindEvents() {
     }
   });
 
+  // Modo "solo vista previa" (16:9 centrado, pantalla completa si el navegador lo permite)
+  const focusBtn = document.getElementById('focusModeBtn');
+  const focusExit = document.getElementById('focusExitBtn');
+  let focusIdleTimer = 0;
+  const wakeFocusUi = () => {
+    document.body.classList.add('focus-active');
+    document.body.classList.remove('focus-idle');
+    clearTimeout(focusIdleTimer);
+    focusIdleTimer = setTimeout(() => {
+      document.body.classList.remove('focus-active');
+      document.body.classList.add('focus-idle');
+    }, 2500);
+  };
+  const setFocusMode = async (on) => {
+    const body = document.body;
+    if (on === body.classList.contains('focus-mode')) return;
+    body.classList.toggle('focus-mode', on);
+    if (on) {
+      wakeFocusUi();
+      try { await document.documentElement.requestFullscreen?.(); } catch { /* sin pantalla completa: queda el modo ocupando la ventana */ }
+    } else {
+      clearTimeout(focusIdleTimer);
+      body.classList.remove('focus-active', 'focus-idle');
+      if (document.fullscreenElement) { try { await document.exitFullscreen(); } catch { /* ignorar */ } }
+    }
+  };
+  focusBtn.addEventListener('click', () => setFocusMode(true));
+  focusExit.addEventListener('click', () => setFocusMode(false));
+  document.addEventListener('fullscreenchange', () => {
+    // Esc en pantalla completa sale del modo también
+    if (!document.fullscreenElement) setFocusMode(false);
+  });
+  window.addEventListener('mousemove', () => {
+    if (document.body.classList.contains('focus-mode')) wakeFocusUi();
+  });
+  els.previewCanvas.addEventListener('click', () => {
+    if (document.body.classList.contains('focus-mode') && state.audioBuffer && !state.exportAbort) togglePlayback();
+  });
+  window.addEventListener('keydown', (e) => {
+    if (['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
+    if (e.key === 'Escape') setFocusMode(false);
+    else if ((e.key === 'f' || e.key === 'F') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      setFocusMode(!document.body.classList.contains('focus-mode'));
+    }
+  });
+
   els.volumeSlider.addEventListener('input', (e) => {
     const vol = parseFloat(e.target.value);
     if (state.gainNode && state.audioCtx) {
