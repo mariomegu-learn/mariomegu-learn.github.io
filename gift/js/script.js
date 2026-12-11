@@ -103,7 +103,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 if (visitorNameError) visitorNameError.textContent = '';
             } else {
                 visitorName.classList.toggle('is-invalid', !check.valid);
-                if (visitorNameError) visitorNameError.textContent = check.valid ? '' : check.message;
+                if (visitorNameError) visitorNameError.textContent = check.valid ? '' : 'Usa tu nombre';
             }
         });
         visitorName.addEventListener('keydown', function(event) {
