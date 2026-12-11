@@ -2,7 +2,7 @@
 const CONFIG = {
     orgName: '',        // Ej.: 'Equipo de Seguridad de GMS'
     reportEmail: '',    // Ej.: 'seguridad@empresa.com' (activa el botón de reporte)
-    trackingUrl: '',    // Endpoint opcional que recibe un POST con { src } por visita; vacío = no se envía nada
+    trackingUrl: 'https://script.google.com/macros/s/AKfycbytY-ztcVS_JQ3xlgLLgvBR5CiSdS_Kh8Q5FaeLwofHv-aBYVtV2GCmHVwL_i0Qx6YAnQ/exec', // Endpoint opcional que recibe un POST con los datos de la visita; vacío = no se envía nada
     durationMs: 9000    // Duración de la "transferencia" falsa
 };
 
@@ -380,24 +380,82 @@ function applyConfig() {
     }
     if (CONFIG.trackingUrl) {
         document.getElementById('privacyNote').textContent =
-            'Esta página es inofensiva. Solo se cuenta la visita y el lugar donde estaba el QR, sin datos personales. Su objetivo es que la próxima vez lo pienses dos veces antes de escanear.';
+            'Esta página es inofensiva. Solo se registra la visita, el lugar donde estaba el QR y datos técnicos básicos del dispositivo (sin datos personales). Su objetivo es que la próxima vez lo pienses dos veces antes de escanear.';
     }
 }
 
-// Conteo opcional por ubicación del QR (?src=lobby, ?src=cafeteria…)
+// Registro opcional de la visita y datos técnicos del dispositivo (?src=lobby, ?src=cafeteria…)
 function trackVisit() {
     if (!CONFIG.trackingUrl) return;
-    const src = (new URLSearchParams(location.search).get('src') || 'directo').slice(0, 40);
-    const body = JSON.stringify({ src: src });
-    try {
-        if (navigator.sendBeacon) {
-            navigator.sendBeacon(CONFIG.trackingUrl, new Blob([body], { type: 'application/json' }));
-        } else {
-            fetch(CONFIG.trackingUrl, { method: 'POST', body: body, keepalive: true, headers: { 'Content-Type': 'application/json' } });
-        }
-    } catch (err) {
-        console.log('No se pudo registrar la visita:', err);
+    const ua = navigator.userAgent;
+    let tz = '';
+    try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (err) { /* sin zona horaria */ }
+    const dpr = window.devicePixelRatio || 1;
+    const touchPoints = navigator.maxTouchPoints || 0;
+    const conn = navigator.connection;
+
+    const payload = {
+        src: (new URLSearchParams(location.search).get('src') || 'directo').slice(0, 40),
+        os: detectOS(ua),
+        model: '',
+        browser: detectBrowser(ua),
+        timezone: tz,
+        language: navigator.language || '',
+        screen: screen.width + 'x' + screen.height + (dpr > 1 ? ' (x' + dpr + ')' : ''),
+        viewport: window.innerWidth + 'x' + window.innerHeight,
+        touch: touchPoints > 0 ? 'Sí (' + touchPoints + ')' : 'No',
+        connection: conn && conn.effectiveType ? conn.effectiveType.toUpperCase() : '',
+        theme: window.matchMedia('(prefers-color-scheme: dark)').matches ? 'Oscuro' : 'Claro',
+        battery: '',
+        cpuCores: navigator.hardwareConcurrency ? String(navigator.hardwareConcurrency) : '',
+        ramGb: navigator.deviceMemory ? String(navigator.deviceMemory) : '',
+        gpu: detectGPU(),
+        referrer: document.referrer || '',
+        userAgent: ua
+    };
+
+    const tasks = [];
+    if (navigator.userAgentData && navigator.userAgentData.getHighEntropyValues) {
+        tasks.push(
+            navigator.userAgentData.getHighEntropyValues(['model', 'platformVersion']).then(function(data) {
+                if (data.model) payload.model = data.model;
+                if (data.platformVersion && payload.os.indexOf('Android') === 0) {
+                    payload.os = 'Android ' + data.platformVersion;
+                }
+            }).catch(function() {})
+        );
     }
+    if (navigator.getBattery) {
+        tasks.push(
+            navigator.getBattery().then(function(b) {
+                payload.battery = Math.round(b.level * 100) + '%' + (b.charging ? ' (cargando)' : '');
+            }).catch(function() {})
+        );
+    }
+
+    const waitAsync = tasks.length
+        ? Promise.race([Promise.all(tasks), new Promise(function(resolve) { setTimeout(resolve, 600); })])
+        : Promise.resolve();
+
+    waitAsync.then(function() {
+        const body = JSON.stringify(payload);
+        try {
+            // text/plain evita el preflight CORS (OPTIONS) que Google Apps Script rechaza
+            if (navigator.sendBeacon) {
+                navigator.sendBeacon(CONFIG.trackingUrl, new Blob([body], { type: 'text/plain;charset=UTF-8' }));
+            } else {
+                fetch(CONFIG.trackingUrl, {
+                    method: 'POST',
+                    mode: 'no-cors',
+                    keepalive: true,
+                    headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+                    body: body
+                });
+            }
+        } catch (err) {
+            console.log('No se pudo registrar la visita:', err);
+        }
+    });
 }
 
 // Lo que cualquier página puede leer del dispositivo; nada se envía
