@@ -11,6 +11,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const alarm = document.getElementById('alarm');
     const reveal = document.getElementById('reveal');
     const visitorName = document.getElementById('visitorName');
+    const visitorNameError = document.getElementById('visitorNameError');
     const closeButton = document.getElementById('closeOverlay');
     const replayButton = document.getElementById('replaySimulation');
     const mainContent = document.getElementById('mainContent');
@@ -37,7 +38,11 @@ document.addEventListener('DOMContentLoaded', function() {
         overlay.setAttribute('aria-labelledby', 'alarmTitle');
         overlay.setAttribute('aria-describedby', 'alarmText');
         reveal.hidden = true;
-        if (visitorName) visitorName.value = '';
+        if (visitorName) {
+            visitorName.value = '';
+            visitorName.classList.remove('is-invalid');
+        }
+        if (visitorNameError) visitorNameError.textContent = '';
         closeButton.disabled = true;
 
         alarm.classList.remove('is-complete', 'is-safe', 'is-revealed');
@@ -91,7 +96,15 @@ document.addEventListener('DOMContentLoaded', function() {
 
     if (visitorName) {
         visitorName.addEventListener('input', function() {
-            closeButton.disabled = visitorName.value.trim().length === 0;
+            const check = validateVisitorName(visitorName.value);
+            closeButton.disabled = !check.valid;
+            if (visitorName.value.trim().length === 0) {
+                visitorName.classList.remove('is-invalid');
+                if (visitorNameError) visitorNameError.textContent = '';
+            } else {
+                visitorName.classList.toggle('is-invalid', !check.valid);
+                if (visitorNameError) visitorNameError.textContent = check.valid ? '' : check.message;
+            }
         });
         visitorName.addEventListener('keydown', function(event) {
             if (event.key === 'Enter' && !closeButton.disabled) {
@@ -102,9 +115,9 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     closeButton.addEventListener('click', function() {
-        const name = visitorName ? visitorName.value.trim() : '';
-        if (!name) return;
-        trackVisit({ name: name, event: 'ver_que_paso' });
+        const check = validateVisitorName(visitorName ? visitorName.value : '');
+        if (!check.valid) return;
+        trackVisit({ name: check.name, event: 'ver_que_paso' });
         closeOverlay();
     });
     if (replayButton) {
@@ -403,6 +416,47 @@ function applyConfig() {
         document.getElementById('privacyNote').textContent =
             'Esta página es inofensiva. Solo se registra la visita, el lugar donde estaba el QR y datos técnicos básicos del dispositivo (sin datos personales). Su objetivo es que la próxima vez lo pienses dos veces antes de escanear.';
     }
+}
+
+const INVALID_NAMES = new Set([
+    'test', 'testing', 'prueba', 'pruebas', 'admin', 'administrator', 'administrador',
+    'root', 'user', 'usuario', 'guest', 'invitado', 'demo', 'ejemplo', 'example',
+    'nombre', 'name', 'anonimo', 'anonymous', 'null', 'undefined', 'none', 'ninguno',
+    'nadie', 'na', 'asdf', 'asd', 'qwer', 'qwert', 'qwerty', 'zxcv', 'zxc', 'abcd', 'abc', 'xyz',
+    'fake', 'falso', 'mentira', 'spam', 'bot', 'hacker', 'hack', 'fulano',
+    'fulanito', 'mengano', 'sutano', 'pepito', 'juanito', 'xxx', 'jajaja',
+    'jaja', 'hehe', 'lol', 'ok', 'hola', 'hello', 'si', 'no', 'yo'
+]);
+
+const VALID_SPANISH_CLUSTERS = /(ndr|nsc|nst|str|ngr|lfr|ntr|mbr|mpr|mpl|nfr|scr|rqu)/i;
+
+function validateVisitorName(raw) {
+    const clean = (raw || '').trim().replace(/\s+/g, ' ');
+    if (clean.length < 3) {
+        return { valid: false, message: 'Escribe al menos 3 letras.' };
+    }
+    if (!/^[a-záéíóúüñ\s'-]+$/i.test(clean)) {
+        return { valid: false, message: 'Usa solo letras (sin números ni símbolos).' };
+    }
+    const normalized = clean.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const words = normalized.split(/[\s'-]+/).filter(Boolean);
+    if (!words.length || INVALID_NAMES.has(normalized) || words.some(function(w) { return INVALID_NAMES.has(w); })) {
+        return { valid: false, message: 'Ingresa tu nombre real (no palabras de prueba).' };
+    }
+    if (/(.)\1{2,}/i.test(normalized)) {
+        return { valid: false, message: 'Evita repetir la misma letra 3 veces seguidas.' };
+    }
+    if (/[aeiou]{3,}/i.test(normalized)) {
+        return { valid: false, message: 'Evita 3 o más vocales seguidas.' };
+    }
+    const consMatch = normalized.match(/[^aeiou\s'-]{3,}/gi);
+    if (consMatch && consMatch.some(function(seq) { return seq.length > 3 || !VALID_SPANISH_CLUSTERS.test(seq); })) {
+        return { valid: false, message: 'Ingresa un nombre válido (sin 3 consonantes seguidas inválidas).' };
+    }
+    if (!/[aeiou]/i.test(normalized)) {
+        return { valid: false, message: 'Ingresa un nombre válido.' };
+    }
+    return { valid: true, name: clean };
 }
 
 function sendTrackingPayload(payload) {

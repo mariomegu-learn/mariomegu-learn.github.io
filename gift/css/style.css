@@ -338,6 +338,9 @@ code {
 }
 .reveal__input::placeholder { color: #8bb89f; }
 .reveal__input:focus-visible { outline: 3px solid #4ade80; outline-offset: 2px; border-color: #4ade80; }
+.reveal__input.is-invalid { border-color: #ff6b6b; }
+.reveal__error { min-height: 1.2em; margin-top: 6px; font-size: 0.82rem; color: #ff8a8a; text-align: left; }
+.reveal__error:empty { display: none; }
 .reveal .btn { width: 100%; border-radius: 10px; background: #1f6fc9; box-shadow: none; }
 .reveal .btn:disabled { opacity: 0.45; cursor: not-allowed; }
 
