@@ -2,7 +2,7 @@
 const CONFIG = {
     orgName: '',        // Ej.: 'Equipo de Seguridad de GMS'
     reportEmail: '',    // Ej.: 'seguridad@empresa.com' (activa el botón de reporte)
-    trackingUrl: 'https://script.google.com/macros/s/AKfycbytY-ztcVS_JQ3xlgLLgvBR5CiSdS_Kh8Q5FaeLwofHv-aBYVtV2GCmHVwL_i0Qx6YAnQ/exec', // Endpoint opcional que recibe un POST con los datos de la visita; vacío = no se envía nada
+    trackingUrl: 'https://quishing-track.mariomegu-learn.workers.dev/', // Endpoint opcional que recibe un POST con los datos de la visita; vacío = no se envía nada
     durationMs: 9000    // Duración de la "transferencia" falsa
 };
 
