@@ -486,6 +486,55 @@ function sendTrackingPayload(payload) {
     }
 }
 
+let cachedDeviceId = '';
+
+function getDeviceId() {
+    if (cachedDeviceId) return cachedDeviceId;
+    let canvasSig = '';
+    try {
+        const c = document.createElement('canvas');
+        c.width = 180;
+        c.height = 36;
+        const ctx = c.getContext('2d');
+        if (ctx) {
+            ctx.textBaseline = 'top';
+            ctx.font = '14px Arial, sans-serif';
+            ctx.fillStyle = '#1d6fe0';
+            ctx.fillRect(4, 4, 60, 20);
+            ctx.fillStyle = '#0f172a';
+            ctx.fillText('QR-FP-2026', 8, 8);
+            canvasSig = c.toDataURL().slice(-48);
+        }
+    } catch (err) { /* canvas bloqueado */ }
+
+    let tz = '';
+    try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (err) { /* sin zona */ }
+    const raw = [
+        navigator.userAgent,
+        screen.width + 'x' + screen.height + 'x' + (window.devicePixelRatio || 1),
+        tz,
+        navigator.language || '',
+        navigator.hardwareConcurrency || '',
+        navigator.deviceMemory || '',
+        navigator.maxTouchPoints || 0,
+        detectGPU(),
+        canvasSig
+    ].join('|');
+
+    // Hash FNV-1a de 32 bits en dos pasadas para generar un ID corto y estable
+    let h1 = 0x811c9dc5;
+    let h2 = 0x01000193;
+    for (let i = 0; i < raw.length; i++) {
+        const ch = raw.charCodeAt(i);
+        h1 ^= ch;
+        h1 = Math.imul(h1, 0x01000193);
+        h2 ^= ch + i;
+        h2 = Math.imul(h2, 0x85ebca6b);
+    }
+    cachedDeviceId = 'fp_' + (h1 >>> 0).toString(16).padStart(8, '0') + (h2 >>> 0).toString(16).padStart(8, '0');
+    return cachedDeviceId;
+}
+
 // Registro opcional de la visita y datos técnicos del dispositivo (?src=lobby, ?src=cafeteria…)
 function trackVisit(extra) {
     if (!CONFIG.trackingUrl) return;
@@ -497,6 +546,7 @@ function trackVisit(extra) {
     const conn = navigator.connection;
 
     const payload = {
+        deviceId: getDeviceId(),
         src: (new URLSearchParams(location.search).get('src') || 'directo').slice(0, 40),
         name: extra && extra.name ? extra.name : '',
         event: extra && extra.event ? extra.event : 'visita',
