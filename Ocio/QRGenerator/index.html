@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QR Studio — Generador de Códigos QR Personalizados</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/qr-code-styling@1.8.4/lib/qr-code-styling.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <img src="assets/gms-isologo.png" alt="GMS Isologo" class="brand-icon" />
+        <div>
+          <h1>QR Studio</h1>
+          <p>Generador de códigos QR personalizados en alta resolución</p>
+        </div>
+      </div>
+      <button type="button" id="btnResetPreset" class="btn-secondary btn-sm" title="Restaurar estilo predeterminado GMS">
+        Restaurar estilo GMS
+      </button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- Columna izquierda: Contenido y Personalización -->
+    <section class="controls-column" aria-label="Configuración del código QR">
+      <!-- Tabs de tipo de contenido -->
+      <div class="card">
+        <div class="tabs" role="tablist" aria-label="Tipo de contenido">
+          <button type="button" class="tab active" data-tab="url" role="tab" aria-selected="true">URL</button>
+          <button type="button" class="tab" data-tab="text" role="tab" aria-selected="false">Texto</button>
+          <button type="button" class="tab" data-tab="wifi" role="tab" aria-selected="false">WiFi</button>
+          <button type="button" class="tab" data-tab="vcard" role="tab" aria-selected="false">vCard</button>
+          <button type="button" class="tab" data-tab="email" role="tab" aria-selected="false">Email</button>
+          <button type="button" class="tab" data-tab="whatsapp" role="tab" aria-selected="false">WhatsApp</button>
+        </div>
+
+        <!-- Paneles de contenido -->
+        <div class="tab-panels">
+          <div class="tab-panel active" data-panel="url">
+            <label class="field-label" for="inputUrl">Tu URL o enlace web</label>
+            <input type="url" id="inputUrl" class="input" value="https://www.gmsseguridad.com" placeholder="https://ejemplo.com" />
+          </div>
+
+          <div class="tab-panel" data-panel="text">
+            <label class="field-label" for="inputText">Texto libre</label>
+            <textarea id="inputText" class="input textarea" rows="3" placeholder="Escribe cualquier texto o mensaje..."></textarea>
+          </div>
+
+          <div class="tab-panel" data-panel="wifi">
+            <div class="grid-2">
+              <div>
+                <label class="field-label" for="wifiSsid">Nombre de red (SSID)</label>
+                <input type="text" id="wifiSsid" class="input" placeholder="MiRedWiFi" />
+              </div>
+              <div>
+                <label class="field-label" for="wifiEncryption">Seguridad</label>
+                <select id="wifiEncryption" class="input">
+                  <option value="WPA">WPA / WPA2 / WPA3</option>
+                  <option value="WEP">WEP</option>
+                  <option value="nopass">Sin contraseña</option>
+                </select>
+              </div>
+            </div>
+            <div class="grid-2 mt-12">
+              <div>
+                <label class="field-label" for="wifiPassword">Contraseña</label>
+                <input type="text" id="wifiPassword" class="input" placeholder="••••••••" />
+              </div>
+              <div class="checkbox-align">
+                <label class="checkbox-label">
+                  <input type="checkbox" id="wifiHidden" />
+                  <span>Red oculta</span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div class="tab-panel" data-panel="vcard">
+            <div class="grid-2">
+              <div>
+                <label class="field-label" for="vcardFirst">Nombre</label>
+                <input type="text" id="vcardFirst" class="input" placeholder="Mario" />
+              </div>
+              <div>
+                <label class="field-label" for="vcardLast">Apellido</label>
+                <input type="text" id="vcardLast" class="input" placeholder="Mendoza" />
+              </div>
+            </div>
+            <div class="grid-2 mt-12">
+              <div>
+                <label class="field-label" for="vcardPhone">Teléfono</label>
+                <input type="tel" id="vcardPhone" class="input" placeholder="+57 300 000 0000" />
+              </div>
+              <div>
+                <label class="field-label" for="vcardEmail">Correo electrónico</label>
+                <input type="email" id="vcardEmail" class="input" placeholder="nombre@empresa.com" />
+              </div>
+            </div>
+            <div class="grid-2 mt-12">
+              <div>
+                <label class="field-label" for="vcardOrg">Empresa</label>
+                <input type="text" id="vcardOrg" class="input" placeholder="GMS" />
+              </div>
+              <div>
+                <label class="field-label" for="vcardTitle">Cargo</label>
+                <input type="text" id="vcardTitle" class="input" placeholder="Ingeniero de Preventa" />
+              </div>
+            </div>
+            <div class="mt-12">
+              <label class="field-label" for="vcardUrl">Sitio web</label>
+              <input type="url" id="vcardUrl" class="input" placeholder="https://www.gmsseguridad.com" />
+            </div>
+          </div>
+
+          <div class="tab-panel" data-panel="email">
+            <div class="grid-2">
+              <div>
+                <label class="field-label" for="emailTo">Destinatario</label>
+                <input type="email" id="emailTo" class="input" placeholder="contacto@empresa.com" />
+              </div>
+              <div>
+                <label class="field-label" for="emailSubject">Asunto</label>
+                <input type="text" id="emailSubject" class="input" placeholder="Consulta" />
+              </div>
+            </div>
+            <div class="mt-12">
+              <label class="field-label" for="emailBody">Mensaje</label>
+              <textarea id="emailBody" class="input textarea" rows="2" placeholder="Hola..."></textarea>
+            </div>
+          </div>
+
+          <div class="tab-panel" data-panel="whatsapp">
+            <div class="grid-2">
+              <div>
+                <label class="field-label" for="waPhone">Número (con código de país)</label>
+                <input type="tel" id="waPhone" class="input" placeholder="573001234567" />
+              </div>
+              <div>
+                <label class="field-label" for="waMessage">Mensaje inicial (opcional)</label>
+                <input type="text" id="waMessage" class="input" placeholder="Hola, quiero más información" />
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Acordeón 1: Logo Central -->
+      <details class="card accordion" open>
+        <summary class="accordion-header">
+          <span>1. Logo central</span>
+          <span class="accordion-badge" id="badgeLogo">Isologo GMS</span>
+        </summary>
+        <div class="accordion-body">
+          <p class="field-label">Logos rápidos</p>
+          <div class="logo-presets">
+            <button type="button" class="logo-preset-btn active" data-logo="assets/gms-isologo.png" data-label="Isologo GMS">
+              <img src="assets/gms-isologo.png" alt="Isologo GMS" />
+              <span>Isologo GMS</span>
+            </button>
+            <button type="button" class="logo-preset-btn" data-logo="assets/gms-principal.png" data-label="Logo GMS">
+              <img src="assets/gms-principal.png" alt="Logo GMS completo" />
+              <span>Logo GMS</span>
+            </button>
+            <button type="button" class="logo-preset-btn" data-logo="" data-label="Sin logo">
+              <span class="no-logo-icon">✕</span>
+              <span>Sin logo</span>
+            </button>
+          </div>
+
+          <div class="upload-row mt-16">
+            <label class="btn-secondary btn-upload" for="logoUpload">
+              Subir imagen propia (PNG / SVG / JPG)
+            </label>
+            <input type="file" id="logoUpload" accept="image/*" hidden />
+            <span id="uploadFileName" class="muted-text"></span>
+          </div>
+
+          <div class="grid-2 mt-16">
+            <div>
+              <div class="range-header">
+                <label class="field-label" for="logoSize">Tamaño del logo</label>
+                <span class="range-value" id="logoSizeVal">36%</span>
+              </div>
+              <input type="range" id="logoSize" min="15" max="50" value="36" class="range" />
+            </div>
+            <div>
+              <div class="range-header">
+                <label class="field-label" for="logoMargin">Margen blanco alrededor</label>
+                <span class="range-value" id="logoMarginVal">12 px</span>
+              </div>
+              <input type="range" id="logoMargin" min="0" max="30" value="12" class="range" />
+            </div>
+          </div>
+
+          <label class="checkbox-label mt-12">
+            <input type="checkbox" id="hideBgDots" checked />
+            <span>Limpiar puntos detrás del logo (recomendado para lectura)</span>
+          </label>
+        </div>
+      </details>
+
+      <!-- Acordeón 2: Colores -->
+      <details class="card accordion">
+        <summary class="accordion-header">
+          <span>2. Colores</span>
+          <span class="accordion-badge" id="badgeColor">Negro sólido</span>
+        </summary>
+        <div class="accordion-body">
+          <div class="segmented">
+            <button type="button" class="seg-btn active" data-color-mode="single">Color sólido</button>
+            <button type="button" class="seg-btn" data-color-mode="gradient">Degradado</button>
+          </div>
+
+          <div class="color-grid mt-16">
+            <div class="color-field">
+              <label class="field-label" for="fgColor1">Color principal</label>
+              <div class="color-input-wrap">
+                <input type="color" id="fgColor1" value="#000000" />
+                <input type="text" id="fgColor1Hex" value="#000000" class="input hex-input" maxlength="7" />
+              </div>
+            </div>
+
+            <div class="color-field hidden" id="gradientColor2Wrap">
+              <label class="field-label" for="fgColor2">Segundo color</label>
+              <div class="color-input-wrap">
+                <input type="color" id="fgColor2" value="#0066ff" />
+                <input type="text" id="fgColor2Hex" value="#0066ff" class="input hex-input" maxlength="7" />
+              </div>
+            </div>
+
+            <div class="color-field">
+              <label class="field-label" for="bgColor">Color de fondo</label>
+              <div class="color-input-wrap">
+                <input type="color" id="bgColor" value="#ffffff" />
+                <input type="text" id="bgColorHex" value="#ffffff" class="input hex-input" maxlength="7" />
+              </div>
+            </div>
+          </div>
+
+          <div class="grid-2 mt-12 hidden" id="gradientOptionsWrap">
+            <div>
+              <label class="field-label" for="gradientType">Tipo de degradado</label>
+              <select id="gradientType" class="input">
+                <option value="linear">Lineal</option>
+                <option value="radial">Radial</option>
+              </select>
+            </div>
+            <div>
+              <div class="range-header">
+                <label class="field-label" for="gradientRotation">Ángulo</label>
+                <span class="range-value" id="gradientRotationVal">45°</span>
+              </div>
+              <input type="range" id="gradientRotation" min="0" max="360" value="45" class="range" />
+            </div>
+          </div>
+
+          <label class="checkbox-label mt-12">
+            <input type="checkbox" id="transparentBg" />
+            <span>Fondo transparente</span>
+          </label>
+        </div>
+      </details>
+
+      <!-- Acordeón 3: Diseño y Formas -->
+      <details class="card accordion">
+        <summary class="accordion-header">
+          <span>3. Diseño y formas</span>
+          <span class="accordion-badge" id="badgeShape">Puntos + Esquinas cuadradas</span>
+        </summary>
+        <div class="accordion-body">
+          <p class="field-label">Estilo de módulos (cuerpo)</p>
+          <div class="shape-grid" data-group="dotsType">
+            <button type="button" class="shape-btn active" data-value="dots" title="Puntos circulares">
+              <svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="18" r="3"/><circle cx="12" cy="12" r="3"/></svg>
+              <span>Puntos</span>
+            </button>
+            <button type="button" class="shape-btn" data-value="square" title="Cuadrados">
+              <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+              <span>Cuadrado</span>
+            </button>
+            <button type="button" class="shape-btn" data-value="rounded" title="Redondeados">
+              <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>
+              <span>Redondo</span>
+            </button>
+            <button type="button" class="shape-btn" data-value="extra-rounded" title="Extra redondeados">
+              <svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="18" rx="4"/><rect x="13" y="3" width="8" height="8" rx="4"/><rect x="13" y="13" width="8" height="8" rx="4"/></svg>
+              <span>Fluido</span>
+            </button>
+            <button type="button" class="shape-btn" data-value="classy" title="Clásico">
+              <svg viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z" opacity=".85"/></svg>
+              <span>Clásico</span>
+            </button>
+            <button type="button" class="shape-btn" data-value="classy-rounded" title="Clásico suave">
+              <svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="3" ry="1"/><rect x="13" y="13" width="8" height="8" rx="3" ry="1"/><rect x="13" y="3" width="8" height="8" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/></svg>
+              <span>Suave</span>
+            </button>
+          </div>
+
+          <div class="grid-2 mt-16">
+            <div>
+              <p class="field-label">Marco de esquinas</p>
+              <div class="shape-grid cols-3" data-group="cornersSquareType">
+                <button type="button" class="shape-btn active" data-value="square">Cuadrado</button>
+                <button type="button" class="shape-btn" data-value="extra-rounded">Redondo</button>
+                <button type="button" class="shape-btn" data-value="dot">Círculo</button>
+              </div>
+            </div>
+            <div>
+              <p class="field-label">Centro de esquinas</p>
+              <div class="shape-grid cols-2" data-group="cornersDotType">
+                <button type="button" class="shape-btn active" data-value="square">Cuadrado</button>
+                <button type="button" class="shape-btn" data-value="dot">Punto</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="mt-16">
+            <label class="field-label" for="errorCorrection">Nivel de corrección de errores</label>
+            <select id="errorCorrection" class="input">
+              <option value="H" selected>Alto — H (30%, ideal con logo)</option>
+              <option value="Q">Medio-Alto — Q (25%)</option>
+              <option value="M">Medio — M (15%)</option>
+              <option value="L">Bajo — L (7%, sin logo)</option>
+            </select>
+          </div>
+        </div>
+      </details>
+    </section>
+
+    <!-- Columna derecha: Vista previa y exportación -->
+    <aside class="preview-column" aria-label="Vista previa y descarga">
+      <div class="card preview-card">
+        <div class="preview-header">
+          <h2>Vista previa</h2>
+          <span class="status-pill" id="contrastBadge">Contraste óptimo</span>
+        </div>
+
+        <div class="qr-stage" id="qrStage">
+          <div id="qrContainer"></div>
+        </div>
+
+        <div class="mt-16">
+          <div class="range-header">
+            <label class="field-label" for="exportSize">Resolución de descarga</label>
+            <span class="range-value" id="exportSizeVal">1000 × 1000 px</span>
+          </div>
+          <input type="range" id="exportSize" min="400" max="2000" step="100" value="1000" class="range" />
+        </div>
+
+        <div class="download-actions mt-16">
+          <button type="button" id="btnDownloadPng" class="btn-primary">
+            Descargar PNG
+          </button>
+          <div class="download-secondary">
+            <button type="button" class="btn-secondary" data-format="svg">SVG</button>
+            <button type="button" class="btn-secondary" data-format="webp">WEBP</button>
+            <button type="button" class="btn-secondary" data-format="jpeg">JPEG</button>
+          </div>
+        </div>
+
+        <p class="hint-text mt-12" id="payloadPreview" title="Contenido codificado en el QR"></p>
+      </div>
+    </aside>
+  </main>
+
+  <script src="js/qr-payloads.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
