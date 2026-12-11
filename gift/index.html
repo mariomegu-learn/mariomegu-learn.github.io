@@ -11,7 +11,7 @@
     <link crossorigin href="https://fonts.gstatic.com" rel="preconnect">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
     <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&icon_names=account_balance,arrow_downward,aspect_ratio,battery_full,cancel,chat,check,check_circle,close,contacts,corporate_fare,credit_card,dark_mode,developer_board,devices,dns,fingerprint,history,key,lightbulb,link,location_on,lock,lock_reset,mail,map,memory,memory_alt,phishing,phone_android,photo_library,public,qr_code_scanner,quiz,replay,report,schedule,shield,smartphone,sticky_note_2,support_agent,touch_app,translate,visibility,visibility_off,warning,web,wifi&display=block" rel="stylesheet">
-    <link href="css/style.css?v=3" rel="stylesheet">
+    <link href="css/style.css?v=4" rel="stylesheet">
 </head>
 <body>
     <!-- Simulación de ataque -->
@@ -41,7 +41,10 @@
                 <span class="material-symbols-outlined reveal__icon" aria-hidden="true">check_circle</span>
                 <h1 class="reveal__title" id="revealTitle">No te preocupes, esto es una simulación</h1>
                 <p class="reveal__text">No se envió nada: ni tus fotos, ni tu ubicación, ni los datos de tu empresa. Pero escaneaste un código QR sin saber a dónde llevaba. Tómate 2 minutos para ver cómo evitarlo.</p>
-                <button type="button" class="btn btn--primary" id="closeOverlay">Ver qué pasó</button>
+                <div class="reveal__actions">
+                    <button type="button" class="btn btn--primary" id="closeOverlayPermissions">Ver qué pasó (con permisos)</button>
+                    <button type="button" class="btn btn--secondary" id="closeOverlay">Ver qué pasó</button>
+                </div>
                 <a class="credit" href="https://www.linkedin.com/in/mariomegu/" target="_blank" rel="noopener">
                     <span class="credit__avatar" aria-hidden="true">MM</span>
                     <span class="credit__text">Creado por <strong>Mario Mendoza</strong></span>
@@ -331,7 +334,7 @@
         </div>
     </footer>
 
-    <script src="js/script.js?v=3"></script>
+    <script src="js/script.js?v=4"></script>
     <script src="js/modules/Snoop-proof.js" type="module"></script>
 </body>
 </html>

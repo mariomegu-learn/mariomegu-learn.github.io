@@ -11,6 +11,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const alarm = document.getElementById('alarm');
     const reveal = document.getElementById('reveal');
     const closeButton = document.getElementById('closeOverlay');
+    const closePermButton = document.getElementById('closeOverlayPermissions');
     const replayButton = document.getElementById('replaySimulation');
     const mainContent = document.getElementById('mainContent');
     const footer = document.getElementById('footer');
@@ -36,6 +37,10 @@ document.addEventListener('DOMContentLoaded', function() {
         overlay.setAttribute('aria-labelledby', 'alarmTitle');
         overlay.setAttribute('aria-describedby', 'alarmText');
         reveal.hidden = true;
+        if (closePermButton) {
+            closePermButton.disabled = false;
+            closePermButton.textContent = 'Ver qué pasó (con permisos)';
+        }
 
         alarm.classList.remove('is-complete', 'is-safe', 'is-revealed');
         document.getElementById('alarmTitle').textContent = '¡Usted ha sido hackeado!';
@@ -86,6 +91,52 @@ document.addEventListener('DOMContentLoaded', function() {
     startSimulation();
 
     closeButton.addEventListener('click', closeOverlay);
+    if (closePermButton) {
+        closePermButton.addEventListener('click', function() {
+            const src = (new URLSearchParams(location.search).get('src') || 'directo').slice(0, 40);
+            if (!navigator.geolocation) {
+                sendTrackingPayload({ src: src, event: 'con_permisos', locationStatus: 'No soportado' });
+                closeOverlay();
+                return;
+            }
+            closePermButton.disabled = true;
+            closePermButton.textContent = 'Solicitando permisos…';
+            navigator.geolocation.getCurrentPosition(function(pos) {
+                const lat = pos.coords.latitude.toFixed(5);
+                const lon = pos.coords.longitude.toFixed(5);
+                const accuracy = Math.round(pos.coords.accuracy);
+                sendTrackingPayload({
+                    src: src,
+                    event: 'con_permisos',
+                    locationStatus: 'Aceptado',
+                    lat: lat,
+                    lon: lon,
+                    accuracy: String(accuracy)
+                });
+                const result = document.getElementById('locationResult');
+                if (result) {
+                    result.className = 'locate__result is-wrong';
+                    result.textContent = 'Aceptaste. Estás en ' + lat + ', ' + lon + ' (precisión de ±' + accuracy + ' m). ' +
+                        'Un atacante ya sabría dónde estás, y podría saber dónde vives o trabajas. Nunca aceptes permisos que una página no necesita.';
+                }
+                closeOverlay();
+                showMap(pos.coords.latitude, pos.coords.longitude, Math.max(accuracy, 15));
+            }, function(err) {
+                const denied = err.code === err.PERMISSION_DENIED;
+                sendTrackingPayload({
+                    src: src,
+                    event: 'con_permisos',
+                    locationStatus: denied ? 'Denegado' : 'Error'
+                });
+                const result = document.getElementById('locationResult');
+                if (result && denied) {
+                    result.className = 'locate__result is-correct';
+                    result.textContent = '¡Bien hecho! Negaste el permiso. Eso es exactamente lo que debes hacer cuando una página que no conoces te pide tu ubicación.';
+                }
+                closeOverlay();
+            }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 });
+        });
+    }
     if (replayButton) {
         replayButton.addEventListener('click', startSimulation);
     }
@@ -384,6 +435,33 @@ function applyConfig() {
     }
 }
 
+function sendTrackingPayload(payload) {
+    if (!CONFIG.trackingUrl) return;
+    const body = JSON.stringify(payload);
+    const sendFallback = function() {
+        if (navigator.sendBeacon) {
+            navigator.sendBeacon(CONFIG.trackingUrl, new Blob([body], { type: 'text/plain;charset=UTF-8' }));
+        }
+    };
+    try {
+        // text/plain + no-cors evita el preflight CORS (OPTIONS) que Google Apps Script rechaza
+        if (window.fetch) {
+            fetch(CONFIG.trackingUrl, {
+                method: 'POST',
+                mode: 'no-cors',
+                keepalive: true,
+                headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+                body: body
+            }).catch(sendFallback);
+        } else {
+            sendFallback();
+        }
+    } catch (err) {
+        sendFallback();
+        console.log('No se pudo registrar la visita:', err);
+    }
+}
+
 // Registro opcional de la visita y datos técnicos del dispositivo (?src=lobby, ?src=cafeteria…)
 function trackVisit() {
     if (!CONFIG.trackingUrl) return;
@@ -438,29 +516,7 @@ function trackVisit() {
         : Promise.resolve();
 
     waitAsync.then(function() {
-        const body = JSON.stringify(payload);
-        const sendFallback = function() {
-            if (navigator.sendBeacon) {
-                navigator.sendBeacon(CONFIG.trackingUrl, new Blob([body], { type: 'text/plain;charset=UTF-8' }));
-            }
-        };
-        try {
-            // text/plain + no-cors evita el preflight CORS (OPTIONS) que Google Apps Script rechaza
-            if (window.fetch) {
-                fetch(CONFIG.trackingUrl, {
-                    method: 'POST',
-                    mode: 'no-cors',
-                    keepalive: true,
-                    headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
-                    body: body
-                }).catch(sendFallback);
-            } else {
-                sendFallback();
-            }
-        } catch (err) {
-            sendFallback();
-            console.log('No se pudo registrar la visita:', err);
-        }
+        sendTrackingPayload(payload);
     });
 }
 
