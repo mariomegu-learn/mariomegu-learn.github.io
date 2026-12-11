@@ -3,7 +3,7 @@ const CONFIG = {
     orgName: '',        // Ej.: 'Equipo de Seguridad de GMS'
     reportEmail: '',    // Ej.: 'seguridad@empresa.com' (activa el botón de reporte)
     trackingUrl: '',    // Endpoint opcional que recibe un POST con { src } por visita; vacío = no se envía nada
-    durationMs: 16000   // Duración de la "transferencia" falsa
+    durationMs: 9000    // Duración de la "transferencia" falsa
 };
 
 document.addEventListener('DOMContentLoaded', function() {
@@ -11,6 +11,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const alarm = document.getElementById('alarm');
     const reveal = document.getElementById('reveal');
     const closeButton = document.getElementById('closeOverlay');
+    const replayButton = document.getElementById('replaySimulation');
     const mainContent = document.getElementById('mainContent');
     const footer = document.getElementById('footer');
 
@@ -18,16 +19,47 @@ document.addEventListener('DOMContentLoaded', function() {
     trackVisit();
     renderFacts();
     setupLocation();
+    setupInspector();
     setupQuiz();
     setupScrollAnimations();
 
-    // En Windows la barra de desplazamiento ocupa espacio: se mide antes de ocultarla
-    document.documentElement.style.setProperty('--scrollbar', (window.innerWidth - document.documentElement.clientWidth) + 'px');
-    document.body.classList.add('is-locked');
-    alarm.focus();
+    let stopMatrix = function() {};
+    let isSimulating = false;
 
-    const stopMatrix = startMatrix(document.getElementById('matrix'));
-    runTerminal(showReveal);
+    function startSimulation() {
+        if (isSimulating) return;
+        isSimulating = true;
+
+        // Reinicia el estado visual y textual para poder repetir la simulación
+        overlay.classList.remove('is-hiding');
+        overlay.hidden = false;
+        overlay.setAttribute('aria-labelledby', 'alarmTitle');
+        overlay.setAttribute('aria-describedby', 'alarmText');
+        reveal.hidden = true;
+
+        alarm.classList.remove('is-complete', 'is-safe', 'is-revealed');
+        document.getElementById('alarmTitle').textContent = '¡Usted ha sido hackeado!';
+        document.getElementById('alarmText').textContent = 'Toda la información de su dispositivo está siendo transferida en este momento.';
+        alarm.querySelector('.term__live').textContent = '● EN VIVO';
+
+        document.getElementById('termLog').textContent = '';
+        document.getElementById('targets').textContent = '';
+        document.getElementById('progressBar').style.width = '0';
+        document.getElementById('progress').setAttribute('aria-valuenow', 0);
+        document.getElementById('progressText').textContent = 'Exfiltrando datos… 0%';
+        document.getElementById('transferRate').textContent = '0 MB';
+
+        // En Windows la barra de desplazamiento ocupa espacio: se mide antes de ocultarla
+        document.documentElement.style.setProperty('--scrollbar', (window.innerWidth - document.documentElement.clientWidth) + 'px');
+        document.body.classList.add('is-locked');
+        mainContent.inert = true;
+        footer.inert = true;
+        alarm.focus();
+
+        stopMatrix();
+        stopMatrix = startMatrix(document.getElementById('matrix'));
+        runTerminal(showReveal);
+    }
 
     function showReveal() {
         alarm.classList.add('is-revealed');
@@ -46,11 +78,17 @@ document.addEventListener('DOMContentLoaded', function() {
             document.body.classList.remove('is-locked');
             mainContent.inert = false;
             footer.inert = false;
+            isSimulating = false;
             document.getElementById('mainTitle').focus();
         }, reduceMotion ? 0 : 400);
     }
 
+    startSimulation();
+
     closeButton.addEventListener('click', closeOverlay);
+    if (replayButton) {
+        replayButton.addEventListener('click', startSimulation);
+    }
 
     // Escape cierra solo cuando ya se mostró que es una simulación
     document.addEventListener('keydown', function(event) {
@@ -93,7 +131,7 @@ const TARGETS = [
 
 function runTerminal(onDone) {
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const duration = reduceMotion ? 6000 : CONFIG.durationMs;
+    const duration = reduceMotion ? 4000 : CONFIG.durationMs;
     const term = document.getElementById('alarm');
     const log = document.getElementById('termLog');
     const list = document.getElementById('targets');
@@ -125,12 +163,12 @@ function runTerminal(onDone) {
 
     // Desenlace, en ms desde que termina la transferencia: la misma terminal confiesa que era falso
     const ending = [
-        [1800, function() { addLine('whoami --victima', 'cmd'); }],
-        [3200, function() { addLine('Alguien que escaneó un código QR sin revisar a dónde llevaba.', 'warn'); }],
-        [4600, function() { addLine('cat /dev/verdad', 'cmd'); }],
-        [5800, function() { addLine('[i] FIN DE LA SIMULACIÓN. No se copió ni se envió ningún dato.', 'ok'); }],
-        [6400, goSafe],
-        [8000, onDone]
+        [900, function() { addLine('whoami --victima', 'cmd'); }],
+        [1800, function() { addLine('Alguien que escaneó un código QR sin revisar a dónde llevaba.', 'warn'); }],
+        [2700, function() { addLine('cat /dev/verdad', 'cmd'); }],
+        [3500, function() { addLine('[i] FIN DE LA SIMULACIÓN. No se copió ni se envió ningún dato.', 'ok'); }],
+        [4000, goSafe],
+        [5000, onDone]
     ];
     let endingIndex = 0;
     let endTime = 0;
@@ -583,6 +621,198 @@ function detectBrowser(ua) {
         if (m) return rules[i][1] + ' ' + m[1];
     }
     return 'Desconocido';
+}
+
+const INSPECTOR_SCENARIOS = {
+    legit: {
+        bannerUrl: 'bancoejemplo.com',
+        verdictClass: 'is-safe',
+        verdictIcon: 'check_circle',
+        verdictText: 'Sitio oficial',
+        proto: 'https://',
+        sub: 'www.',
+        domain: 'bancoejemplo.com',
+        domainClass: 'is-safe',
+        path: '/pagos',
+        legend: [
+            ['Dominio real: bancoejemplo.com', 'Es lo que aparece justo antes de la primera barra «/». Coincide exactamente con tu banco.'],
+            ['Subdominio: www.', 'Es un prefijo estándar dentro del mismo dominio oficial.'],
+            ['Protocolo: https://', 'Indica conexión cifrada, pero recuerda: las páginas falsas también tienen candado HTTPS.']
+        ]
+    },
+    subdomain: {
+        bannerUrl: 'bancoejemplo.com.verificar-cuenta.net',
+        verdictClass: 'is-danger',
+        verdictIcon: 'warning',
+        verdictText: 'Suplantación por subdominio',
+        proto: 'https://',
+        sub: 'bancoejemplo.com.',
+        domain: 'verificar-cuenta.net',
+        domainClass: 'is-danger',
+        path: '/login',
+        legend: [
+            ['Dominio real: verificar-cuenta.net', '¡Trampa! Lo que manda es lo que va justo antes de la primera barra «/». Quien controla esta página es verificar-cuenta.net.'],
+            ['Subdominio disfraz: bancoejemplo.com.', 'Cualquier atacante puede crear un subdominio con el nombre de tu banco para engañarte en la pantalla pequeña del celular.'],
+            ['Ruta: /login', 'Página falsa diseñada para capturar tu usuario y contraseña.']
+        ]
+    },
+    typosquat: {
+        bannerUrl: 'bancoejempl0.com',
+        verdictClass: 'is-danger',
+        verdictIcon: 'warning',
+        verdictText: 'Dominio casi idéntico',
+        proto: 'https://',
+        sub: '',
+        domain: 'bancoejempl0.com',
+        domainClass: 'is-danger',
+        path: '/pagos',
+        legend: [
+            ['Dominio real: bancoejempl0.com', 'Fíjate carácter por carácter: usa un cero «0» en lugar de la letra «o».'],
+            ['Por qué funciona', 'Al leer rápido en la cámara del celular, el cerebro corrige el error y cree ver «bancoejemplo.com».']
+        ]
+    },
+    shortener: {
+        bannerUrl: 'bit.ly/3xPagoQR',
+        verdictClass: 'is-warn',
+        verdictIcon: 'visibility_off',
+        verdictText: 'Destino oculto (acortador)',
+        proto: 'https://',
+        sub: '',
+        domain: 'bit.ly',
+        domainClass: 'is-danger',
+        path: '/3xPagoQR',
+        legend: [
+            ['Dominio visible: bit.ly', 'La cámara solo te muestra el acortador, no la dirección final a la que te redirigirá al abrirlo.'],
+            ['Qué hacer', 'Desconfía de códigos QR con enlaces acortados si te piden iniciar sesión, confirmar datos o pagar.']
+        ]
+    }
+};
+
+function renderQrSvg(svg, seedText) {
+    if (!svg) return;
+    const size = 25;
+    const grid = Array.from({ length: size }, function() { return Array(size).fill(null); });
+
+    function setFinder(ox, oy) {
+        for (let y = -1; y <= 7; y++) {
+            for (let x = -1; x <= 7; x++) {
+                const gx = ox + x;
+                const gy = oy + y;
+                if (gx < 0 || gy < 0 || gx >= size || gy >= size) continue;
+                const onBorder = x === 0 || x === 6 || y === 0 || y === 6;
+                const inCore = x >= 2 && x <= 4 && y >= 2 && y <= 4;
+                const isMargin = x === -1 || x === 7 || y === -1 || y === 7;
+                grid[gy][gx] = !isMargin && (onBorder || inCore);
+            }
+        }
+    }
+
+    function setAlignment(cx, cy) {
+        for (let y = -2; y <= 2; y++) {
+            for (let x = -2; x <= 2; x++) {
+                const onOuter = Math.abs(x) === 2 || Math.abs(y) === 2;
+                grid[cy + y][cx + x] = onOuter || (x === 0 && y === 0);
+            }
+        }
+    }
+
+    setFinder(0, 0);
+    setFinder(size - 7, 0);
+    setFinder(0, size - 7);
+    setAlignment(18, 18);
+
+    for (let i = 8; i < size - 8; i++) {
+        if (grid[6][i] === null) grid[6][i] = i % 2 === 0;
+        if (grid[i][6] === null) grid[i][6] = i % 2 === 0;
+    }
+    grid[size - 8][8] = true;
+
+    let seed = 0;
+    for (let i = 0; i < seedText.length; i++) {
+        seed = (seed * 31 + seedText.charCodeAt(i)) >>> 0;
+    }
+
+    let d = '';
+    for (let y = 0; y < size; y++) {
+        for (let x = 0; x < size; x++) {
+            let filled = grid[y][x];
+            if (filled === null) {
+                seed = (seed * 1664525 + 1013904223) >>> 0;
+                filled = (seed >>> 28) % 2 === 0;
+            }
+            if (filled) d += 'M' + x + ' ' + y + 'h1v1h-1z';
+        }
+    }
+
+    svg.textContent = '';
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', d);
+    svg.appendChild(path);
+}
+
+function setupInspector() {
+    const tabs = document.querySelectorAll('.inspector__tab');
+    const qrSvg = document.getElementById('simQrSvg');
+    const bannerUrl = document.getElementById('simBannerUrl');
+    const verdict = document.getElementById('simVerdict');
+    const urlParts = document.getElementById('simUrlParts');
+    const legend = document.getElementById('simLegend');
+    if (!tabs.length || !bannerUrl || !verdict || !urlParts || !legend) return;
+
+    function renderScenario(key) {
+        const data = INSPECTOR_SCENARIOS[key];
+        if (!data) return;
+
+        renderQrSvg(qrSvg, data.proto + data.sub + data.domain + data.path);
+        bannerUrl.textContent = data.bannerUrl;
+
+        verdict.className = 'anatomy__verdict ' + data.verdictClass;
+        verdict.textContent = '';
+        const vIcon = document.createElement('span');
+        vIcon.className = 'material-symbols-outlined';
+        vIcon.setAttribute('aria-hidden', 'true');
+        vIcon.textContent = data.verdictIcon;
+        verdict.append(vIcon, document.createTextNode(data.verdictText));
+
+        urlParts.textContent = '';
+        function addPart(text, cls) {
+            if (!text) return;
+            const span = document.createElement('span');
+            span.className = 'url-part ' + cls;
+            span.textContent = text;
+            urlParts.appendChild(span);
+        }
+        addPart(data.proto, 'url-part--proto');
+        addPart(data.sub, 'url-part--sub');
+        addPart(data.domain, 'url-part--domain ' + data.domainClass);
+        addPart(data.path, 'url-part--path');
+
+        legend.textContent = '';
+        data.legend.forEach(function(item) {
+            const row = document.createElement('div');
+            row.className = 'anatomy__row';
+            const dt = document.createElement('dt');
+            dt.textContent = item[0];
+            const dd = document.createElement('dd');
+            dd.textContent = item[1];
+            row.append(dt, dd);
+            legend.appendChild(row);
+        });
+    }
+
+    tabs.forEach(function(tab) {
+        tab.addEventListener('click', function() {
+            tabs.forEach(function(t) {
+                t.classList.remove('is-active');
+                t.setAttribute('aria-selected', 'false');
+            });
+            tab.classList.add('is-active');
+            tab.setAttribute('aria-selected', 'true');
+            renderScenario(tab.dataset.scenario);
+        });
+    });
+
+    renderScenario('legit');
 }
 
 function setupQuiz() {

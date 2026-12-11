@@ -10,7 +10,7 @@
     <link href="https://fonts.googleapis.com" rel="preconnect">
     <link crossorigin href="https://fonts.gstatic.com" rel="preconnect">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&icon_names=account_balance,arrow_downward,aspect_ratio,battery_full,cancel,chat,check,check_circle,close,contacts,corporate_fare,credit_card,dark_mode,developer_board,devices,fingerprint,history,key,lightbulb,link,location_on,lock_reset,mail,map,memory,memory_alt,phishing,phone_android,photo_library,public,qr_code_scanner,quiz,report,schedule,smartphone,sticky_note_2,support_agent,touch_app,translate,visibility,visibility_off,warning,web,wifi&display=block" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&icon_names=account_balance,arrow_downward,aspect_ratio,battery_full,cancel,chat,check,check_circle,close,contacts,corporate_fare,credit_card,dark_mode,developer_board,devices,dns,fingerprint,history,key,lightbulb,link,location_on,lock,lock_reset,mail,map,memory,memory_alt,phishing,phone_android,photo_library,public,qr_code_scanner,quiz,replay,report,schedule,shield,smartphone,sticky_note_2,support_agent,touch_app,translate,visibility,visibility_off,warning,web,wifi&display=block" rel="stylesheet">
     <link href="css/style.css" rel="stylesheet">
 </head>
 <body>
@@ -68,7 +68,10 @@
                     <a href="#ayuda">Qué hacer</a>
                     <a href="#contacto">Contacto</a>
                 </nav>
-                <a class="hero__scroll" href="#huella"><span class="material-symbols-outlined" aria-hidden="true">arrow_downward</span>Empieza aquí</a>
+                <div class="hero__actions">
+                    <a class="hero__scroll" href="#huella"><span class="material-symbols-outlined" aria-hidden="true">arrow_downward</span>Empieza aquí</a>
+                    <button type="button" class="btn btn--ghost" id="replaySimulation"><span class="material-symbols-outlined" aria-hidden="true">replay</span>Repetir simulación</button>
+                </div>
             </div>
         </header>
 
@@ -87,6 +90,23 @@
                         <span class="dossier__tag">capturado en 1 s</span>
                     </div>
                     <dl class="facts" id="facts"></dl>
+
+                    <div class="dossier__context" aria-label="Contexto sobre qué datos se capturan">
+                        <div class="context-item">
+                            <span class="icon-tile icon-tile--accent" aria-hidden="true"><span class="material-symbols-outlined">dns</span></span>
+                            <div>
+                                <h3>Lo que el servidor ve sin preguntar</h3>
+                                <p>En una página real, solo con cargar el enlace el servidor recibe automáticamente tu <strong>IP pública</strong>, tu <strong>operador de internet (ISP)</strong> y tu <strong>ciudad aproximada</strong>. Aquí no tenemos servidor: todo ocurre en tu dispositivo.</p>
+                            </div>
+                        </div>
+                        <div class="context-item">
+                            <span class="icon-tile icon-tile--danger" aria-hidden="true"><span class="material-symbols-outlined">shield</span></span>
+                            <div>
+                                <h3>¿Para qué usa un atacante estos datos?</h3>
+                                <p>Con tu modelo de celular, idioma y zona horaria puede mostrar una página falsa idéntica a tu banco o a la app de tu empresa, o detectar si estás desde tu teléfono personal fuera de la red corporativa.</p>
+                            </div>
+                        </div>
+                    </div>
 
                     <div class="locate" id="locate">
                         <div class="locate__head">
@@ -149,6 +169,49 @@
                     <li data-animate><span class="habits__num" aria-hidden="true">04</span><div><h3>Desconfía de los QR por correo o mensaje</h3><p>Sobre todo si hablan de urgencia: "tu cuenta será bloqueada", "valida tu MFA", "revisa tu nómina".</p></div></li>
                     <li data-animate><span class="habits__num" aria-hidden="true">05</span><div><h3>Activa la verificación en dos pasos (MFA)</h3><p>Si te roban la contraseña, no basta para entrar a tu cuenta.</p></div></li>
                 </ol>
+
+                <div class="inspector" id="inspector" data-animate>
+                    <div class="inspector__head">
+                        <span class="icon-tile icon-tile--accent" aria-hidden="true"><span class="material-symbols-outlined">qr_code_scanner</span></span>
+                        <div>
+                            <h3>Simulador visual: así lees una URL antes de abrirla</h3>
+                            <p>Elige un escenario y observa qué muestra la cámara de tu celular y cuál es el <strong>dominio real</strong> que controla la página.</p>
+                        </div>
+                    </div>
+
+                    <div class="inspector__tabs" role="tablist" aria-label="Escenarios de vista previa QR">
+                        <button type="button" class="inspector__tab is-active" role="tab" aria-selected="true" data-scenario="legit">Oficial (Banco)</button>
+                        <button type="button" class="inspector__tab" role="tab" aria-selected="false" data-scenario="subdomain">Subdominio falso</button>
+                        <button type="button" class="inspector__tab" role="tab" aria-selected="false" data-scenario="typosquat">Letra cambiada</button>
+                        <button type="button" class="inspector__tab" role="tab" aria-selected="false" data-scenario="shortener">Acortador oculto</button>
+                    </div>
+
+                    <div class="inspector__stage">
+                        <div class="phone-preview" aria-hidden="true">
+                            <div class="phone-preview__notch"></div>
+                            <div class="phone-preview__viewfinder">
+                                <span class="phone-preview__cam-label">CÁMARA · QR DETECTADO</span>
+                                <div class="qr-frame">
+                                    <span class="qr-frame__corner qr-frame__corner--tl"></span>
+                                    <span class="qr-frame__corner qr-frame__corner--tr"></span>
+                                    <span class="qr-frame__corner qr-frame__corner--bl"></span>
+                                    <span class="qr-frame__corner qr-frame__corner--br"></span>
+                                    <svg class="qr-frame__svg" id="simQrSvg" viewBox="0 0 25 25" shape-rendering="crispEdges" fill="currentColor"></svg>
+                                </div>
+                                <div class="qr-banner">
+                                    <span class="material-symbols-outlined">qr_code_scanner</span>
+                                    <span class="qr-banner__url" id="simBannerUrl"></span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="anatomy" aria-live="polite">
+                            <div class="anatomy__verdict" id="simVerdict"></div>
+                            <div class="anatomy__url" id="simUrlParts"></div>
+                            <dl class="anatomy__legend" id="simLegend"></dl>
+                        </div>
+                    </div>
+                </div>
             </div>
         </section>
 
