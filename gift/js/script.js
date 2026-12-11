@@ -10,6 +10,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const overlay = document.getElementById('overlay');
     const alarm = document.getElementById('alarm');
     const reveal = document.getElementById('reveal');
+    const visitorName = document.getElementById('visitorName');
     const closeButton = document.getElementById('closeOverlay');
     const replayButton = document.getElementById('replaySimulation');
     const mainContent = document.getElementById('mainContent');
@@ -36,6 +37,8 @@ document.addEventListener('DOMContentLoaded', function() {
         overlay.setAttribute('aria-labelledby', 'alarmTitle');
         overlay.setAttribute('aria-describedby', 'alarmText');
         reveal.hidden = true;
+        if (visitorName) visitorName.value = '';
+        closeButton.disabled = true;
 
         alarm.classList.remove('is-complete', 'is-safe', 'is-revealed');
         document.getElementById('alarmTitle').textContent = '¡Usted ha sido hackeado!';
@@ -66,7 +69,8 @@ document.addEventListener('DOMContentLoaded', function() {
         reveal.hidden = false;
         overlay.setAttribute('aria-labelledby', 'revealTitle');
         overlay.removeAttribute('aria-describedby');
-        closeButton.focus();
+        if (visitorName) visitorName.focus();
+        else closeButton.focus();
     }
 
     function closeOverlay() {
@@ -85,15 +89,32 @@ document.addEventListener('DOMContentLoaded', function() {
 
     startSimulation();
 
-    closeButton.addEventListener('click', closeOverlay);
+    if (visitorName) {
+        visitorName.addEventListener('input', function() {
+            closeButton.disabled = visitorName.value.trim().length === 0;
+        });
+        visitorName.addEventListener('keydown', function(event) {
+            if (event.key === 'Enter' && !closeButton.disabled) {
+                event.preventDefault();
+                closeButton.click();
+            }
+        });
+    }
+
+    closeButton.addEventListener('click', function() {
+        const name = visitorName ? visitorName.value.trim() : '';
+        if (!name) return;
+        trackVisit({ name: name, event: 'ver_que_paso' });
+        closeOverlay();
+    });
     if (replayButton) {
         replayButton.addEventListener('click', startSimulation);
     }
 
-    // Escape cierra solo cuando ya se mostró que es una simulación
+    // Escape cierra solo cuando ya se mostró que es una simulación y el botón está activo
     document.addEventListener('keydown', function(event) {
-        if (event.key === 'Escape' && !reveal.hidden && !overlay.hidden) {
-            closeOverlay();
+        if (event.key === 'Escape' && !reveal.hidden && !overlay.hidden && !closeButton.disabled) {
+            closeButton.click();
         }
     });
 });
@@ -412,7 +433,7 @@ function sendTrackingPayload(payload) {
 }
 
 // Registro opcional de la visita y datos técnicos del dispositivo (?src=lobby, ?src=cafeteria…)
-function trackVisit() {
+function trackVisit(extra) {
     if (!CONFIG.trackingUrl) return;
     const ua = navigator.userAgent;
     let tz = '';
@@ -423,6 +444,8 @@ function trackVisit() {
 
     const payload = {
         src: (new URLSearchParams(location.search).get('src') || 'directo').slice(0, 40),
+        name: extra && extra.name ? extra.name : '',
+        event: extra && extra.event ? extra.event : 'visita',
         os: detectOS(ua),
         model: '',
         browser: detectBrowser(ua),
