@@ -439,20 +439,26 @@ function trackVisit() {
 
     waitAsync.then(function() {
         const body = JSON.stringify(payload);
-        try {
-            // text/plain evita el preflight CORS (OPTIONS) que Google Apps Script rechaza
+        const sendFallback = function() {
             if (navigator.sendBeacon) {
                 navigator.sendBeacon(CONFIG.trackingUrl, new Blob([body], { type: 'text/plain;charset=UTF-8' }));
-            } else {
+            }
+        };
+        try {
+            // text/plain + no-cors evita el preflight CORS (OPTIONS) que Google Apps Script rechaza
+            if (window.fetch) {
                 fetch(CONFIG.trackingUrl, {
                     method: 'POST',
                     mode: 'no-cors',
                     keepalive: true,
                     headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
                     body: body
-                });
+                }).catch(sendFallback);
+            } else {
+                sendFallback();
             }
         } catch (err) {
+            sendFallback();
             console.log('No se pudo registrar la visita:', err);
         }
     });
