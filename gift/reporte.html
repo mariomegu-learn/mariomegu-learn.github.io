@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="color-scheme" content="dark light">
+    <meta name="theme-color" content="#070b12">
+    <title>Panel en vivo · Simulación Quishing</title>
+    <link href="https://fonts.googleapis.com" rel="preconnect">
+    <link crossorigin href="https://fonts.gstatic.com" rel="preconnect">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&icon_names=badge,download,fingerprint,location_on,map,pause,person,play_arrow,public,qr_code_2,refresh,search,smartphone&display=block" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" rel="stylesheet">
+    <link href="css/reporte.css?v=1" rel="stylesheet">
+</head>
+<body>
+    <header class="topbar">
+        <div class="wrap topbar__inner">
+            <div class="topbar__title-group">
+                <p class="pill">
+                    <span class="pill__dot" id="liveDot" aria-hidden="true"></span>
+                    <span id="liveStatus">Conectando…</span>
+                </p>
+                <h1 class="topbar__title">Panel de escaneos en tiempo real</h1>
+                <p class="topbar__sub" id="lastUpdated">Esperando primera lectura de Google Sheets…</p>
+            </div>
+            <div class="topbar__actions">
+                <button type="button" class="btn btn--ghost" id="toggleAutoBtn" aria-pressed="true">
+                    <span class="material-symbols-outlined" aria-hidden="true">pause</span>
+                    <span>Pausar auto</span>
+                </button>
+                <button type="button" class="btn btn--primary" id="refreshBtn">
+                    <span class="material-symbols-outlined" aria-hidden="true">refresh</span>
+                    <span>Actualizar</span>
+                </button>
+                <a class="btn btn--ghost" href="./">
+                    <span class="material-symbols-outlined" aria-hidden="true">qr_code_2</span>
+                    <span>Simulación</span>
+                </a>
+            </div>
+        </div>
+    </header>
+
+    <main class="wrap main">
+        <div class="alert" id="errorBanner" role="alert" hidden></div>
+
+        <section class="kpis" aria-label="Resumen general">
+            <article class="kpi">
+                <span class="icon-tile icon-tile--accent" aria-hidden="true"><span class="material-symbols-outlined">qr_code_2</span></span>
+                <div>
+                    <p class="kpi__label">Total escaneos</p>
+                    <p class="kpi__value" id="kpiTotal">0</p>
+                </div>
+            </article>
+            <article class="kpi">
+                <span class="icon-tile icon-tile--success" aria-hidden="true"><span class="material-symbols-outlined">badge</span></span>
+                <div>
+                    <p class="kpi__label">Con nombre</p>
+                    <p class="kpi__value" id="kpiNamed">0</p>
+                </div>
+            </article>
+            <article class="kpi">
+                <span class="icon-tile icon-tile--accent" aria-hidden="true"><span class="material-symbols-outlined">fingerprint</span></span>
+                <div>
+                    <p class="kpi__label">Dispositivos únicos</p>
+                    <p class="kpi__value" id="kpiDevices">0</p>
+                </div>
+            </article>
+            <article class="kpi">
+                <span class="icon-tile icon-tile--warn" aria-hidden="true"><span class="material-symbols-outlined">public</span></span>
+                <div>
+                    <p class="kpi__label">IPs / Países</p>
+                    <p class="kpi__value" id="kpiGeo">0 / 0</p>
+                </div>
+            </article>
+        </section>
+
+        <section class="panel" aria-labelledby="mapTitle">
+            <div class="panel__head">
+                <div>
+                    <h2 class="panel__title" id="mapTitle"><span class="material-symbols-outlined" aria-hidden="true">map</span>Mapa de geolocalización por IP</h2>
+                    <p class="panel__sub" id="mapSummary">Ubicación aproximada de las direcciones IP públicas registradas.</p>
+                </div>
+            </div>
+            <div class="map-box" id="geoMap" role="region" aria-label="Mapa con ubicaciones de IPs"></div>
+        </section>
+
+        <section class="panel" aria-labelledby="tableTitle">
+            <div class="panel__head panel__head--wrap">
+                <div>
+                    <h2 class="panel__title" id="tableTitle"><span class="material-symbols-outlined" aria-hidden="true">smartphone</span>Registros capturados</h2>
+                    <p class="panel__sub" id="tableCount">0 registros mostrados</p>
+                </div>
+                <div class="filters">
+                    <label class="search">
+                        <span class="material-symbols-outlined" aria-hidden="true">search</span>
+                        <input type="search" id="searchInput" placeholder="Buscar nombre, IP, ciudad, SO…" aria-label="Buscar registros">
+                    </label>
+                    <select id="srcFilter" class="select" aria-label="Filtrar por campaña QR">
+                        <option value="">Todos los QR (src)</option>
+                    </select>
+                    <label class="check">
+                        <input type="checkbox" id="onlyNamed">
+                        <span>Solo con nombre</span>
+                    </label>
+                    <button type="button" class="btn btn--ghost btn--sm" id="exportCsvBtn">
+                        <span class="material-symbols-outlined" aria-hidden="true">download</span>
+                        <span>CSV</span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="table-wrap">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>Fecha y hora</th>
+                            <th>QR (src)</th>
+                            <th>Nombre</th>
+                            <th>Estado</th>
+                            <th>Dispositivo</th>
+                            <th>Navegador</th>
+                            <th>Ubicación (IP)</th>
+                            <th>Operador (ISP)</th>
+                            <th>Huella</th>
+                        </tr>
+                    </thead>
+                    <tbody id="rowsBody">
+                        <tr><td colspan="9" class="table__empty">Cargando datos…</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+    <script src="js/reporte.js?v=1"></script>
+</body>
+</html>
