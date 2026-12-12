@@ -8,6 +8,7 @@ let autoRefresh = true;
 let refreshTimer = null;
 let geoMap = null;
 let markersLayer = null;
+let lastBoundsKey = '';
 const geoCache = loadGeoCache();
 
 document.addEventListener('DOMContentLoaded', function() {
@@ -266,9 +267,10 @@ function lookupIp(ip) {
 
 function updateMap() {
     if (!geoMap || !markersLayer) return;
+    geoMap.invalidateSize();
 
     const gpsRows = allRows.filter(function(r) {
-        return r.lat && r.lon && !isNaN(parseFloat(r.lat)) && !isNaN(parseFloat(r.lon));
+        return r.lat !== '' && r.lon !== '' && r.lat != null && r.lon != null && !isNaN(parseFloat(r.lat)) && !isNaN(parseFloat(r.lon));
     });
 
     const byIp = {};
@@ -298,16 +300,12 @@ function updateMap() {
         return;
     }
 
-    // Limita consultas nuevas por ciclo para respetar límites gratuitos de la API
-    const toResolve = ips.slice(0, 25);
-    Promise.all(toResolve.map(function(ip) {
-        return lookupIp(ip).then(function(pos) { return { info: byIp[ip], pos: pos }; });
-    })).then(function(results) {
+    function drawPoints(ipResults) {
         markersLayer.clearLayers();
         const bounds = [];
         let plotted = 0;
 
-        results.forEach(function(item) {
+        ipResults.forEach(function(item) {
             if (!item.pos) return;
             plotted++;
             const latLng = [item.pos.lat, item.pos.lon];
@@ -372,13 +370,30 @@ function updateMap() {
             }).bindPopup(popup).addTo(markersLayer);
         });
 
-        if (bounds.length === 1) {
-            geoMap.setView(bounds[0], 14);
-        } else if (bounds.length > 1) {
-            geoMap.fitBounds(bounds, { padding: [36, 36], maxZoom: 15 });
+        const boundsKey = bounds.map(function(b) { return b[0].toFixed(4) + ',' + b[1].toFixed(4); }).join('|');
+        if (bounds.length && boundsKey !== lastBoundsKey) {
+            lastBoundsKey = boundsKey;
+            if (bounds.length === 1) {
+                geoMap.setView(bounds[0], 14);
+            } else {
+                geoMap.fitBounds(bounds, { padding: [36, 36], maxZoom: 15 });
+            }
         }
         summary.textContent = plotted + ' IPs y ' + gpsRows.length + ' ubicaciones GPS exactas en el mapa (rojo = GPS exacto, verde = con nombre, azul = solo IP).';
+    }
+
+    // Dibuja de inmediato los puntos GPS (y las IPs que ya estén en caché) sin esperar la red
+    const cachedIpResults = ips.slice(0, 25).map(function(ip) {
+        return { info: byIp[ip], pos: geoCache[ip] || null };
     });
+    drawPoints(cachedIpResults);
+
+    const pendingIps = ips.slice(0, 25).filter(function(ip) { return !geoCache[ip]; });
+    if (!pendingIps.length) return;
+
+    Promise.all(ips.slice(0, 25).map(function(ip) {
+        return lookupIp(ip).then(function(pos) { return { info: byIp[ip], pos: pos }; });
+    })).then(drawPoints);
 }
 
 function exportCsv() {
