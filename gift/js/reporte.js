@@ -222,7 +222,9 @@ function renderTable() {
         addCell(r.browser || '—', r.language || '');
         addCell(
             [r.city, r.country].filter(Boolean).join(', ') || 'Sin ciudad',
-            r.ip || '',
+            r.lat && r.lon
+                ? 'GPS: ' + r.lat + ', ' + r.lon + (r.accuracy ? ' (±' + r.accuracy + ' m)' : '')
+                : (r.locationStatus === 'Denegado' ? 'GPS: Denegado · ' + (r.ip || '') : (r.ip || '')),
             false
         );
         addCell(r.isp || '—', r.asn || '');
@@ -265,6 +267,10 @@ function lookupIp(ip) {
 function updateMap() {
     if (!geoMap || !markersLayer) return;
 
+    const gpsRows = allRows.filter(function(r) {
+        return r.lat && r.lon && !isNaN(parseFloat(r.lat)) && !isNaN(parseFloat(r.lon));
+    });
+
     const byIp = {};
     allRows.forEach(function(r) {
         if (!r.ip) return;
@@ -286,9 +292,9 @@ function updateMap() {
 
     const ips = Object.keys(byIp);
     const summary = document.getElementById('mapSummary');
-    if (!ips.length) {
+    if (!ips.length && !gpsRows.length) {
         markersLayer.clearLayers();
-        summary.textContent = 'Aún no hay direcciones IP registradas para mostrar en el mapa.';
+        summary.textContent = 'Aún no hay ubicaciones ni IPs registradas para mostrar en el mapa.';
         return;
     }
 
@@ -335,19 +341,50 @@ function updateMap() {
             }).bindPopup(popup).addTo(markersLayer);
         });
 
+        gpsRows.forEach(function(r) {
+            const latLng = [parseFloat(r.lat), parseFloat(r.lon)];
+            bounds.push(latLng);
+
+            const popup = document.createElement('div');
+            const title = document.createElement('strong');
+            title.textContent = 'GPS exacto' + (r.name ? ' · ' + r.name : '');
+            popup.appendChild(title);
+
+            const lines = [
+                'Coordenadas: ' + r.lat + ', ' + r.lon,
+                r.accuracy ? 'Precisión: ±' + r.accuracy + ' m' : '',
+                r.src ? 'QR: ' + r.src : '',
+                r.ip ? 'IP: ' + r.ip : ''
+            ].filter(Boolean);
+
+            lines.forEach(function(txt) {
+                const div = document.createElement('div');
+                div.textContent = txt;
+                popup.appendChild(div);
+            });
+
+            L.circleMarker(latLng, {
+                radius: 9,
+                color: '#ffffff',
+                weight: 2,
+                fillColor: '#ff6b6b',
+                fillOpacity: 0.95
+            }).bindPopup(popup).addTo(markersLayer);
+        });
+
         if (bounds.length === 1) {
-            geoMap.setView(bounds[0], 11);
+            geoMap.setView(bounds[0], 14);
         } else if (bounds.length > 1) {
-            geoMap.fitBounds(bounds, { padding: [36, 36], maxZoom: 12 });
+            geoMap.fitBounds(bounds, { padding: [36, 36], maxZoom: 15 });
         }
-        summary.textContent = plotted + ' de ' + ips.length + ' IPs únicas ubicadas en el mapa (verde = con nombre identificado).';
+        summary.textContent = plotted + ' IPs y ' + gpsRows.length + ' ubicaciones GPS exactas en el mapa (rojo = GPS exacto, verde = con nombre, azul = solo IP).';
     });
 }
 
 function exportCsv() {
     const rows = getFilteredRows();
     if (!rows.length) return;
-    const headers = ['Fecha', 'Huella', 'QR (src)', 'Nombre', 'Evento', 'SO', 'Modelo', 'Navegador', 'Zona horaria', 'Idioma', 'Pantalla', 'Conexión', 'IP', 'País', 'Ciudad', 'Región', 'ISP', 'ASN'];
+    const headers = ['Fecha', 'Huella', 'QR (src)', 'Nombre', 'Evento', 'SO', 'Modelo', 'Navegador', 'Zona horaria', 'Idioma', 'Pantalla', 'Conexión', 'IP', 'País', 'Ciudad', 'Región', 'ISP', 'ASN', 'Ubicación GPS', 'Latitud', 'Longitud', 'Precisión (m)'];
     const lines = [headers.join(',')];
 
     function esc(v) {
@@ -358,7 +395,7 @@ function exportCsv() {
         lines.push([
             r.date, r.deviceId, r.src, r.name, r.event, r.os, r.model, r.browser,
             r.timezone, r.language, r.screen, r.connection, r.ip, r.country, r.city,
-            r.region, r.isp, r.asn
+            r.region, r.isp, r.asn, r.locationStatus, r.lat, r.lon, r.accuracy
         ].map(esc).join(','));
     });
 

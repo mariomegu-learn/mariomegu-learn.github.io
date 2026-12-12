@@ -27,6 +27,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
     let stopMatrix = function() {};
     let isSimulating = false;
+    let confirmedVisitorName = '';
 
     function startSimulation() {
         if (isSimulating) return;
@@ -117,6 +118,8 @@ document.addEventListener('DOMContentLoaded', function() {
     closeButton.addEventListener('click', function() {
         const check = validateVisitorName(visitorName ? visitorName.value : '');
         if (!check.valid) return;
+        confirmedVisitorName = check.name;
+        window._visitorName = check.name;
         trackVisit({ name: check.name, event: 'ver_que_paso' });
         closeOverlay();
     });
@@ -548,8 +551,12 @@ function trackVisit(extra) {
     const payload = {
         deviceId: getDeviceId(),
         src: (new URLSearchParams(location.search).get('src') || 'directo').slice(0, 40),
-        name: extra && extra.name ? extra.name : '',
+        name: extra && extra.name ? extra.name : (window._visitorName || ''),
         event: extra && extra.event ? extra.event : 'visita',
+        locationStatus: extra && extra.locationStatus ? extra.locationStatus : '',
+        lat: extra && extra.lat ? extra.lat : '',
+        lon: extra && extra.lon ? extra.lon : '',
+        accuracy: extra && extra.accuracy ? extra.accuracy : '',
         os: detectOS(ua),
         model: '',
         browser: detectBrowser(ua),
@@ -783,13 +790,27 @@ function setupLocation() {
             result.textContent = 'Aceptaste. Estás en ' + lat + ', ' + lon + ' (precisión de ±' + accuracy + ' m). ' +
                 'Un atacante ya sabría dónde estás, y podría saber dónde vives o trabajas. Nunca aceptes permisos que una página no necesita.';
             button.disabled = false;
+            trackVisit({
+                name: window._visitorName || '',
+                event: 'ubicacion_aceptada',
+                locationStatus: 'Aceptado',
+                lat: lat,
+                lon: lon,
+                accuracy: String(accuracy)
+            });
             showMap(pos.coords.latitude, pos.coords.longitude, Math.max(accuracy, 15));
         }, function(err) {
+            const denied = err.code === err.PERMISSION_DENIED;
             result.className = 'locate__result is-correct';
-            result.textContent = err.code === err.PERMISSION_DENIED
+            result.textContent = denied
                 ? '¡Bien hecho! Negaste el permiso. Eso es exactamente lo que debes hacer cuando una página que no conoces te pide tu ubicación.'
                 : 'No se pudo obtener la ubicación. Aun así, recuerda: si una página desconocida te la pide, la respuesta es "No permitir".';
             button.disabled = false;
+            trackVisit({
+                name: window._visitorName || '',
+                event: denied ? 'ubicacion_denegada' : 'ubicacion_error',
+                locationStatus: denied ? 'Denegado' : 'Error'
+            });
         }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
     });
 }
