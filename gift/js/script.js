@@ -423,12 +423,18 @@ function applyConfig() {
 
 const INVALID_NAMES = new Set([
     'test', 'testing', 'prueba', 'pruebas', 'admin', 'administrator', 'administrador',
-    'root', 'user', 'usuario', 'guest', 'invitado', 'demo', 'ejemplo', 'example',
-    'nombre', 'name', 'anonimo', 'anonymous', 'null', 'undefined', 'none', 'ninguno',
+    'root', 'user', 'usuario', 'guest', 'invitado', 'invitada', 'demo', 'ejemplo', 'example',
+    'nombre', 'name', 'anonimo', 'anonima', 'anonymous', 'null', 'undefined', 'none', 'ninguno',
     'nadie', 'na', 'asdf', 'asd', 'qwer', 'qwert', 'qwerty', 'zxcv', 'zxc', 'abcd', 'abc', 'xyz',
     'fake', 'falso', 'mentira', 'spam', 'bot', 'hacker', 'hack', 'fulano',
     'fulanito', 'mengano', 'sutano', 'pepito', 'juanito', 'xxx', 'jajaja',
-    'jaja', 'hehe', 'lol', 'ok', 'hola', 'hello', 'si', 'no', 'yo'
+    'jaja', 'hehe', 'lol', 'ok', 'hola', 'hello', 'si', 'no', 'yo',
+    'web', 'internet', 'browser', 'navegador', 'celular', 'movil', 'phone', 'laptop',
+    'pc', 'computador', 'equipo', 'dispositivo', 'sistema', 'link', 'enlace', 'url',
+    'pagina', 'sitio', 'localhost', 'local', 'dev', 'prod', 'staging', 'cliente',
+    'client', 'server', 'servidor', 'desconocido', 'desconocida', 'unknown', 'nobody',
+    'someone', 'alguien', 'persona', 'empresa', 'oficina', 'trabajo', 'seguridad',
+    'soporte', 'support'
 ]);
 
 const VALID_SPANISH_CLUSTERS = /(ndr|nsc|nst|str|ngr|lfr|ntr|mbr|mpr|mpl|nfr|scr|rqu)/i;
