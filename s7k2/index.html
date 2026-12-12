@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="color-scheme" content="dark light">
+    <meta name="theme-color" content="#03060d">
+    <title>SOC Telemetry · Quishing Command Center</title>
+    <link href="https://fonts.googleapis.com" rel="preconnect">
+    <link crossorigin href="https://fonts.gstatic.com" rel="preconnect">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&icon_names=analytics,badge,bolt,close,content_copy,devices,download,fingerprint,gps_fixed,info,laptop_mac,location_on,map,my_location,pause,play_arrow,public,qr_code_2,radar,refresh,search,shield,smartphone,trending_up&display=block" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" rel="stylesheet">
+    <link href="css/s7k2.css?v=5" rel="stylesheet">
+</head>
+<body>
+    <div class="bg-aurora" aria-hidden="true"></div>
+    <div class="bg-dots" aria-hidden="true"></div>
+
+    <header class="topbar">
+        <div class="wrap topbar__inner">
+            <div class="topbar__brand">
+                <div class="brand-mark" aria-hidden="true">
+                    <span class="material-symbols-outlined">shield</span>
+                </div>
+                <div>
+                    <div class="topbar__meta">
+                        <span class="hud-pill">
+                            <span class="pill__dot" id="liveDot" aria-hidden="true"></span>
+                            <span id="liveStatus">Conectando…</span>
+                        </span>
+                        <span class="hud-pill hud-pill--muted" id="lastUpdated">Sincronizando…</span>
+                        <span class="hud-pill hud-pill--risk" id="riskPill">Exposición: —</span>
+                    </div>
+                    <h1 class="topbar__title">Quishing <span class="gradient-text">Command Center</span></h1>
+                </div>
+            </div>
+
+            <div class="topbar__actions">
+                <button type="button" class="btn btn--glass" id="copySummaryBtn" title="Copiar resumen ejecutivo">
+                    <span class="material-symbols-outlined" aria-hidden="true">content_copy</span>
+                    <span>Resumen</span>
+                </button>
+                <button type="button" class="btn btn--glass" id="toggleAutoBtn" aria-pressed="true">
+                    <span class="material-symbols-outlined" aria-hidden="true">pause</span>
+                    <span>Pausar</span>
+                </button>
+                <button type="button" class="btn btn--primary" id="refreshBtn">
+                    <span class="material-symbols-outlined" aria-hidden="true">refresh</span>
+                    <span>Actualizar</span>
+                </button>
+                <a class="btn btn--glass" href="../gift/">
+                    <span class="material-symbols-outlined" aria-hidden="true">qr_code_2</span>
+                    <span>Ir al QR</span>
+                </a>
+            </div>
+        </div>
+    </header>
+
+    <main class="wrap main">
+        <div class="alert" id="errorBanner" role="alert" hidden></div>
+
+        <!-- Stage 1: Mapa Táctico Full-Width con HUD flotante -->
+        <section class="tactical-stage" aria-label="Mapa táctico y telemetría">
+            <div class="map-hud map-hud--top">
+                <div class="map-hud__info">
+                    <span class="material-symbols-outlined" aria-hidden="true">map</span>
+                    <div>
+                        <h2 class="map-hud__title">Mapa de telemetría en vivo</h2>
+                        <p class="map-hud__sub" id="mapSummary">Ubicación aproximada por IP y GPS exacto autorizado.</p>
+                    </div>
+                </div>
+                <div class="map-hud__controls">
+                    <div class="legend" aria-hidden="true">
+                        <span class="legend__item"><i class="dot dot--gps"></i>GPS exacto</span>
+                        <span class="legend__item"><i class="dot dot--named"></i>Con nombre</span>
+                        <span class="legend__item"><i class="dot dot--ip"></i>Solo IP</span>
+                    </div>
+                    <button type="button" class="btn btn--glass btn--sm" id="fitMapBtn" title="Centrar todos los puntos">
+                        <span class="material-symbols-outlined" aria-hidden="true">my_location</span>
+                        <span>Centrar</span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="map-canvas" id="geoMap" role="region" aria-label="Mapa con ubicaciones de IPs y GPS"></div>
+
+            <div class="kpi-dock" aria-label="Métricas clave">
+                <article class="kpi kpi--sky">
+                    <div class="kpi__icon"><span class="material-symbols-outlined" aria-hidden="true">radar</span></div>
+                    <div class="kpi__body">
+                        <span class="kpi__label">Escaneos</span>
+                        <strong class="kpi__value" id="kpiTotal">0</strong>
+                        <span class="kpi__sub" id="kpiTotalSub">0 QR activos</span>
+                    </div>
+                </article>
+                <article class="kpi kpi--emerald">
+                    <div class="kpi__icon"><span class="material-symbols-outlined" aria-hidden="true">badge</span></div>
+                    <div class="kpi__body">
+                        <span class="kpi__label">Identificados</span>
+                        <strong class="kpi__value" id="kpiNamed">0</strong>
+                        <span class="kpi__sub" id="kpiNamedSub">0% con nombre</span>
+                    </div>
+                </article>
+                <article class="kpi kpi--violet">
+                    <div class="kpi__icon"><span class="material-symbols-outlined" aria-hidden="true">fingerprint</span></div>
+                    <div class="kpi__body">
+                        <span class="kpi__label">Dispositivos</span>
+                        <strong class="kpi__value" id="kpiDevices">0</strong>
+                        <span class="kpi__sub" id="kpiDevicesSub">Huellas únicas</span>
+                    </div>
+                </article>
+                <article class="kpi kpi--amber">
+                    <div class="kpi__icon"><span class="material-symbols-outlined" aria-hidden="true">public</span></div>
+                    <div class="kpi__body">
+                        <span class="kpi__label">IPs / Países</span>
+                        <strong class="kpi__value" id="kpiGeo">0 / 0</strong>
+                        <span class="kpi__sub" id="kpiGeoSub">0 GPS exactos</span>
+                    </div>
+                </article>
+            </div>
+        </section>
+
+        <!-- Stage 2: Analítica de 3 columnas (Gauge + Vectores + Stream) -->
+        <section class="intel-grid" aria-label="Inteligencia de campaña">
+            <article class="glass-card" aria-labelledby="funnelTitle">
+                <div class="card__head">
+                    <div>
+                        <p class="card__eyebrow">CONVERSIÓN</p>
+                        <h2 class="card__title" id="funnelTitle"><span class="material-symbols-outlined" aria-hidden="true">trending_up</span>Embudo de exposición</h2>
+                    </div>
+                    <div class="gauge" aria-label="Porcentaje identificado">
+                        <svg viewBox="0 0 64 64" class="gauge__svg">
+                            <circle cx="32" cy="32" r="26" class="gauge__track"></circle>
+                            <circle cx="32" cy="32" r="26" class="gauge__arc" id="gaugeArc"></circle>
+                        </svg>
+                        <span class="gauge__val" id="gaugePct">0%</span>
+                    </div>
+                </div>
+                <div class="funnel" id="funnelBox"></div>
+            </article>
+
+            <article class="glass-card" aria-labelledby="srcChartTitle">
+                <div class="card__head">
+                    <div>
+                        <p class="card__eyebrow">VECTORES &amp; PLATAFORMAS</p>
+                        <h2 class="card__title" id="srcChartTitle"><span class="material-symbols-outlined" aria-hidden="true">analytics</span>Top QR y Sistemas</h2>
+                    </div>
+                    <span class="card__hint" id="deviceSplitLabel">Móvil 0% · PC 0%</span>
+                </div>
+                <div class="split-meter" id="deviceSplit"></div>
+                <div class="bars" id="srcBars">
+                    <p class="bars__empty">Sin datos aún</p>
+                </div>
+                <div class="bars bars--compact" id="osBars"></div>
+            </article>
+
+            <article class="glass-card" aria-labelledby="feedTitle">
+                <div class="card__head">
+                    <div>
+                        <p class="card__eyebrow">STREAM EN VIVO</p>
+                        <h2 class="card__title" id="feedTitle"><span class="material-symbols-outlined" aria-hidden="true">bolt</span>Actividad reciente</h2>
+                    </div>
+                    <span class="card__hint">Clic para ubicar</span>
+                </div>
+                <ul class="feed" id="activityFeed">
+                    <li class="feed__empty">Esperando eventos…</li>
+                </ul>
+            </article>
+        </section>
+
+        <!-- Stage 3: Bóveda de registros -->
+        <section class="glass-card" aria-labelledby="tableTitle">
+            <div class="card__head card__head--wrap">
+                <div>
+                    <p class="card__eyebrow">TELEMETRÍA DETALLADA</p>
+                    <h2 class="card__title" id="tableTitle"><span class="material-symbols-outlined" aria-hidden="true">smartphone</span>Registros capturados <span class="count-chip" id="tableCount">0</span></h2>
+                </div>
+                <div class="filters">
+                    <label class="search">
+                        <span class="material-symbols-outlined" aria-hidden="true">search</span>
+                        <input type="search" id="searchInput" placeholder="Buscar nombre, IP, ciudad, SO…" aria-label="Buscar registros">
+                    </label>
+                    <select id="srcFilter" class="select" aria-label="Filtrar por campaña QR">
+                        <option value="">Todos los QR (src)</option>
+                    </select>
+                    <label class="check">
+                        <input type="checkbox" id="onlyNamed">
+                        <span>Solo con nombre</span>
+                    </label>
+                    <button type="button" class="btn btn--glass btn--sm" id="exportCsvBtn">
+                        <span class="material-symbols-outlined" aria-hidden="true">download</span>
+                        <span>Exportar CSV</span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="table-wrap">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>Participante</th>
+                            <th>QR (src)</th>
+                            <th>Estado</th>
+                            <th>Dispositivo</th>
+                            <th>Navegador</th>
+                            <th>Ubicación (IP / GPS)</th>
+                            <th>Operador (ISP)</th>
+                            <th>Fecha</th>
+                            <th>Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody id="rowsBody">
+                        <tr><td colspan="9" class="table__empty">Cargando datos…</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+    <dialog class="modal" id="detailModal" aria-labelledby="detailTitle">
+        <div class="modal__head">
+            <div>
+                <p class="modal__eyebrow">Inspección completa del dispositivo</p>
+                <h2 class="modal__title" id="detailTitle">Registro</h2>
+            </div>
+            <button type="button" class="icon-btn" id="closeDetailBtn" aria-label="Cerrar detalle">
+                <span class="material-symbols-outlined" aria-hidden="true">close</span>
+            </button>
+        </div>
+        <dl class="detail-grid" id="detailGrid"></dl>
+    </dialog>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+    <script src="js/s7k2.js?v=6"></script>
+</body>
+</html>
