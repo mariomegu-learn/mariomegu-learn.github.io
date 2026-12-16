@@ -1516,6 +1516,21 @@
     drawWheel();
   });
 
+  // Initialize fluid splash cursor if supported and motion is allowed
+  if (
+    typeof SplashCursor === "function" &&
+    !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  ) {
+    try {
+      new SplashCursor({
+        SPLAT_RADIUS: 0.18,
+        DENSITY_DISSIPATION: 3.8
+      });
+    } catch {
+      // Ignore if WebGL is unavailable
+    }
+  }
+
   // Initialize history & sample list
   loadHistory();
   renderHistory();
