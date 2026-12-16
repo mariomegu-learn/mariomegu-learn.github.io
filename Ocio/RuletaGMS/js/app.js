@@ -28,8 +28,9 @@
   ];
 
   // State
-  let allParticipants = []; // { id, number (1..N), name, color, wonRank: number | null }
-  let winnersRanking = [];  // { rank, number, name, color }
+  let allParticipants = []; // { id, number (1..N), name, color, wonRank: number | null, onWheel: boolean }
+  let winnersRanking = [];  // { rank, number, name, color, isDiscard?: boolean }
+  let drawMode = "ranking"; // "ranking" | "third"
   let targetWinners = 1;
   let currentRotation = 0;
   let isSpinning = false;
@@ -63,11 +64,23 @@
   const winnerName = document.getElementById("winnerName");
   const winnerSub = document.getElementById("winnerSub");
 
+  const modeTabs = document.querySelectorAll(".mode-tab");
+  const rankingConfigWrap = document.getElementById("rankingConfigWrap");
+  const thirdModeHint = document.getElementById("thirdModeHint");
+  const rankingCardTitle = document.getElementById("rankingCardTitle");
+  const rankingModalTitle = document.getElementById("rankingModalTitle");
   const winnerCountBtns = document.querySelectorAll(".winner-count-btn");
   const chkAutoSpin = document.getElementById("chkAutoSpin");
 
   const rankingList = document.getElementById("rankingList");
   const btnCopyRanking = document.getElementById("btnCopyRanking");
+  const btnExpandRanking = document.getElementById("btnExpandRanking");
+  const rankingModal = document.getElementById("rankingModal");
+  const rankingModalList = document.getElementById("rankingModalList");
+  const rankingModalSubtitle = document.getElementById("rankingModalSubtitle");
+  const btnCloseRankingModal = document.getElementById("btnCloseRankingModal");
+  const btnModalCloseFooter = document.getElementById("btnModalCloseFooter");
+  const btnModalCopyRanking = document.getElementById("btnModalCopyRanking");
 
   const inputTabs = document.querySelectorAll(".input-tab");
   const panelPaste = document.getElementById("panelPaste");
@@ -369,18 +382,29 @@
     }
   }
 
+  function getRequiredSpins() {
+    return drawMode === "third" ? 3 : targetWinners;
+  }
+
   function spinWheel() {
     if (isSpinning) return;
     cancelAutoSpin();
 
     const activePool = getActivePool();
+    const requiredSpins = getRequiredSpins();
+
     if (activePool.length === 0) {
       showToast("No hay participantes disponibles en la ruleta.");
       return;
     }
 
-    if (winnersRanking.length >= targetWinners) {
-      showToast("Ya se completó el ranking. Reinicia para un nuevo sorteo.");
+    if (drawMode === "third" && winnersRanking.length === 0 && activePool.length < 3) {
+      showToast("Se necesitan al menos 3 participantes para la modalidad Gana el 3°.");
+      return;
+    }
+
+    if (winnersRanking.length >= requiredSpins) {
+      showToast("El sorteo ya finalizó. Reinicia para realizar uno nuevo.");
       return;
     }
 
@@ -388,6 +412,18 @@
     allParticipants.forEach((p) => {
       if (p.wonRank !== null) p.onWheel = false;
     });
+
+    // When drawing multiple spins (2..5 or Gana el 3°), shuffle participants automatically on every spin
+    if (requiredSpins > 1 && activePool.length > 1) {
+      for (let i = allParticipants.length - 1; i > 0; i--) {
+        const j = randomInt(i + 1);
+        [allParticipants[i], allParticipants[j]] = [allParticipants[j], allParticipants[i]];
+      }
+      allParticipants = assignColors(allParticipants);
+      namesTextarea.value = allParticipants.map((p) => p.name).join("\n");
+      renderParticipantsList();
+    }
+
     const pool = getWheelPool();
 
     ensureAudio();
@@ -447,6 +483,10 @@
 
   function handleWin(winner) {
     const rank = winnersRanking.length + 1;
+    const requiredSpins = getRequiredSpins();
+    const isThirdMode = drawMode === "third";
+    const isDiscard = isThirdMode && rank < 3;
+
     const targetObj = allParticipants.find((p) => p.id === winner.id);
     if (targetObj) {
       targetObj.wonRank = rank;
@@ -456,32 +496,52 @@
       rank,
       number: winner.number,
       name: winner.name,
-      color: winner.color
+      color: winner.color,
+      isDiscard
     });
 
-    // Show winner banner
-    winnerRankBadge.textContent = `${rank}° Lugar`;
+    // Show banner
     winnerNumber.textContent = `#${winner.number}`;
     winnerName.textContent = winner.name;
-    winnerSub.textContent =
-      winnersRanking.length >= targetWinners
-        ? "Sorteo de ranking completado"
-        : `Posicionado en el ${rank}° puesto del ranking`;
+
+    if (isThirdMode) {
+      if (isDiscard) {
+        winnerBanner.classList.add("discarded");
+        winnerRankBadge.textContent = `Intento ${rank} de 3 — Descartado`;
+        winnerSub.textContent = "No gana; queda fuera para el siguiente giro";
+        playTick();
+      } else {
+        winnerBanner.classList.remove("discarded");
+        winnerRankBadge.textContent = "¡GANADOR! (3° seleccionado)";
+        winnerSub.textContent = "Ganador oficial al tercer giro";
+        playWinChime();
+        launchConfetti();
+      }
+    } else {
+      winnerBanner.classList.remove("discarded");
+      winnerRankBadge.textContent = `${rank}° Lugar`;
+      winnerSub.textContent =
+        winnersRanking.length >= requiredSpins
+          ? "Sorteo de ranking completado"
+          : `Posicionado en el ${rank}° puesto del ranking`;
+      playWinChime();
+      launchConfetti();
+    }
     winnerBanner.classList.remove("hidden");
 
-    playWinChime();
-    launchConfetti();
     renderAll();
 
-    // Auto-continue if more winners are needed
+    // Auto-continue if more spins are needed
     const remainingPool = getActivePool();
     if (
-      winnersRanking.length < targetWinners &&
+      winnersRanking.length < requiredSpins &&
       remainingPool.length > 0 &&
       chkAutoSpin.checked
     ) {
       const nextRank = winnersRanking.length + 1;
-      drawStatusPill.textContent = `Preparando ${nextRank}° lugar…`;
+      drawStatusPill.textContent = isThirdMode
+        ? `Preparando giro ${nextRank} de 3…`
+        : `Preparando ${nextRank}° lugar…`;
       autoSpinTimer = setTimeout(() => {
         spinWheel();
       }, 1650);
@@ -602,7 +662,11 @@
       if (p.wonRank) {
         const tag = document.createElement("span");
         tag.className = "participant-won-tag";
-        tag.textContent = `${p.wonRank}° Lugar`;
+        if (drawMode === "third") {
+          tag.textContent = p.wonRank < 3 ? `Intento ${p.wonRank} (Desc.)` : "Ganador (3°)";
+        } else {
+          tag.textContent = `${p.wonRank}° Lugar`;
+        }
         li.appendChild(tag);
       }
 
@@ -612,36 +676,38 @@
     participantsList.appendChild(fragment);
   }
 
-  function renderRanking() {
-    rankingList.innerHTML = "";
-
-    if (winnersRanking.length === 0) {
-      btnCopyRanking.classList.add("hidden");
-      const li = document.createElement("li");
-      li.className = "ranking-empty";
-      li.textContent = "Gira la ruleta para generar el ranking de ganadores.";
-      rankingList.appendChild(li);
-      return;
-    }
-
-    btnCopyRanking.classList.remove("hidden");
+  function buildRankingFragment() {
     const fragment = document.createDocumentFragment();
 
     winnersRanking.forEach((w) => {
       const li = document.createElement("li");
-      li.className = "ranking-item";
+      let itemClass = "ranking-item";
+      if (drawMode === "third") {
+        itemClass += w.isDiscard ? " is-discarded" : " is-winner-highlight";
+      }
+      li.className = itemClass;
 
       const left = document.createElement("div");
       left.className = "ranking-item-left";
 
       const pos = document.createElement("span");
-      const posClass = w.rank <= 3 ? `pos-${w.rank}` : "pos-other";
-      pos.className = `rank-pos ${posClass}`;
-      pos.textContent = `${w.rank}°`;
+      if (drawMode === "third") {
+        pos.className = `rank-pos ${w.isDiscard ? "pos-discard" : "pos-winner"}`;
+        pos.textContent = w.isDiscard ? `${w.rank}°` : "3°";
+      } else {
+        const posClass = w.rank <= 3 ? `pos-${w.rank}` : "pos-other";
+        pos.className = `rank-pos ${posClass}`;
+        pos.textContent = `${w.rank}°`;
+      }
 
       const name = document.createElement("span");
       name.className = "rank-name";
-      name.textContent = w.name;
+      name.textContent =
+        drawMode === "third"
+          ? w.isDiscard
+            ? `${w.name} (Descartado)`
+            : `${w.name} — Ganador`
+          : w.name;
 
       const num = document.createElement("span");
       num.className = "rank-num";
@@ -652,18 +718,65 @@
       fragment.appendChild(li);
     });
 
-    rankingList.appendChild(fragment);
+    return fragment;
+  }
+
+  function renderRanking() {
+    rankingList.innerHTML = "";
+    rankingModalList.innerHTML = "";
+
+    const titleText = drawMode === "third" ? "Resultados (Gana el 3°)" : "Ranking de ganadores";
+    rankingCardTitle.textContent = titleText;
+    rankingModalTitle.textContent = titleText;
+
+    if (winnersRanking.length === 0) {
+      btnCopyRanking.classList.add("hidden");
+      btnExpandRanking.classList.add("hidden");
+      const li = document.createElement("li");
+      li.className = "ranking-empty";
+      li.textContent =
+        drawMode === "third"
+          ? "Gira la ruleta 3 veces: el 3° seleccionado será el ganador."
+          : "Gira la ruleta para generar el ranking de ganadores.";
+      rankingList.appendChild(li);
+      return;
+    }
+
+    btnCopyRanking.classList.remove("hidden");
+    btnExpandRanking.classList.remove("hidden");
+    const requiredSpins = getRequiredSpins();
+    rankingModalSubtitle.textContent =
+      drawMode === "third"
+        ? `Giro ${winnersRanking.length} de 3 • ${allParticipants.length} participantes`
+        : `${winnersRanking.length} de ${requiredSpins} ganador${requiredSpins === 1 ? "" : "es"} • ${allParticipants.length} participantes`;
+
+    rankingList.appendChild(buildRankingFragment());
+    rankingModalList.appendChild(buildRankingFragment());
   }
 
   function updateControlsState() {
     const pool = getActivePool();
     const drawn = winnersRanking.length;
-    const isFinished = drawn >= targetWinners || (allParticipants.length > 0 && pool.length === 0);
+    const requiredSpins = getRequiredSpins();
+    const isFinished = drawn >= requiredSpins || (allParticipants.length > 0 && pool.length === 0);
+
+    // Mode tabs visibility & lock
+    modeTabs.forEach((tab) => {
+      const active = tab.dataset.mode === drawMode;
+      tab.classList.toggle("active", active);
+      tab.setAttribute("aria-selected", String(active));
+      tab.disabled = isSpinning;
+    });
+    rankingConfigWrap.classList.toggle("hidden", drawMode === "third");
+    thirdModeHint.classList.toggle("hidden", drawMode !== "third");
 
     // Status pill
     drawStatusPill.classList.remove("spinning", "finished");
     if (isSpinning) {
-      drawStatusPill.textContent = `Sorteando ${drawn + 1}° lugar…`;
+      drawStatusPill.textContent =
+        drawMode === "third"
+          ? `Girando intento ${drawn + 1} de 3…`
+          : `Sorteando ${drawn + 1}° lugar…`;
       drawStatusPill.classList.add("spinning");
     } else if (isFinished && drawn > 0) {
       drawStatusPill.textContent = "Sorteo completado";
@@ -674,20 +787,29 @@
 
     // Round indicator
     if (allParticipants.length > 0) {
-      roundIndicator.textContent = `Ganadores: ${drawn} / ${targetWinners}`;
+      roundIndicator.textContent =
+        drawMode === "third"
+          ? `Giros: ${drawn} / 3`
+          : `Ganadores: ${drawn} / ${targetWinners}`;
     } else {
       roundIndicator.textContent = "";
     }
 
     // Spin buttons
-    const canSpin = !isSpinning && pool.length > 0 && drawn < targetWinners;
+    const canSpin =
+      !isSpinning &&
+      pool.length > 0 &&
+      drawn < requiredSpins &&
+      !(drawMode === "third" && drawn === 0 && pool.length < 3);
     btnSpin.disabled = !canSpin;
     wheelCenterBtn.disabled = !canSpin;
 
     if (isSpinning) {
       btnSpinText.textContent = "Girando…";
     } else if (isFinished && drawn > 0) {
-      btnSpinText.textContent = "Ranking completo";
+      btnSpinText.textContent = drawMode === "third" ? "Sorteo finalizado" : "Ranking completo";
+    } else if (drawMode === "third") {
+      btnSpinText.textContent = drawn > 0 ? `Girar intento ${drawn + 1} de 3` : "Sortear (Gana el 3°)";
     } else if (targetWinners > 1 && drawn > 0) {
       btnSpinText.textContent = `Girar para ${drawn + 1}° lugar`;
     } else if (targetWinners > 1) {
@@ -697,7 +819,27 @@
     }
 
     // Lock winner count buttons while drawing or mid-ranking
-    winnerCountBtns.forEach((btn) => {
+    modeTabs.forEach((tab) => {
+    tab.addEventListener("click", () => {
+      if (isSpinning) return;
+      const nextMode = tab.dataset.mode;
+      if (nextMode === drawMode) return;
+      cancelAutoSpin();
+      drawMode = nextMode;
+      winnersRanking = [];
+      allParticipants.forEach((p) => {
+        p.wonRank = null;
+        p.onWheel = true;
+      });
+      allParticipants.sort((a, b) => a.number - b.number);
+      allParticipants = assignColors(allParticipants);
+      namesTextarea.value = allParticipants.map((p) => p.name).join("\n");
+      winnerBanner.classList.add("hidden");
+      renderAll();
+    });
+  });
+
+  winnerCountBtns.forEach((btn) => {
       const val = Number(btn.dataset.count);
       btn.disabled = isSpinning || (drawn > 0 && val < drawn);
       btn.classList.toggle("active", val === targetWinners);
@@ -719,6 +861,9 @@
       p.wonRank = null;
       p.onWheel = true;
     });
+    allParticipants.sort((a, b) => a.number - b.number);
+    allParticipants = assignColors(allParticipants);
+    namesTextarea.value = allParticipants.map((p) => p.name).join("\n");
     winnerBanner.classList.add("hidden");
     renderAll();
     showToast("Sorteo reiniciado. Todos los participantes están en la ruleta.");
@@ -730,6 +875,26 @@
     iconSoundOn.classList.toggle("hidden", !soundEnabled);
     iconSoundOff.classList.toggle("hidden", soundEnabled);
     showToast(soundEnabled ? "Sonido activado" : "Sonido silenciado");
+  });
+
+  modeTabs.forEach((tab) => {
+    tab.addEventListener("click", () => {
+      if (isSpinning) return;
+      const nextMode = tab.dataset.mode;
+      if (nextMode === drawMode) return;
+      cancelAutoSpin();
+      drawMode = nextMode;
+      winnersRanking = [];
+      allParticipants.forEach((p) => {
+        p.wonRank = null;
+        p.onWheel = true;
+      });
+      allParticipants.sort((a, b) => a.number - b.number);
+      allParticipants = assignColors(allParticipants);
+      namesTextarea.value = allParticipants.map((p) => p.name).join("\n");
+      winnerBanner.classList.add("hidden");
+      renderAll();
+    });
   });
 
   winnerCountBtns.forEach((btn) => {
@@ -837,16 +1002,49 @@
     showToast("Lista vaciada");
   });
 
-  btnCopyRanking.addEventListener("click", async () => {
+  async function copyRankingToClipboard() {
     if (winnersRanking.length === 0) return;
     const text = winnersRanking
-      .map((w) => `${w.rank}° Lugar: ${w.name} (#${w.number})`)
+      .map((w) => {
+        if (drawMode === "third") {
+          return w.isDiscard
+            ? `Intento ${w.rank} (Descartado): ${w.name} (#${w.number})`
+            : `Ganador (3° seleccionado): ${w.name} (#${w.number})`;
+        }
+        return `${w.rank}° Lugar: ${w.name} (#${w.number})`;
+      })
       .join("\n");
     try {
       await navigator.clipboard.writeText(text);
       showToast("Ranking copiado al portapapeles");
     } catch {
       showToast("No se pudo copiar automáticamente");
+    }
+  }
+
+  function openRankingModal() {
+    if (winnersRanking.length === 0) return;
+    rankingModal.classList.remove("hidden");
+    btnCloseRankingModal.focus();
+  }
+
+  function closeRankingModal() {
+    rankingModal.classList.add("hidden");
+  }
+
+  btnCopyRanking.addEventListener("click", copyRankingToClipboard);
+  btnModalCopyRanking.addEventListener("click", copyRankingToClipboard);
+  btnExpandRanking.addEventListener("click", openRankingModal);
+  btnCloseRankingModal.addEventListener("click", closeRankingModal);
+  btnModalCloseFooter.addEventListener("click", closeRankingModal);
+
+  rankingModal.addEventListener("click", (e) => {
+    if (e.target === rankingModal) closeRankingModal();
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !rankingModal.classList.contains("hidden")) {
+      closeRankingModal();
     }
   });
 

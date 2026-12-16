@@ -489,7 +489,92 @@ input:focus-visible {
   font-size: 0.78rem;
 }
 
-/* Winners Count Selector */
+/* Mode Tabs & Winners Selector */
+.mode-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  background: var(--surface-alt);
+  padding: 4px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  margin-bottom: 14px;
+}
+
+.mode-tab {
+  border: none;
+  background: transparent;
+  padding: 8px 10px;
+  border-radius: 7px;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  transition: all 0.15s ease;
+}
+
+.mode-tab.active {
+  background: var(--surface);
+  color: var(--primary);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
+}
+
+.mode-tab:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.sub-label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-bottom: 8px;
+}
+
+.mode-hint {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--primary-soft);
+  color: var(--text);
+  font-size: 0.84rem;
+  line-height: 1.45;
+}
+
+.winner-banner.discarded {
+  background: var(--surface-alt);
+  border-color: var(--border);
+}
+
+.winner-banner.discarded .winner-badge {
+  background: var(--text-muted);
+}
+
+.winner-banner.discarded .winner-number {
+  color: var(--text-muted);
+  border-color: var(--border);
+}
+
+.rank-pos.pos-discard {
+  background: var(--surface);
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+}
+
+.rank-pos.pos-winner {
+  background: var(--gold-bg);
+  color: #b45309;
+  border: 1px solid rgba(245, 158, 11, 0.45);
+}
+
+.ranking-item.is-discarded {
+  opacity: 0.72;
+}
+
+.ranking-item.is-winner-highlight {
+  background: linear-gradient(135deg, #eff6ff 0%, #ecfeff 100%);
+  border-color: rgba(0, 102, 255, 0.3);
+}
+
 .badge-crypto {
   font-size: 0.72rem;
   font-weight: 700;
@@ -838,6 +923,104 @@ input:focus-visible {
   padding: 2px 7px;
   border-radius: 999px;
   flex-shrink: 0;
+}
+
+/* Modal */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.55);
+  backdrop-filter: blur(4px);
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  z-index: 90;
+}
+
+.modal-dialog {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.25);
+  width: min(100%, 580px);
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: popIn 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 22px;
+  border-bottom: 1px solid var(--border);
+}
+
+.modal-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.modal-logo {
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+}
+
+.modal-header h2 {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.modal-subtitle {
+  margin: 2px 0 0;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+.modal-close-btn {
+  padding: 7px;
+}
+
+.modal-ranking-list {
+  padding: 20px 22px;
+  overflow-y: auto;
+  gap: 12px;
+}
+
+.modal-ranking-list .ranking-item {
+  padding: 14px 16px;
+}
+
+.modal-ranking-list .rank-pos {
+  width: 38px;
+  height: 38px;
+  font-size: 0.96rem;
+}
+
+.modal-ranking-list .rank-name {
+  font-size: 1.08rem;
+}
+
+.modal-ranking-list .rank-num {
+  font-size: 0.88rem;
+  padding: 4px 10px;
+}
+
+.modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 14px 22px;
+  border-top: 1px solid var(--border);
+  background: var(--surface-alt);
 }
 
 /* Toast */
