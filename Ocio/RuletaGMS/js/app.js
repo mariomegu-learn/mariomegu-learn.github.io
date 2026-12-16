@@ -1,0 +1,860 @@
+(() => {
+  "use strict";
+
+  const WHEEL_COLORS = [
+    "#0066FF", // GMS Blue
+    "#06B6D4", // Cyan
+    "#10B981", // Emerald
+    "#F59E0B", // Amber
+    "#F43F5E", // Coral
+    "#8B5CF6", // Violet
+    "#14B8A6", // Teal
+    "#F97316", // Orange
+    "#4F46E5", // Indigo
+    "#EC4899"  // Pink
+  ];
+
+  const SAMPLE_NAMES = [
+    "Ana García",
+    "Carlos López",
+    "María Rodríguez",
+    "Juan Martínez",
+    "Laura Fernández",
+    "Diego Sánchez",
+    "Valentina Torres",
+    "Andrés Ramírez",
+    "Camila Morales",
+    "Santiago Herrera"
+  ];
+
+  // State
+  let allParticipants = []; // { id, number (1..N), name, color, wonRank: number | null }
+  let winnersRanking = [];  // { rank, number, name, color }
+  let targetWinners = 1;
+  let currentRotation = 0;
+  let isSpinning = false;
+  let autoSpinTimer = null;
+  let soundEnabled = true;
+  let audioCtx = null;
+  let lastSliceIndexUnderPointer = -1;
+
+  // DOM
+  const wheelCanvas = document.getElementById("wheelCanvas");
+  const ctx = wheelCanvas.getContext("2d");
+  const confettiCanvas = document.getElementById("confettiCanvas");
+  const confettiCtx = confettiCanvas.getContext("2d");
+  const wheelPointer = document.getElementById("wheelPointer");
+  const wheelCenterBtn = document.getElementById("wheelCenterBtn");
+
+  const btnSpin = document.getElementById("btnSpin");
+  const btnSpinText = document.getElementById("btnSpinText");
+  const btnResetDraw = document.getElementById("btnResetDraw");
+  const btnSound = document.getElementById("btnSound");
+  const iconSoundOn = document.getElementById("iconSoundOn");
+  const iconSoundOff = document.getElementById("iconSoundOff");
+
+  const drawStatusPill = document.getElementById("drawStatusPill");
+  const rangePill = document.getElementById("rangePill");
+  const roundIndicator = document.getElementById("roundIndicator");
+
+  const winnerBanner = document.getElementById("winnerBanner");
+  const winnerRankBadge = document.getElementById("winnerRankBadge");
+  const winnerNumber = document.getElementById("winnerNumber");
+  const winnerName = document.getElementById("winnerName");
+  const winnerSub = document.getElementById("winnerSub");
+
+  const winnerCountBtns = document.querySelectorAll(".winner-count-btn");
+  const chkAutoSpin = document.getElementById("chkAutoSpin");
+
+  const rankingList = document.getElementById("rankingList");
+  const btnCopyRanking = document.getElementById("btnCopyRanking");
+
+  const inputTabs = document.querySelectorAll(".input-tab");
+  const panelPaste = document.getElementById("panelPaste");
+  const panelImport = document.getElementById("panelImport");
+  const namesTextarea = document.getElementById("namesTextarea");
+  const fileDropzone = document.getElementById("fileDropzone");
+  const fileInput = document.getElementById("fileInput");
+
+  const participantCount = document.getElementById("participantCount");
+  const totalLoadedNum = document.getElementById("totalLoadedNum");
+  const remainingNum = document.getElementById("remainingNum");
+  const participantsList = document.getElementById("participantsList");
+
+  const btnSample = document.getElementById("btnSample");
+  const btnShuffle = document.getElementById("btnShuffle");
+  const btnClear = document.getElementById("btnClear");
+  const toastEl = document.getElementById("toast");
+
+  // ---------------------------------------------------------------------------
+  // Cryptographically secure unbiased random integer in [0, max - 1]
+  // ---------------------------------------------------------------------------
+  function randomInt(max) {
+    if (max <= 1) return 0;
+    const uint32Max = 0x100000000;
+    const limit = Math.floor(uint32Max / max) * max;
+    const buf = new Uint32Array(1);
+    let rand;
+    do {
+      window.crypto.getRandomValues(buf);
+      rand = buf[0];
+    } while (rand >= limit);
+    return rand % max;
+  }
+
+  function randomFloat(min, max) {
+    const buf = new Uint32Array(1);
+    window.crypto.getRandomValues(buf);
+    return min + (buf[0] / 0x100000000) * (max - min);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Web Audio API (tick & victory chime)
+  // ---------------------------------------------------------------------------
+  function ensureAudio() {
+    if (!soundEnabled) return null;
+    if (!audioCtx) {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (AudioContextClass) {
+        audioCtx = new AudioContextClass();
+      }
+    }
+    if (audioCtx && audioCtx.state === "suspended") {
+      audioCtx.resume().catch(() => {});
+    }
+    return audioCtx;
+  }
+
+  function playTick() {
+    const ac = ensureAudio();
+    if (!ac) return;
+    const now = ac.currentTime;
+    const osc = ac.createOscillator();
+    const gain = ac.createGain();
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(680, now);
+    osc.frequency.exponentialRampToValueAtTime(220, now + 0.035);
+    gain.gain.setValueAtTime(0.08, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
+    osc.connect(gain);
+    gain.connect(ac.destination);
+    osc.start(now);
+    osc.stop(now + 0.04);
+  }
+
+  function playWinChime() {
+    const ac = ensureAudio();
+    if (!ac) return;
+    const notes = [523.25, 659.25, 783.99, 1046.5];
+    notes.forEach((freq, idx) => {
+      const start = ac.currentTime + idx * 0.08;
+      const osc = ac.createOscillator();
+      const gain = ac.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freq, start);
+      gain.gain.setValueAtTime(0.11, start);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.35);
+      osc.connect(gain);
+      gain.connect(ac.destination);
+      osc.start(start);
+      osc.stop(start + 0.36);
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Toast notifications
+  // ---------------------------------------------------------------------------
+  let toastTimer = null;
+  function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      toastEl.classList.remove("show");
+    }, 2600);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Parsing & Color Assignment
+  // ---------------------------------------------------------------------------
+  function parseNames(rawText) {
+    const lines = rawText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    let items = [];
+
+    if (lines.length === 1 && /[,;]/.test(lines[0])) {
+      items = lines[0].split(/[,;]/);
+    } else {
+      items = lines.map((line) => {
+        // If CSV with multiple columns, take the first non-empty cell
+        if (line.includes(",") || line.includes(";")) {
+          const sep = line.includes(";") ? ";" : ",";
+          const parts = line.split(sep).map((p) => p.replace(/^["']|["']$/g, "").trim());
+          return parts.find(Boolean) || "";
+        }
+        return line.replace(/^["']|["']$/g, "").trim();
+      });
+    }
+
+    return items.map((s) => s.trim()).filter(Boolean);
+  }
+
+  function assignColors(items) {
+    const total = items.length;
+    return items.map((item, idx) => {
+      let colorIdx = idx % WHEEL_COLORS.length;
+      // Avoid last slice matching first slice when wrapping around
+      if (idx === total - 1 && total > 1 && colorIdx === 0) {
+        colorIdx = 1;
+      }
+      return {
+        ...item,
+        color: WHEEL_COLORS[colorIdx]
+      };
+    });
+  }
+
+  function loadParticipantsFromText(rawText, resetWinners = true) {
+    cancelAutoSpin();
+    const names = parseNames(rawText);
+
+    const mapped = names.map((name, i) => ({
+      id: `p-${i + 1}`,
+      number: i + 1,
+      name,
+      wonRank: null,
+      onWheel: true
+    }));
+
+    allParticipants = assignColors(mapped);
+
+    if (resetWinners) {
+      winnersRanking = [];
+      winnerBanner.classList.add("hidden");
+    }
+
+    renderAll();
+  }
+
+  function getActivePool() {
+    return allParticipants.filter((p) => p.wonRank === null);
+  }
+
+  function getWheelPool() {
+    return allParticipants.filter((p) => p.onWheel);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Wheel Canvas Rendering
+  // ---------------------------------------------------------------------------
+  function resizeWheelCanvas() {
+    const rect = wheelCanvas.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const size = Math.max(300, Math.round(rect.width * dpr));
+    if (wheelCanvas.width !== size || wheelCanvas.height !== size) {
+      wheelCanvas.width = size;
+      wheelCanvas.height = size;
+    }
+  }
+
+  function drawWheel() {
+    resizeWheelCanvas();
+    const w = wheelCanvas.width;
+    const h = wheelCanvas.height;
+    const cx = w / 2;
+    const cy = h / 2;
+    const radius = Math.min(cx, cy) - 4;
+
+    ctx.clearRect(0, 0, w, h);
+
+    const pool = getWheelPool();
+    const count = pool.length;
+
+    if (count === 0) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+      ctx.fillStyle = "#e2e8f0";
+      ctx.fill();
+      ctx.fillStyle = "#64748b";
+      ctx.font = `600 ${Math.round(w * 0.036)}px Inter, sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(
+        allParticipants.length > 0 ? "Sorteo finalizado" : "Agrega participantes",
+        cx,
+        cy - radius * 0.42
+      );
+      return;
+    }
+
+    const sliceAngle = (Math.PI * 2) / count;
+    const showFullNames = count <= 42;
+    const fontSize = Math.max(
+      10,
+      Math.min(20, Math.round((w * 0.034) * (count > 16 ? 16 / count : 1) + (count <= 16 ? 2 : 5)))
+    );
+
+    for (let i = 0; i < count; i++) {
+      const start = currentRotation + i * sliceAngle;
+      const end = start + sliceAngle;
+      const participant = pool[i];
+
+      // Slice fill
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.arc(cx, cy, radius, start, end);
+      ctx.closePath();
+      ctx.fillStyle = participant.color;
+      ctx.fill();
+
+      // Crisp divider
+      ctx.lineWidth = count > 80 ? 0.8 : 2;
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.85)";
+      ctx.stroke();
+
+      // Label
+      if (count <= 120) {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(start + sliceAngle / 2);
+
+        ctx.textAlign = "right";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = "#ffffff";
+        ctx.font = `700 ${fontSize}px Inter, sans-serif`;
+        ctx.shadowColor = "rgba(15, 23, 42, 0.35)";
+        ctx.shadowBlur = 3;
+
+        const maxTextWidth = radius * 0.62;
+        const label = showFullNames
+          ? truncateText(ctx, `#${participant.number} ${participant.name}`, maxTextWidth)
+          : `#${participant.number}`;
+
+        ctx.fillText(label, radius - 16, 0);
+        ctx.restore();
+      }
+    }
+  }
+
+  function truncateText(context, text, maxWidth) {
+    if (context.measureText(text).width <= maxWidth) return text;
+    let trimmed = text;
+    while (trimmed.length > 3 && context.measureText(trimmed + "…").width > maxWidth) {
+      trimmed = trimmed.slice(0, -1);
+    }
+    return trimmed + "…";
+  }
+
+  // ---------------------------------------------------------------------------
+  // Spin Physics & CSPRNG Winner Selection
+  // ---------------------------------------------------------------------------
+  function getSliceIndexAtPointer(rotation, count) {
+    if (count === 0) return -1;
+    const twoPi = Math.PI * 2;
+    const pointerAngle = -Math.PI / 2;
+    const rel = (((pointerAngle - rotation) % twoPi) + twoPi) % twoPi;
+    const sliceAngle = twoPi / count;
+    return Math.floor(rel / sliceAngle) % count;
+  }
+
+  function triggerPointerTick() {
+    wheelPointer.classList.add("tick");
+    setTimeout(() => wheelPointer.classList.remove("tick"), 65);
+    playTick();
+  }
+
+  function cancelAutoSpin() {
+    if (autoSpinTimer) {
+      clearTimeout(autoSpinTimer);
+      autoSpinTimer = null;
+    }
+  }
+
+  function spinWheel() {
+    if (isSpinning) return;
+    cancelAutoSpin();
+
+    const activePool = getActivePool();
+    if (activePool.length === 0) {
+      showToast("No hay participantes disponibles en la ruleta.");
+      return;
+    }
+
+    if (winnersRanking.length >= targetWinners) {
+      showToast("Ya se completó el ranking. Reinicia para un nuevo sorteo.");
+      return;
+    }
+
+    // Remove previously drawn winners from the wheel when starting the next spin
+    allParticipants.forEach((p) => {
+      if (p.wonRank !== null) p.onWheel = false;
+    });
+    const pool = getWheelPool();
+
+    ensureAudio();
+    isSpinning = true;
+    updateControlsState();
+
+    // 100% random selection using CSPRNG across [0, pool.length - 1]
+    const winningPoolIndex = randomInt(pool.length);
+    const chosenWinner = pool[winningPoolIndex];
+
+    const twoPi = Math.PI * 2;
+    const sliceAngle = twoPi / pool.length;
+    const safeOffsetInSlice = randomFloat(0.22, 0.78);
+    const desiredFinalAngle = -Math.PI / 2 - (winningPoolIndex + safeOffsetInSlice) * sliceAngle;
+
+    const currentNormalized = ((currentRotation % twoPi) + twoPi) % twoPi;
+    const desiredNormalized = ((desiredFinalAngle % twoPi) + twoPi) % twoPi;
+    const deltaToTarget = ((desiredNormalized - currentNormalized) % twoPi + twoPi) % twoPi;
+
+    const extraSpins = 6 + randomInt(3); // 6 to 8 full spins
+    const totalDelta = extraSpins * twoPi + deltaToTarget;
+    const startRotation = currentRotation;
+    const duration = 4400 + randomInt(700); // 4.4s - 5.1s
+    const startTime = performance.now();
+
+    lastSliceIndexUnderPointer = getSliceIndexAtPointer(currentRotation, pool.length);
+
+    function easeOutQuart(t) {
+      return 1 - Math.pow(1 - t, 4);
+    }
+
+    function step(now) {
+      const elapsed = now - startTime;
+      const progress = Math.min(elapsed / duration, 1);
+      const eased = easeOutQuart(progress);
+
+      currentRotation = startRotation + totalDelta * eased;
+      drawWheel();
+
+      const currentSliceIdx = getSliceIndexAtPointer(currentRotation, pool.length);
+      if (currentSliceIdx !== lastSliceIndexUnderPointer) {
+        lastSliceIndexUnderPointer = currentSliceIdx;
+        triggerPointerTick();
+      }
+
+      if (progress < 1) {
+        requestAnimationFrame(step);
+      } else {
+        currentRotation = (startRotation + totalDelta) % twoPi;
+        isSpinning = false;
+        handleWin(chosenWinner);
+      }
+    }
+
+    requestAnimationFrame(step);
+  }
+
+  function handleWin(winner) {
+    const rank = winnersRanking.length + 1;
+    const targetObj = allParticipants.find((p) => p.id === winner.id);
+    if (targetObj) {
+      targetObj.wonRank = rank;
+    }
+
+    winnersRanking.push({
+      rank,
+      number: winner.number,
+      name: winner.name,
+      color: winner.color
+    });
+
+    // Show winner banner
+    winnerRankBadge.textContent = `${rank}° Lugar`;
+    winnerNumber.textContent = `#${winner.number}`;
+    winnerName.textContent = winner.name;
+    winnerSub.textContent =
+      winnersRanking.length >= targetWinners
+        ? "Sorteo de ranking completado"
+        : `Posicionado en el ${rank}° puesto del ranking`;
+    winnerBanner.classList.remove("hidden");
+
+    playWinChime();
+    launchConfetti();
+    renderAll();
+
+    // Auto-continue if more winners are needed
+    const remainingPool = getActivePool();
+    if (
+      winnersRanking.length < targetWinners &&
+      remainingPool.length > 0 &&
+      chkAutoSpin.checked
+    ) {
+      const nextRank = winnersRanking.length + 1;
+      drawStatusPill.textContent = `Preparando ${nextRank}° lugar…`;
+      autoSpinTimer = setTimeout(() => {
+        spinWheel();
+      }, 1650);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Confetti Celebration
+  // ---------------------------------------------------------------------------
+  let confettiParticles = [];
+  let confettiAnimId = null;
+
+  function launchConfetti() {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+    confettiCanvas.width = window.innerWidth;
+    confettiCanvas.height = window.innerHeight;
+
+    const colors = ["#0066FF", "#06B6D4", "#10B981", "#F59E0B", "#F43F5E", "#8B5CF6"];
+    confettiParticles = Array.from({ length: 90 }, () => ({
+      x: confettiCanvas.width * (0.25 + Math.random() * 0.5),
+      y: confettiCanvas.height * 0.35,
+      vx: (Math.random() - 0.5) * 12,
+      vy: -Math.random() * 10 - 4,
+      size: 6 + Math.random() * 6,
+      color: colors[Math.floor(Math.random() * colors.length)],
+      rot: Math.random() * Math.PI * 2,
+      vRot: (Math.random() - 0.5) * 0.25,
+      life: 1
+    }));
+
+    if (confettiAnimId) cancelAnimationFrame(confettiAnimId);
+
+    function animateConfetti() {
+      confettiCtx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+      let alive = 0;
+
+      confettiParticles.forEach((p) => {
+        if (p.life <= 0) return;
+        alive++;
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.34; // gravity
+        p.vx *= 0.985;
+        p.rot += p.vRot;
+        p.life -= 0.012;
+
+        confettiCtx.save();
+        confettiCtx.globalAlpha = Math.max(0, p.life);
+        confettiCtx.translate(p.x, p.y);
+        confettiCtx.rotate(p.rot);
+        confettiCtx.fillStyle = p.color;
+        confettiCtx.fillRect(-p.size / 2, -p.size / 4, p.size, p.size * 0.55);
+        confettiCtx.restore();
+      });
+
+      if (alive > 0) {
+        confettiAnimId = requestAnimationFrame(animateConfetti);
+      } else {
+        confettiCtx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+      }
+    }
+
+    confettiAnimId = requestAnimationFrame(animateConfetti);
+  }
+
+  // ---------------------------------------------------------------------------
+  // UI Rendering
+  // ---------------------------------------------------------------------------
+  function renderAll() {
+    drawWheel();
+    renderParticipantsList();
+    renderRanking();
+    updateControlsState();
+  }
+
+  function renderParticipantsList() {
+    const total = allParticipants.length;
+    const active = getActivePool().length;
+
+    participantCount.textContent = total;
+    totalLoadedNum.textContent = total;
+    remainingNum.textContent = `${active} en ruleta`;
+    rangePill.textContent = total > 0 ? `Rango: 1 – ${total}` : "Rango: 0";
+
+    participantsList.innerHTML = "";
+    if (total === 0) {
+      const empty = document.createElement("li");
+      empty.className = "ranking-empty";
+      empty.textContent = "Aún no hay participantes cargados.";
+      participantsList.appendChild(empty);
+      return;
+    }
+
+    const fragment = document.createDocumentFragment();
+    allParticipants.forEach((p) => {
+      const li = document.createElement("li");
+      li.className = `participant-item${p.wonRank ? " won" : ""}`;
+
+      const left = document.createElement("div");
+      left.className = "participant-left";
+
+      const dot = document.createElement("span");
+      dot.className = "participant-dot";
+      dot.style.background = p.color;
+
+      const num = document.createElement("span");
+      num.className = "participant-num";
+      num.textContent = `#${p.number}`;
+
+      const name = document.createElement("span");
+      name.className = "participant-name";
+      name.textContent = p.name;
+
+      left.append(dot, num, name);
+      li.appendChild(left);
+
+      if (p.wonRank) {
+        const tag = document.createElement("span");
+        tag.className = "participant-won-tag";
+        tag.textContent = `${p.wonRank}° Lugar`;
+        li.appendChild(tag);
+      }
+
+      fragment.appendChild(li);
+    });
+
+    participantsList.appendChild(fragment);
+  }
+
+  function renderRanking() {
+    rankingList.innerHTML = "";
+
+    if (winnersRanking.length === 0) {
+      btnCopyRanking.classList.add("hidden");
+      const li = document.createElement("li");
+      li.className = "ranking-empty";
+      li.textContent = "Gira la ruleta para generar el ranking de ganadores.";
+      rankingList.appendChild(li);
+      return;
+    }
+
+    btnCopyRanking.classList.remove("hidden");
+    const fragment = document.createDocumentFragment();
+
+    winnersRanking.forEach((w) => {
+      const li = document.createElement("li");
+      li.className = "ranking-item";
+
+      const left = document.createElement("div");
+      left.className = "ranking-item-left";
+
+      const pos = document.createElement("span");
+      const posClass = w.rank <= 3 ? `pos-${w.rank}` : "pos-other";
+      pos.className = `rank-pos ${posClass}`;
+      pos.textContent = `${w.rank}°`;
+
+      const name = document.createElement("span");
+      name.className = "rank-name";
+      name.textContent = w.name;
+
+      const num = document.createElement("span");
+      num.className = "rank-num";
+      num.textContent = `#${w.number}`;
+
+      left.append(pos, name);
+      li.append(left, num);
+      fragment.appendChild(li);
+    });
+
+    rankingList.appendChild(fragment);
+  }
+
+  function updateControlsState() {
+    const pool = getActivePool();
+    const drawn = winnersRanking.length;
+    const isFinished = drawn >= targetWinners || (allParticipants.length > 0 && pool.length === 0);
+
+    // Status pill
+    drawStatusPill.classList.remove("spinning", "finished");
+    if (isSpinning) {
+      drawStatusPill.textContent = `Sorteando ${drawn + 1}° lugar…`;
+      drawStatusPill.classList.add("spinning");
+    } else if (isFinished && drawn > 0) {
+      drawStatusPill.textContent = "Sorteo completado";
+      drawStatusPill.classList.add("finished");
+    } else {
+      drawStatusPill.textContent = "Listo para sortear";
+    }
+
+    // Round indicator
+    if (allParticipants.length > 0) {
+      roundIndicator.textContent = `Ganadores: ${drawn} / ${targetWinners}`;
+    } else {
+      roundIndicator.textContent = "";
+    }
+
+    // Spin buttons
+    const canSpin = !isSpinning && pool.length > 0 && drawn < targetWinners;
+    btnSpin.disabled = !canSpin;
+    wheelCenterBtn.disabled = !canSpin;
+
+    if (isSpinning) {
+      btnSpinText.textContent = "Girando…";
+    } else if (isFinished && drawn > 0) {
+      btnSpinText.textContent = "Ranking completo";
+    } else if (targetWinners > 1 && drawn > 0) {
+      btnSpinText.textContent = `Girar para ${drawn + 1}° lugar`;
+    } else if (targetWinners > 1) {
+      btnSpinText.textContent = `Sortear ${targetWinners} ganadores`;
+    } else {
+      btnSpinText.textContent = "Girar ruleta";
+    }
+
+    // Lock winner count buttons while drawing or mid-ranking
+    winnerCountBtns.forEach((btn) => {
+      const val = Number(btn.dataset.count);
+      btn.disabled = isSpinning || (drawn > 0 && val < drawn);
+      btn.classList.toggle("active", val === targetWinners);
+      btn.setAttribute("aria-checked", String(val === targetWinners));
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Event Listeners
+  // ---------------------------------------------------------------------------
+  btnSpin.addEventListener("click", spinWheel);
+  wheelCenterBtn.addEventListener("click", spinWheel);
+
+  btnResetDraw.addEventListener("click", () => {
+    cancelAutoSpin();
+    if (isSpinning) return;
+    winnersRanking = [];
+    allParticipants.forEach((p) => {
+      p.wonRank = null;
+      p.onWheel = true;
+    });
+    winnerBanner.classList.add("hidden");
+    renderAll();
+    showToast("Sorteo reiniciado. Todos los participantes están en la ruleta.");
+  });
+
+  btnSound.addEventListener("click", () => {
+    soundEnabled = !soundEnabled;
+    btnSound.setAttribute("aria-pressed", String(soundEnabled));
+    iconSoundOn.classList.toggle("hidden", !soundEnabled);
+    iconSoundOff.classList.toggle("hidden", soundEnabled);
+    showToast(soundEnabled ? "Sonido activado" : "Sonido silenciado");
+  });
+
+  winnerCountBtns.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (isSpinning) return;
+      const count = Number(btn.dataset.count);
+      if (allParticipants.length > 0 && count > allParticipants.length) {
+        showToast(`Solo hay ${allParticipants.length} participantes cargados.`);
+      }
+      targetWinners = count;
+      updateControlsState();
+    });
+  });
+
+  // Input tabs (Paste vs Import)
+  inputTabs.forEach((tab) => {
+    tab.addEventListener("click", () => {
+      const mode = tab.dataset.mode;
+      inputTabs.forEach((t) => {
+        const active = t === tab;
+        t.classList.toggle("active", active);
+        t.setAttribute("aria-selected", String(active));
+      });
+      panelPaste.classList.toggle("active", mode === "paste");
+      panelImport.classList.toggle("active", mode === "import");
+    });
+  });
+
+  // Textarea live update
+  namesTextarea.addEventListener("input", () => {
+    loadParticipantsFromText(namesTextarea.value, true);
+  });
+
+  // File import & drag-and-drop
+  function handleFileImport(file) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const content = String(e.target?.result || "");
+      namesTextarea.value = content;
+      loadParticipantsFromText(content, true);
+      showToast(`Importados ${allParticipants.length} participantes desde ${file.name}`);
+      // Switch back to paste tab so user can see/edit the imported list
+      inputTabs[0].click();
+    };
+    reader.onerror = () => {
+      showToast("No se pudo leer el archivo seleccionado.");
+    };
+    reader.readAsText(file, "UTF-8");
+  }
+
+  fileInput.addEventListener("change", (e) => {
+    const file = e.target.files?.[0];
+    if (file) handleFileImport(file);
+    fileInput.value = "";
+  });
+
+  ["dragenter", "dragover"].forEach((evt) => {
+    fileDropzone.addEventListener(evt, (e) => {
+      e.preventDefault();
+      fileDropzone.classList.add("dragover");
+    });
+  });
+
+  ["dragleave", "drop"].forEach((evt) => {
+    fileDropzone.addEventListener(evt, (e) => {
+      e.preventDefault();
+      fileDropzone.classList.remove("dragover");
+    });
+  });
+
+  fileDropzone.addEventListener("drop", (e) => {
+    const file = e.dataTransfer?.files?.[0];
+    if (file) handleFileImport(file);
+  });
+
+  // Quick actions
+  btnSample.addEventListener("click", () => {
+    if (isSpinning) return;
+    const text = SAMPLE_NAMES.join("\n");
+    namesTextarea.value = text;
+    loadParticipantsFromText(text, true);
+    showToast("Lista de ejemplo cargada");
+  });
+
+  btnShuffle.addEventListener("click", () => {
+    if (isSpinning || allParticipants.length < 2) return;
+    // Fisher-Yates shuffle using CSPRNG
+    const arr = [...allParticipants];
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = randomInt(i + 1);
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    // Re-number 1..N after shuffle and update textarea
+    const newText = arr.map((p) => p.name).join("\n");
+    namesTextarea.value = newText;
+    loadParticipantsFromText(newText, true);
+    showToast("Participantes mezclados aleatoriamente");
+  });
+
+  btnClear.addEventListener("click", () => {
+    if (isSpinning) return;
+    namesTextarea.value = "";
+    loadParticipantsFromText("", true);
+    showToast("Lista vaciada");
+  });
+
+  btnCopyRanking.addEventListener("click", async () => {
+    if (winnersRanking.length === 0) return;
+    const text = winnersRanking
+      .map((w) => `${w.rank}° Lugar: ${w.name} (#${w.number})`)
+      .join("\n");
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast("Ranking copiado al portapapeles");
+    } catch {
+      showToast("No se pudo copiar automáticamente");
+    }
+  });
+
+  window.addEventListener("resize", () => {
+    drawWheel();
+  });
+
+  // Initialize with sample list
+  namesTextarea.value = SAMPLE_NAMES.join("\n");
+  loadParticipantsFromText(namesTextarea.value, true);
+})();
