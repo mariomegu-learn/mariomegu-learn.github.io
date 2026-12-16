@@ -67,9 +67,22 @@ class SplashCursor {
     this.lastUpdateTime = Date.now();
     this.colorUpdateTimer = 0.0;
     this.firstMouseMoveHandled = false;
+    this.destroyed = false;
+    this.rafId = null;
 
     this.bindEvents();
     this.updateFrame();
+  }
+
+  destroy() {
+    this.destroyed = true;
+    if (this.rafId) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+    if (this.canvas && this.canvas.parentNode) {
+      this.canvas.parentNode.removeChild(this.canvas);
+    }
   }
 
   getWebGLContext(canvas) {
@@ -503,6 +516,7 @@ class SplashCursor {
   }
 
   updateFrame() {
+    if (this.destroyed) return;
     const gl = this.gl, dt = Math.min((Date.now() - this.lastUpdateTime) / 1000, 0.016666);
     this.lastUpdateTime = Date.now();
 
@@ -575,7 +589,7 @@ class SplashCursor {
     gl.uniform1i(this.displayUniforms.uTexture, this.dye.read.attach(0));
     this.blit(null);
 
-    requestAnimationFrame(() => this.updateFrame());
+    this.rafId = requestAnimationFrame(() => this.updateFrame());
   }
 }
 

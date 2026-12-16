@@ -28,11 +28,12 @@
   ];
 
   const HISTORY_STORAGE_KEY = "ruleta_gms_history_v1";
+  const CURSOR_STORAGE_KEY = "ruleta_gms_cursor_v1";
 
   // State
   let allParticipants = []; // { id, number (1..N), name, color, wonRank: number | null, onWheel: boolean }
   let winnersRanking = [];  // { rank, number, name, color, isDiscard?: boolean }
-  let winnersHistory = [];  // { drawNumber, rankLabel, modeLabel, number, name, time }
+  let winnersHistory = [];  // { drawNumber, rankLabel, modeLabel, number, name, date, time }
   let currentDrawNumber = 0;
   let drawMode = "ranking"; // "ranking" | "third" | "fifth"
   let targetWinners = 1;
@@ -42,6 +43,10 @@
   let soundEnabled = true;
   let audioCtx = null;
   let lastSliceIndexUnderPointer = -1;
+  let splashCursorInstance = null;
+  let lastFocusedBeforeModal = null;
+  let clearHistoryArmed = false;
+  let clearHistoryTimer = null;
 
   // DOM
   const wheelCanvas = document.getElementById("wheelCanvas");
@@ -54,9 +59,15 @@
   const btnSpin = document.getElementById("btnSpin");
   const btnSpinText = document.getElementById("btnSpinText");
   const btnResetDraw = document.getElementById("btnResetDraw");
+  const btnPresentation = document.getElementById("btnPresentation");
+  const btnFluidCursor = document.getElementById("btnFluidCursor");
   const btnSound = document.getElementById("btnSound");
   const iconSoundOn = document.getElementById("iconSoundOn");
   const iconSoundOff = document.getElementById("iconSoundOff");
+
+  const pointerTicker = document.getElementById("pointerTicker");
+  const tickerNum = document.getElementById("tickerNum");
+  const tickerName = document.getElementById("tickerName");
 
   const drawStatusPill = document.getElementById("drawStatusPill");
   const rangePill = document.getElementById("rangePill");
@@ -98,6 +109,10 @@
   const namesTextarea = document.getElementById("namesTextarea");
   const fileDropzone = document.getElementById("fileDropzone");
   const fileInput = document.getElementById("fileInput");
+  const chkSkipHeader = document.getElementById("chkSkipHeader");
+  const duplicatesAlert = document.getElementById("duplicatesAlert");
+  const duplicatesText = document.getElementById("duplicatesText");
+  const btnDedupe = document.getElementById("btnDedupe");
 
   const participantCount = document.getElementById("participantCount");
   const totalLoadedNum = document.getElementById("totalLoadedNum");
@@ -113,6 +128,7 @@
   const btnCloseHistoryModal = document.getElementById("btnCloseHistoryModal");
   const btnCloseHistoryFooter = document.getElementById("btnCloseHistoryFooter");
   const btnCopyHistory = document.getElementById("btnCopyHistory");
+  const btnExportHistoryCsv = document.getElementById("btnExportHistoryCsv");
   const btnClearHistory = document.getElementById("btnClearHistory");
   const btnSample = document.getElementById("btnSample");
   const btnShuffle = document.getElementById("btnShuffle");
@@ -228,7 +244,11 @@
       });
     }
 
-    return items.map((s) => s.trim()).filter(Boolean);
+    let result = items.map((s) => s.trim()).filter(Boolean);
+    if (chkSkipHeader.checked && result.length > 0) {
+      result = result.slice(1);
+    }
+    return result;
   }
 
   function assignColors(items) {
@@ -301,6 +321,7 @@
 
     const pool = getWheelPool();
     const count = pool.length;
+    updatePointerTicker(getSliceIndexAtPointer(currentRotation, count), pool);
 
     if (count === 0) {
       ctx.beginPath();
@@ -380,6 +401,17 @@
   // ---------------------------------------------------------------------------
   // Spin Physics & CSPRNG Winner Selection
   // ---------------------------------------------------------------------------
+  function updatePointerTicker(sliceIdx, pool) {
+    if (!pool || pool.length === 0 || sliceIdx < 0 || sliceIdx >= pool.length) {
+      pointerTicker.classList.add("hidden");
+      return;
+    }
+    const item = pool[sliceIdx];
+    tickerNum.textContent = `#${item.number}`;
+    tickerName.textContent = item.name;
+    pointerTicker.classList.remove("hidden");
+  }
+
   function getSliceIndexAtPointer(rotation, count) {
     if (count === 0) return -1;
     const twoPi = Math.PI * 2;
@@ -497,6 +529,7 @@
       drawWheel();
 
       const currentSliceIdx = getSliceIndexAtPointer(currentRotation, pool.length);
+      updatePointerTicker(currentSliceIdx, pool);
       if (currentSliceIdx !== lastSliceIndexUnderPointer) {
         lastSliceIndexUnderPointer = currentSliceIdx;
         triggerPointerTick();
@@ -563,7 +596,9 @@
     winnerBanner.classList.remove("hidden");
 
     if (!isDiscard) {
-      const nowTime = new Date().toLocaleTimeString("es-ES", {
+      const now = new Date();
+      const nowDate = now.toLocaleDateString("es-ES");
+      const nowTime = now.toLocaleTimeString("es-ES", {
         hour: "2-digit",
         minute: "2-digit"
       });
@@ -575,6 +610,7 @@
         modeLabel,
         number: winner.number,
         name: winner.name,
+        date: nowDate,
         time: nowTime
       });
       saveHistory();
@@ -840,6 +876,26 @@
     updateControlsState();
   }
 
+  function updateDuplicatesAlert() {
+    const seen = new Set();
+    let dupCount = 0;
+    allParticipants.forEach((p) => {
+      const key = p.name.trim().toLowerCase();
+      if (seen.has(key)) {
+        dupCount++;
+      } else {
+        seen.add(key);
+      }
+    });
+
+    if (dupCount > 0) {
+      duplicatesText.textContent = `Se detectaron ${dupCount} nombre${dupCount === 1 ? "" : "s"} repetido${dupCount === 1 ? "" : "s"}.`;
+      duplicatesAlert.classList.remove("hidden");
+    } else {
+      duplicatesAlert.classList.add("hidden");
+    }
+  }
+
   function renderParticipantsList() {
     const total = allParticipants.length;
     const active = getActivePool().length;
@@ -848,6 +904,7 @@
     totalLoadedNum.textContent = total;
     remainingNum.textContent = `${active} en ruleta`;
     rangePill.textContent = total > 0 ? `Rango: 1 – ${total}` : "Rango: 0";
+    updateDuplicatesAlert();
 
     participantsList.innerHTML = "";
     if (total === 0) {
@@ -1202,22 +1259,88 @@
     });
   });
 
-  // Textarea live update
+  // Textarea live update & header skip toggle
   namesTextarea.addEventListener("input", () => {
     loadParticipantsFromText(namesTextarea.value, true);
   });
 
-  // File import & drag-and-drop
+  chkSkipHeader.addEventListener("change", () => {
+    loadParticipantsFromText(namesTextarea.value, true);
+  });
+
+  btnDedupe.addEventListener("click", () => {
+    if (isSpinning) return;
+    const seen = new Set();
+    const unique = [];
+    allParticipants.forEach((p) => {
+      const key = p.name.trim().toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        unique.push(p.name);
+      }
+    });
+    const removed = allParticipants.length - unique.length;
+    if (removed > 0) {
+      chkSkipHeader.checked = false;
+      const text = unique.join("\n");
+      namesTextarea.value = text;
+      loadParticipantsFromText(text, true);
+      showToast(
+        removed === 1
+          ? "Se eliminó 1 nombre duplicado."
+          : `Se eliminaron ${removed} nombres duplicados.`
+      );
+    }
+  });
+
+  // File import & drag-and-drop (.TXT, .CSV, .XLSX, .XLS)
+  function finishImportedText(content, fileName) {
+    namesTextarea.value = content;
+    loadParticipantsFromText(content, true);
+    showToast(`Importados ${allParticipants.length} participantes desde ${fileName}`);
+    inputTabs[0].click();
+  }
+
   function handleFileImport(file) {
     if (!file) return;
+    const lowerName = file.name.toLowerCase();
+    const isExcel = lowerName.endsWith(".xlsx") || lowerName.endsWith(".xls");
+
+    if (isExcel) {
+      if (typeof window.XLSX === "undefined") {
+        showToast("Librería de Excel no disponible. Usa un archivo .CSV o .TXT.");
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const data = new Uint8Array(e.target.result);
+          const workbook = window.XLSX.read(data, { type: "array" });
+          const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+          const rows = window.XLSX.utils.sheet_to_json(firstSheet, { header: 1, defval: "" });
+          const names = rows
+            .map((row) => {
+              if (!Array.isArray(row)) return "";
+              const cell = row.find((c) => String(c).trim() !== "");
+              return cell !== undefined ? String(cell).trim() : "";
+            })
+            .filter(Boolean);
+          finishImportedText(names.join("\n"), file.name);
+        } catch {
+          showToast("No se pudo procesar el archivo de Excel.");
+        }
+      };
+      reader.onerror = () => {
+        showToast("No se pudo leer el archivo de Excel.");
+      };
+      reader.readAsArrayBuffer(file);
+      return;
+    }
+
     const reader = new FileReader();
     reader.onload = (e) => {
       const content = String(e.target?.result || "");
-      namesTextarea.value = content;
-      loadParticipantsFromText(content, true);
-      showToast(`Importados ${allParticipants.length} participantes desde ${file.name}`);
-      // Switch back to paste tab so user can see/edit the imported list
-      inputTabs[0].click();
+      finishImportedText(content, file.name);
     };
     reader.onerror = () => {
       showToast("No se pudo leer el archivo seleccionado.");
@@ -1319,12 +1442,17 @@
 
   function openRankingModal() {
     if (winnersRanking.length === 0) return;
+    lastFocusedBeforeModal = document.activeElement;
     rankingModal.classList.remove("hidden");
     btnCloseRankingModal.focus();
   }
 
   function closeRankingModal() {
     rankingModal.classList.add("hidden");
+    if (lastFocusedBeforeModal && typeof lastFocusedBeforeModal.focus === "function") {
+      lastFocusedBeforeModal.focus();
+      lastFocusedBeforeModal = null;
+    }
   }
 
   btnCopyRanking.addEventListener("click", copyRankingToClipboard);
@@ -1416,6 +1544,7 @@
     if (winnersHistory.length === 0) {
       historyModalSubtitle.textContent = "Aún no se han registrado ganadores.";
       btnCopyHistory.disabled = true;
+      btnExportHistoryCsv.disabled = true;
       btnClearHistory.disabled = true;
       const li = document.createElement("li");
       li.className = "ranking-empty";
@@ -1425,6 +1554,7 @@
     }
 
     btnCopyHistory.disabled = false;
+    btnExportHistoryCsv.disabled = false;
     btnClearHistory.disabled = false;
     historyModalSubtitle.textContent = `${winnersHistory.length} ganador${winnersHistory.length === 1 ? "" : "es"} registrado${winnersHistory.length === 1 ? "" : "s"}`;
 
@@ -1467,6 +1597,7 @@
   }
 
   function openHistoryModal() {
+    lastFocusedBeforeModal = document.activeElement;
     renderHistory();
     historyModal.classList.remove("hidden");
     btnCloseHistoryModal.focus();
@@ -1474,6 +1605,33 @@
 
   function closeHistoryModal() {
     historyModal.classList.add("hidden");
+    clearHistoryArmed = false;
+    clearTimeout(clearHistoryTimer);
+    btnClearHistory.textContent = "Limpiar historial";
+    if (lastFocusedBeforeModal && typeof lastFocusedBeforeModal.focus === "function") {
+      lastFocusedBeforeModal.focus();
+      lastFocusedBeforeModal = null;
+    }
+  }
+
+  function trapModalFocus(e, modalEl) {
+    if (e.key !== "Tab") return;
+    const focusables = Array.from(
+      modalEl.querySelectorAll(
+        'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])'
+      )
+    ).filter((el) => el.offsetParent !== null);
+    if (focusables.length === 0) return;
+
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
   }
 
   btnHistory.addEventListener("click", openHistoryModal);
@@ -1497,7 +1655,57 @@
     }
   });
 
+  function escapeCsvCell(value) {
+    const str = String(value ?? "");
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+
+  btnExportHistoryCsv.addEventListener("click", () => {
+    if (winnersHistory.length === 0) return;
+    const header = ["Sorteo", "Fecha", "Hora", "Modalidad", "Puesto", "Numero", "Participante"];
+    const rows = winnersHistory.map((item) =>
+      [
+        `#${item.drawNumber}`,
+        item.date || "",
+        item.time || "",
+        item.modeLabel,
+        item.rankLabel,
+        `#${item.number}`,
+        item.name
+      ]
+        .map(escapeCsvCell)
+        .join(",")
+    );
+    const csvContent = "\uFEFF" + [header.join(","), ...rows].join("\r\n");
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "historial-ganadores-gms.csv";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    showToast("Historial exportado en CSV");
+  });
+
   btnClearHistory.addEventListener("click", () => {
+    if (winnersHistory.length === 0) return;
+    if (!clearHistoryArmed) {
+      clearHistoryArmed = true;
+      btnClearHistory.textContent = "¿Confirmar borrado?";
+      showToast("Pulsa nuevamente para confirmar el borrado del historial");
+      clearTimeout(clearHistoryTimer);
+      clearHistoryTimer = setTimeout(() => {
+        clearHistoryArmed = false;
+        btnClearHistory.textContent = "Limpiar historial";
+      }, 4000);
+      return;
+    }
+
+    clearHistoryArmed = false;
+    clearTimeout(clearHistoryTimer);
+    btnClearHistory.textContent = "Limpiar historial";
     winnersHistory = [];
     currentDrawNumber = 0;
     saveHistory();
@@ -1505,10 +1713,96 @@
     showToast("Historial de ganadores limpiado");
   });
 
+  // Presentation / Fullscreen mode
+  function setPresentationMode(enabled) {
+    document.body.classList.toggle("presentation-mode", enabled);
+    btnPresentation.setAttribute("aria-pressed", String(enabled));
+    if (enabled) {
+      if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      }
+      showToast("Modo presentación activado");
+    } else {
+      if (document.fullscreenElement && document.exitFullscreen) {
+        document.exitFullscreen().catch(() => {});
+      }
+    }
+    setTimeout(() => drawWheel(), 60);
+  }
+
+  btnPresentation.addEventListener("click", () => {
+    const isActive = document.body.classList.contains("presentation-mode");
+    setPresentationMode(!isActive);
+  });
+
+  document.addEventListener("fullscreenchange", () => {
+    if (!document.fullscreenElement && document.body.classList.contains("presentation-mode")) {
+      document.body.classList.remove("presentation-mode");
+      btnPresentation.setAttribute("aria-pressed", "false");
+      setTimeout(() => drawWheel(), 60);
+    }
+  });
+
+  // Fluid cursor toggle
+  function enableFluidCursor() {
+    if (
+      splashCursorInstance ||
+      typeof SplashCursor !== "function" ||
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      return;
+    }
+    try {
+      splashCursorInstance = new SplashCursor({
+        SPLAT_RADIUS: 0.18,
+        DENSITY_DISSIPATION: 3.8
+      });
+    } catch {
+      splashCursorInstance = null;
+    }
+  }
+
+  function disableFluidCursor() {
+    if (splashCursorInstance && typeof splashCursorInstance.destroy === "function") {
+      splashCursorInstance.destroy();
+    }
+    splashCursorInstance = null;
+  }
+
+  btnFluidCursor.addEventListener("click", () => {
+    const nextEnabled = btnFluidCursor.getAttribute("aria-pressed") !== "true";
+    btnFluidCursor.setAttribute("aria-pressed", String(nextEnabled));
+    try {
+      localStorage.setItem(CURSOR_STORAGE_KEY, String(nextEnabled));
+    } catch {}
+    if (nextEnabled) {
+      enableFluidCursor();
+      showToast("Efecto de cursor activado");
+    } else {
+      disableFluidCursor();
+      showToast("Efecto de cursor desactivado");
+    }
+  });
+
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
-      if (!historyModal.classList.contains("hidden")) closeHistoryModal();
-      if (!rankingModal.classList.contains("hidden")) closeRankingModal();
+      if (!historyModal.classList.contains("hidden")) {
+        closeHistoryModal();
+        return;
+      }
+      if (!rankingModal.classList.contains("hidden")) {
+        closeRankingModal();
+        return;
+      }
+      if (document.body.classList.contains("presentation-mode")) {
+        setPresentationMode(false);
+        return;
+      }
+    }
+    if (!historyModal.classList.contains("hidden")) {
+      trapModalFocus(e, historyModal);
+    } else if (!rankingModal.classList.contains("hidden")) {
+      trapModalFocus(e, rankingModal);
     }
   });
 
@@ -1516,19 +1810,15 @@
     drawWheel();
   });
 
-  // Initialize fluid splash cursor if supported and motion is allowed
-  if (
-    typeof SplashCursor === "function" &&
-    !window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  ) {
-    try {
-      new SplashCursor({
-        SPLAT_RADIUS: 0.18,
-        DENSITY_DISSIPATION: 3.8
-      });
-    } catch {
-      // Ignore if WebGL is unavailable
-    }
+  // Initialize fluid splash cursor based on saved preference
+  let cursorPref = true;
+  try {
+    const savedCursor = localStorage.getItem(CURSOR_STORAGE_KEY);
+    if (savedCursor === "false") cursorPref = false;
+  } catch {}
+  btnFluidCursor.setAttribute("aria-pressed", String(cursorPref));
+  if (cursorPref) {
+    enableFluidCursor();
   }
 
   // Initialize history & sample list

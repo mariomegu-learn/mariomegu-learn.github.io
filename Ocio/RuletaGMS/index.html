@@ -9,6 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="css/styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 </head>
 <body>
   <canvas id="confettiCanvas" class="confetti-canvas" aria-hidden="true"></canvas>
@@ -26,6 +27,23 @@
       <div class="topbar-actions">
         <button type="button" id="btnHistory" class="btn-secondary btn-sm" title="Consultar historial de ganadores">
           Ganadores <span class="count-chip" id="historyCount">0</span>
+        </button>
+
+        <button type="button" id="btnPresentation" class="btn-icon" aria-pressed="false" title="Modo presentación (oculta panel de edición y expande la pantalla)">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="15 3 21 3 21 9"></polyline>
+            <polyline points="9 21 3 21 3 15"></polyline>
+            <line x1="21" y1="3" x2="14" y2="10"></line>
+            <line x1="3" y1="21" x2="10" y2="14"></line>
+          </svg>
+          <span class="btn-icon-text">Presentación</span>
+        </button>
+
+        <button type="button" id="btnFluidCursor" class="btn-icon" aria-pressed="true" title="Activar o desactivar efecto fluido del cursor">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"></path>
+          </svg>
+          <span class="btn-icon-text">Cursor</span>
         </button>
 
         <button type="button" id="btnSound" class="btn-icon" aria-pressed="true" title="Activar o silenciar sonido">
@@ -59,6 +77,11 @@
             <span class="range-pill" id="rangePill">Rango: 1 – 0</span>
           </div>
           <div class="spin-counter" id="roundIndicator" aria-live="polite"></div>
+        </div>
+
+        <div class="pointer-ticker hidden" id="pointerTicker" aria-live="off">
+          <span class="ticker-num" id="tickerNum">#1</span>
+          <span class="ticker-name" id="tickerName">—</span>
         </div>
 
         <div class="wheel-wrapper">
@@ -189,15 +212,25 @@
 
         <div class="input-panel" id="panelImport">
           <label class="dropzone" id="fileDropzone" for="fileInput">
-            <input type="file" id="fileInput" accept=".txt,.csv,text/plain,text/csv" class="sr-only" />
+            <input type="file" id="fileInput" accept=".txt,.csv,.xlsx,.xls,text/plain,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" class="sr-only" />
             <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
               <polyline points="17 8 12 3 7 8"></polyline>
               <line x1="12" y1="3" x2="12" y2="15"></line>
             </svg>
             <span class="dropzone-title">Selecciona o arrastra un archivo</span>
-            <span class="dropzone-sub">Soporta archivos .TXT y .CSV</span>
+            <span class="dropzone-sub">Soporta .TXT, .CSV, .XLSX y .XLS</span>
           </label>
+        </div>
+
+        <label class="toggle-row mt-10" for="chkSkipHeader">
+          <input type="checkbox" id="chkSkipHeader" />
+          <span>Ignorar primera fila (encabezado)</span>
+        </label>
+
+        <div class="duplicates-alert hidden" id="duplicatesAlert" role="status">
+          <span id="duplicatesText">Se detectaron nombres repetidos.</span>
+          <button type="button" id="btnDedupe" class="btn-ghost btn-xs">Eliminar duplicados</button>
         </div>
 
         <!-- Lista numerada 1..N -->
@@ -272,6 +305,7 @@
 
       <div class="modal-footer">
         <button type="button" id="btnClearHistory" class="btn-ghost btn-sm text-danger">Limpiar historial</button>
+        <button type="button" id="btnExportHistoryCsv" class="btn-secondary btn-sm">Exportar CSV</button>
         <button type="button" id="btnCopyHistory" class="btn-secondary btn-sm">Copiar listado</button>
         <button type="button" id="btnCloseHistoryFooter" class="btn-primary btn-sm">Cerrar</button>
       </div>
