@@ -24,6 +24,10 @@
       </div>
 
       <div class="topbar-actions">
+        <button type="button" id="btnHistory" class="btn-secondary btn-sm" title="Consultar historial de ganadores">
+          Ganadores <span class="count-chip" id="historyCount">0</span>
+        </button>
+
         <button type="button" id="btnSound" class="btn-icon" aria-pressed="true" title="Activar o silenciar sonido">
           <svg id="iconSoundOn" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
@@ -241,6 +245,35 @@
         <button type="button" id="btnModalCopyRanking" class="btn-secondary btn-sm">Copiar ranking</button>
         <button type="button" id="btnModalFinishDraw" class="btn-secondary btn-sm">Finalizar sorteo</button>
         <button type="button" id="btnModalNextWinner" class="btn-primary btn-sm">Sortear otro ganador</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal de Historial de Ganadores -->
+  <div class="modal-backdrop hidden" id="historyModal" role="dialog" aria-modal="true" aria-labelledby="historyModalTitle">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <div class="modal-title-wrap">
+          <img src="assets/gms-isologo.png" alt="GMS" class="modal-logo" />
+          <div>
+            <h2 id="historyModalTitle">Historial de ganadores</h2>
+            <p class="modal-subtitle" id="historyModalSubtitle">Listado acumulado por número de sorteo</p>
+          </div>
+        </div>
+        <button type="button" id="btnCloseHistoryModal" class="btn-icon modal-close-btn" aria-label="Cerrar ventana" title="Cerrar (Esc)">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+
+      <ol class="ranking-list modal-ranking-list" id="historyModalList"></ol>
+
+      <div class="modal-footer">
+        <button type="button" id="btnClearHistory" class="btn-ghost btn-sm text-danger">Limpiar historial</button>
+        <button type="button" id="btnCopyHistory" class="btn-secondary btn-sm">Copiar listado</button>
+        <button type="button" id="btnCloseHistoryFooter" class="btn-primary btn-sm">Cerrar</button>
       </div>
     </div>
   </div>

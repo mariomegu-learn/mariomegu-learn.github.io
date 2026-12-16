@@ -27,10 +27,14 @@
     "Santiago Herrera"
   ];
 
+  const HISTORY_STORAGE_KEY = "ruleta_gms_history_v1";
+
   // State
   let allParticipants = []; // { id, number (1..N), name, color, wonRank: number | null, onWheel: boolean }
   let winnersRanking = [];  // { rank, number, name, color, isDiscard?: boolean }
-  let drawMode = "ranking"; // "ranking" | "third"
+  let winnersHistory = [];  // { drawNumber, rankLabel, modeLabel, number, name, time }
+  let currentDrawNumber = 0;
+  let drawMode = "ranking"; // "ranking" | "third" | "fifth"
   let targetWinners = 1;
   let currentRotation = 0;
   let isSpinning = false;
@@ -101,6 +105,15 @@
   const participantsList = document.getElementById("participantsList");
 
   const btnRemoveWinners = document.getElementById("btnRemoveWinners");
+  const btnHistory = document.getElementById("btnHistory");
+  const historyCount = document.getElementById("historyCount");
+  const historyModal = document.getElementById("historyModal");
+  const historyModalList = document.getElementById("historyModalList");
+  const historyModalSubtitle = document.getElementById("historyModalSubtitle");
+  const btnCloseHistoryModal = document.getElementById("btnCloseHistoryModal");
+  const btnCloseHistoryFooter = document.getElementById("btnCloseHistoryFooter");
+  const btnCopyHistory = document.getElementById("btnCopyHistory");
+  const btnClearHistory = document.getElementById("btnClearHistory");
   const btnSample = document.getElementById("btnSample");
   const btnShuffle = document.getElementById("btnShuffle");
   const btnClear = document.getElementById("btnClear");
@@ -423,6 +436,11 @@
       return;
     }
 
+    // Increment draw counter on the first spin of a new draw
+    if (winnersRanking.length === 0) {
+      currentDrawNumber++;
+    }
+
     // Remove previously drawn winners from the wheel when starting the next spin
     allParticipants.forEach((p) => {
       if (p.wonRank !== null) p.onWheel = false;
@@ -543,6 +561,25 @@
       launchConfetti();
     }
     winnerBanner.classList.remove("hidden");
+
+    if (!isDiscard) {
+      const nowTime = new Date().toLocaleTimeString("es-ES", {
+        hour: "2-digit",
+        minute: "2-digit"
+      });
+      const modeLabel = nthMode ? `Gana el ${requiredSpins}°` : "Ranking";
+      const rankLabel = nthMode ? `Ganador (${requiredSpins}°)` : `${rank}° Lugar`;
+      winnersHistory.push({
+        drawNumber: currentDrawNumber,
+        rankLabel,
+        modeLabel,
+        number: winner.number,
+        name: winner.name,
+        time: nowTime
+      });
+      saveHistory();
+      renderHistory();
+    }
 
     if (chkRemoveWinners.checked && !isDiscard) {
       allParticipants = assignColors(allParticipants.filter((p) => p.id !== winner.id));
@@ -1351,9 +1388,127 @@
     if (e.target === rankingModal) closeRankingModal();
   });
 
+  function loadHistory() {
+    try {
+      const raw = localStorage.getItem(HISTORY_STORAGE_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      if (Array.isArray(parsed)) {
+        winnersHistory = parsed;
+        currentDrawNumber = parsed.reduce((max, item) => Math.max(max, item.drawNumber || 0), 0);
+      }
+    } catch {
+      winnersHistory = [];
+    }
+  }
+
+  function saveHistory() {
+    try {
+      localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(winnersHistory));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+
+  function renderHistory() {
+    historyCount.textContent = winnersHistory.length;
+    historyModalList.innerHTML = "";
+
+    if (winnersHistory.length === 0) {
+      historyModalSubtitle.textContent = "Aún no se han registrado ganadores.";
+      btnCopyHistory.disabled = true;
+      btnClearHistory.disabled = true;
+      const li = document.createElement("li");
+      li.className = "ranking-empty";
+      li.textContent = "Los ganadores aparecerán aquí con su número de sorteo.";
+      historyModalList.appendChild(li);
+      return;
+    }
+
+    btnCopyHistory.disabled = false;
+    btnClearHistory.disabled = false;
+    historyModalSubtitle.textContent = `${winnersHistory.length} ganador${winnersHistory.length === 1 ? "" : "es"} registrado${winnersHistory.length === 1 ? "" : "s"}`;
+
+    const fragment = document.createDocumentFragment();
+    // Show most recent draws first
+    [...winnersHistory].reverse().forEach((item) => {
+      const li = document.createElement("li");
+      li.className = "ranking-item";
+
+      const left = document.createElement("div");
+      left.className = "ranking-item-left";
+
+      const drawTag = document.createElement("span");
+      drawTag.className = "history-draw-tag";
+      drawTag.textContent = `Sorteo #${item.drawNumber}`;
+
+      const textWrap = document.createElement("div");
+      textWrap.style.minWidth = "0";
+
+      const name = document.createElement("span");
+      name.className = "rank-name";
+      name.textContent = item.name;
+
+      const meta = document.createElement("span");
+      meta.className = "history-meta";
+      meta.textContent = `${item.rankLabel} • ${item.modeLabel}${item.time ? ` • ${item.time}` : ""}`;
+
+      textWrap.append(name, meta);
+      left.append(drawTag, textWrap);
+
+      const num = document.createElement("span");
+      num.className = "rank-num";
+      num.textContent = `#${item.number}`;
+
+      li.append(left, num);
+      fragment.appendChild(li);
+    });
+
+    historyModalList.appendChild(fragment);
+  }
+
+  function openHistoryModal() {
+    renderHistory();
+    historyModal.classList.remove("hidden");
+    btnCloseHistoryModal.focus();
+  }
+
+  function closeHistoryModal() {
+    historyModal.classList.add("hidden");
+  }
+
+  btnHistory.addEventListener("click", openHistoryModal);
+  btnCloseHistoryModal.addEventListener("click", closeHistoryModal);
+  btnCloseHistoryFooter.addEventListener("click", closeHistoryModal);
+
+  historyModal.addEventListener("click", (e) => {
+    if (e.target === historyModal) closeHistoryModal();
+  });
+
+  btnCopyHistory.addEventListener("click", async () => {
+    if (winnersHistory.length === 0) return;
+    const text = winnersHistory
+      .map((item) => `Sorteo #${item.drawNumber} | ${item.rankLabel} (${item.modeLabel}): ${item.name} (#${item.number})`)
+      .join("\n");
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast("Historial de ganadores copiado");
+    } catch {
+      showToast("No se pudo copiar automáticamente");
+    }
+  });
+
+  btnClearHistory.addEventListener("click", () => {
+    winnersHistory = [];
+    currentDrawNumber = 0;
+    saveHistory();
+    renderHistory();
+    showToast("Historial de ganadores limpiado");
+  });
+
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !rankingModal.classList.contains("hidden")) {
-      closeRankingModal();
+    if (e.key === "Escape") {
+      if (!historyModal.classList.contains("hidden")) closeHistoryModal();
+      if (!rankingModal.classList.contains("hidden")) closeRankingModal();
     }
   });
 
@@ -1361,7 +1516,9 @@
     drawWheel();
   });
 
-  // Initialize with sample list
+  // Initialize history & sample list
+  loadHistory();
+  renderHistory();
   namesTextarea.value = SAMPLE_NAMES.join("\n");
   loadParticipantsFromText(namesTextarea.value, true);
 })();

@@ -1085,6 +1085,29 @@ input:focus-visible {
   padding: 14px 22px;
   border-top: 1px solid var(--border);
   background: var(--surface-alt);
+  flex-wrap: wrap;
+}
+
+.history-draw-tag {
+  font-size: 0.74rem;
+  font-weight: 800;
+  padding: 4px 8px;
+  border-radius: 7px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.history-meta {
+  display: block;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.btn-sm.text-danger {
+  margin-right: auto;
 }
 
 /* Toast */
