@@ -71,6 +71,7 @@
   const rankingModalTitle = document.getElementById("rankingModalTitle");
   const winnerCountBtns = document.querySelectorAll(".winner-count-btn");
   const chkAutoSpin = document.getElementById("chkAutoSpin");
+  const chkRemoveWinners = document.getElementById("chkRemoveWinners");
 
   const rankingList = document.getElementById("rankingList");
   const btnCopyRanking = document.getElementById("btnCopyRanking");
@@ -79,8 +80,13 @@
   const rankingModalList = document.getElementById("rankingModalList");
   const rankingModalSubtitle = document.getElementById("rankingModalSubtitle");
   const btnCloseRankingModal = document.getElementById("btnCloseRankingModal");
-  const btnModalCloseFooter = document.getElementById("btnModalCloseFooter");
+  const btnModalFinishDraw = document.getElementById("btnModalFinishDraw");
+  const btnModalNextWinner = document.getElementById("btnModalNextWinner");
   const btnModalCopyRanking = document.getElementById("btnModalCopyRanking");
+  const modalWinnerSpotlight = document.getElementById("modalWinnerSpotlight");
+  const modalWinnerBadge = document.getElementById("modalWinnerBadge");
+  const modalWinnerNumber = document.getElementById("modalWinnerNumber");
+  const modalWinnerName = document.getElementById("modalWinnerName");
 
   const inputTabs = document.querySelectorAll(".input-tab");
   const panelPaste = document.getElementById("panelPaste");
@@ -94,6 +100,7 @@
   const remainingNum = document.getElementById("remainingNum");
   const participantsList = document.getElementById("participantsList");
 
+  const btnRemoveWinners = document.getElementById("btnRemoveWinners");
   const btnSample = document.getElementById("btnSample");
   const btnShuffle = document.getElementById("btnShuffle");
   const btnClear = document.getElementById("btnClear");
@@ -382,8 +389,16 @@
     }
   }
 
+  function isNthMode() {
+    return drawMode === "third" || drawMode === "fifth";
+  }
+
+  function getNthTarget() {
+    return drawMode === "fifth" ? 5 : 3;
+  }
+
   function getRequiredSpins() {
-    return drawMode === "third" ? 3 : targetWinners;
+    return isNthMode() ? getNthTarget() : targetWinners;
   }
 
   function spinWheel() {
@@ -398,8 +413,8 @@
       return;
     }
 
-    if (drawMode === "third" && winnersRanking.length === 0 && activePool.length < 3) {
-      showToast("Se necesitan al menos 3 participantes para la modalidad Gana el 3°.");
+    if (isNthMode() && winnersRanking.length === 0 && activePool.length < requiredSpins) {
+      showToast(`Se necesitan al menos ${requiredSpins} participantes para la modalidad Gana el ${requiredSpins}°.`);
       return;
     }
 
@@ -484,8 +499,8 @@
   function handleWin(winner) {
     const rank = winnersRanking.length + 1;
     const requiredSpins = getRequiredSpins();
-    const isThirdMode = drawMode === "third";
-    const isDiscard = isThirdMode && rank < 3;
+    const nthMode = isNthMode();
+    const isDiscard = nthMode && rank < requiredSpins;
 
     const targetObj = allParticipants.find((p) => p.id === winner.id);
     if (targetObj) {
@@ -504,16 +519,16 @@
     winnerNumber.textContent = `#${winner.number}`;
     winnerName.textContent = winner.name;
 
-    if (isThirdMode) {
+    if (nthMode) {
       if (isDiscard) {
         winnerBanner.classList.add("discarded");
-        winnerRankBadge.textContent = `Intento ${rank} de 3 — Descartado`;
+        winnerRankBadge.textContent = `Intento ${rank} de ${requiredSpins} — Descartado`;
         winnerSub.textContent = "No gana; queda fuera para el siguiente giro";
         playTick();
       } else {
         winnerBanner.classList.remove("discarded");
-        winnerRankBadge.textContent = "¡GANADOR! (3° seleccionado)";
-        winnerSub.textContent = "Ganador oficial al tercer giro";
+        winnerRankBadge.textContent = `¡GANADOR! (${requiredSpins}° seleccionado)`;
+        winnerSub.textContent = `Ganador oficial al ${requiredSpins}° giro`;
         playWinChime();
         launchConfetti();
       }
@@ -529,7 +544,21 @@
     }
     winnerBanner.classList.remove("hidden");
 
-    renderAll();
+    if (chkRemoveWinners.checked && !isDiscard) {
+      allParticipants = assignColors(allParticipants.filter((p) => p.id !== winner.id));
+      namesTextarea.value = allParticipants.map((p) => p.name).join("\n");
+      renderParticipantsList();
+      renderRanking();
+      updateControlsState();
+    } else {
+      renderAll();
+    }
+
+    // Auto-open enlarged winner modal when draw completes or in manual spin mode
+    const isDrawComplete = winnersRanking.length >= requiredSpins || getActivePool().length === 0;
+    if (!isDiscard && (isDrawComplete || !chkAutoSpin.checked)) {
+      openRankingModal();
+    }
 
     // Auto-continue if more spins are needed
     const remainingPool = getActivePool();
@@ -539,8 +568,8 @@
       chkAutoSpin.checked
     ) {
       const nextRank = winnersRanking.length + 1;
-      drawStatusPill.textContent = isThirdMode
-        ? `Preparando giro ${nextRank} de 3…`
+      drawStatusPill.textContent = nthMode
+        ? `Preparando giro ${nextRank} de ${requiredSpins}…`
         : `Preparando ${nextRank}° lugar…`;
       autoSpinTimer = setTimeout(() => {
         spinWheel();
@@ -549,63 +578,219 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Confetti Celebration
+  // Confetti & Fireworks Celebration
   // ---------------------------------------------------------------------------
   let confettiParticles = [];
+  let fireworkRockets = [];
+  let fireworkSparks = [];
+  let celebrationTimers = [];
+  let pendingRockets = 0;
   let confettiAnimId = null;
+
+  function spawnFireworkRocket(w, h, colors) {
+    const startX = w * (0.18 + Math.random() * 0.64);
+    const targetY = h * (0.16 + Math.random() * 0.24);
+    const color = colors[Math.floor(Math.random() * colors.length)];
+    fireworkRockets.push({
+      x: startX,
+      y: h * 0.92,
+      vx: (Math.random() - 0.5) * 2.2,
+      vy: -(11 + Math.random() * 4.5),
+      targetY,
+      color,
+      trail: []
+    });
+  }
+
+  function explodeFirework(rocket, colors) {
+    const sparkCount = 68;
+    const secondaryColor = colors[Math.floor(Math.random() * colors.length)];
+    for (let i = 0; i < sparkCount; i++) {
+      const angle = (Math.PI * 2 * i) / sparkCount + (Math.random() - 0.5) * 0.16;
+      const speed = 3.2 + Math.random() * 6.4;
+      fireworkSparks.push({
+        x: rocket.x,
+        y: rocket.y,
+        prevX: rocket.x,
+        prevY: rocket.y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        color: i % 3 === 0 ? secondaryColor : rocket.color,
+        radius: 2.4 + Math.random() * 2.4,
+        life: 1,
+        decay: 0.01 + Math.random() * 0.01
+      });
+    }
+  }
 
   function launchConfetti() {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
     confettiCanvas.width = window.innerWidth;
     confettiCanvas.height = window.innerHeight;
+    const w = confettiCanvas.width;
+    const h = confettiCanvas.height;
 
-    const colors = ["#0066FF", "#06B6D4", "#10B981", "#F59E0B", "#F43F5E", "#8B5CF6"];
-    confettiParticles = Array.from({ length: 90 }, () => ({
-      x: confettiCanvas.width * (0.25 + Math.random() * 0.5),
-      y: confettiCanvas.height * 0.35,
-      vx: (Math.random() - 0.5) * 12,
-      vy: -Math.random() * 10 - 4,
-      size: 6 + Math.random() * 6,
-      color: colors[Math.floor(Math.random() * colors.length)],
-      rot: Math.random() * Math.PI * 2,
-      vRot: (Math.random() - 0.5) * 0.25,
-      life: 1
-    }));
+    const colors = ["#0066FF", "#06B6D4", "#10B981", "#F59E0B", "#F43F5E", "#8B5CF6", "#EC4899"];
+    const shapes = ["rect", "ribbon", "circle"];
+
+    // Multi-point confetti cannons (5 origins + second wave)
+    const origins = [
+      { x: w * 0.1, y: h * 0.55, vxBias: 4.5 },
+      { x: w * 0.3, y: h * 0.42, vxBias: 2 },
+      { x: w * 0.5, y: h * 0.34, vxBias: 0 },
+      { x: w * 0.7, y: h * 0.42, vxBias: -2 },
+      { x: w * 0.9, y: h * 0.55, vxBias: -4.5 }
+    ];
+
+    function spawnConfettiBurst(perOrigin) {
+      origins.forEach((origin) => {
+        for (let i = 0; i < perOrigin; i++) {
+          confettiParticles.push({
+            x: origin.x + (Math.random() - 0.5) * 50,
+            y: origin.y + (Math.random() - 0.5) * 35,
+            vx: origin.vxBias + (Math.random() - 0.5) * 15,
+            vy: -Math.random() * 13 - 4.5,
+            size: 7 + Math.random() * 8,
+            shape: shapes[i % shapes.length],
+            color: colors[Math.floor(Math.random() * colors.length)],
+            rot: Math.random() * Math.PI * 2,
+            vRot: (Math.random() - 0.5) * 0.28,
+            wobble: Math.random() * Math.PI * 2,
+            life: 1
+          });
+        }
+      });
+    }
+
+    confettiParticles = [];
+    spawnConfettiBurst(75);
+
+    // Staggered fireworks rockets & second confetti wave
+    celebrationTimers.forEach((t) => clearTimeout(t));
+    celebrationTimers = [];
+    fireworkRockets = [];
+    fireworkSparks = [];
+
+    const delays = [0, 140, 280, 440, 620, 820, 1020, 1240, 1480, 1720];
+    pendingRockets = delays.length;
+    delays.forEach((delay) => {
+      const t = setTimeout(() => {
+        pendingRockets--;
+        spawnFireworkRocket(w, h, colors);
+      }, delay);
+      celebrationTimers.push(t);
+    });
+
+    celebrationTimers.push(
+      setTimeout(() => {
+        spawnConfettiBurst(40);
+      }, 450)
+    );
 
     if (confettiAnimId) cancelAnimationFrame(confettiAnimId);
 
-    function animateConfetti() {
+    function animateCelebration() {
       confettiCtx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
       let alive = 0;
 
+      // Confetti
       confettiParticles.forEach((p) => {
         if (p.life <= 0) return;
         alive++;
-        p.x += p.vx;
+        p.wobble += 0.12;
+        p.x += p.vx + Math.sin(p.wobble) * 0.8;
         p.y += p.vy;
-        p.vy += 0.34; // gravity
+        p.vy += 0.3;
         p.vx *= 0.985;
         p.rot += p.vRot;
-        p.life -= 0.012;
+        p.life -= 0.0065;
 
         confettiCtx.save();
         confettiCtx.globalAlpha = Math.max(0, p.life);
         confettiCtx.translate(p.x, p.y);
         confettiCtx.rotate(p.rot);
         confettiCtx.fillStyle = p.color;
-        confettiCtx.fillRect(-p.size / 2, -p.size / 4, p.size, p.size * 0.55);
+        if (p.shape === "circle") {
+          confettiCtx.beginPath();
+          confettiCtx.arc(0, 0, p.size * 0.42, 0, Math.PI * 2);
+          confettiCtx.fill();
+        } else if (p.shape === "ribbon") {
+          confettiCtx.fillRect(-p.size * 0.75, -p.size * 0.18, p.size * 1.5, p.size * 0.36);
+        } else {
+          confettiCtx.fillRect(-p.size / 2, -p.size / 3, p.size, p.size * 0.65);
+        }
         confettiCtx.restore();
       });
 
-      if (alive > 0) {
-        confettiAnimId = requestAnimationFrame(animateConfetti);
+      // Ascending firework rockets
+      for (let i = fireworkRockets.length - 1; i >= 0; i--) {
+        const r = fireworkRockets[i];
+        alive++;
+        r.trail.push({ x: r.x, y: r.y });
+        if (r.trail.length > 8) r.trail.shift();
+
+        r.x += r.vx;
+        r.y += r.vy;
+        r.vy += 0.14;
+
+        // Draw rocket trail
+        for (let t = 0; t < r.trail.length; t++) {
+          const pt = r.trail[t];
+          confettiCtx.save();
+          confettiCtx.globalAlpha = (t + 1) / r.trail.length * 0.7;
+          confettiCtx.fillStyle = r.color;
+          confettiCtx.beginPath();
+          confettiCtx.arc(pt.x, pt.y, 2.2, 0, Math.PI * 2);
+          confettiCtx.fill();
+          confettiCtx.restore();
+        }
+
+        if (r.y <= r.targetY || r.vy >= -1.2) {
+          explodeFirework(r, colors);
+          fireworkRockets.splice(i, 1);
+        }
+      }
+
+      // Exploded firework sparks
+      fireworkSparks.forEach((s) => {
+        if (s.life <= 0) return;
+        alive++;
+        s.prevX = s.x;
+        s.prevY = s.y;
+        s.x += s.vx;
+        s.y += s.vy;
+        s.vy += 0.11;
+        s.vx *= 0.965;
+        s.vy *= 0.965;
+        s.life -= s.decay;
+
+        confettiCtx.save();
+        confettiCtx.globalAlpha = Math.max(0, s.life);
+        confettiCtx.strokeStyle = s.color;
+        confettiCtx.lineWidth = s.radius;
+        confettiCtx.lineCap = "round";
+        confettiCtx.beginPath();
+        confettiCtx.moveTo(s.prevX, s.prevY);
+        confettiCtx.lineTo(s.x, s.y);
+        confettiCtx.stroke();
+
+        confettiCtx.fillStyle = "#ffffff";
+        confettiCtx.beginPath();
+        confettiCtx.arc(s.x, s.y, s.radius * 0.55, 0, Math.PI * 2);
+        confettiCtx.fill();
+        confettiCtx.restore();
+      });
+
+      if (alive > 0 || pendingRockets > 0) {
+        confettiAnimId = requestAnimationFrame(animateCelebration);
       } else {
+        celebrationTimers = [];
         confettiCtx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
       }
     }
 
-    confettiAnimId = requestAnimationFrame(animateConfetti);
+    confettiAnimId = requestAnimationFrame(animateCelebration);
   }
 
   // ---------------------------------------------------------------------------
@@ -659,16 +844,38 @@
       left.append(dot, num, name);
       li.appendChild(left);
 
+      const actions = document.createElement("div");
+      actions.className = "participant-actions";
+
       if (p.wonRank) {
         const tag = document.createElement("span");
         tag.className = "participant-won-tag";
-        if (drawMode === "third") {
-          tag.textContent = p.wonRank < 3 ? `Intento ${p.wonRank} (Desc.)` : "Ganador (3°)";
+        if (isNthMode()) {
+          const nth = getNthTarget();
+          tag.textContent = p.wonRank < nth ? `Intento ${p.wonRank} (Desc.)` : `Ganador (${nth}°)`;
         } else {
           tag.textContent = `${p.wonRank}° Lugar`;
         }
-        li.appendChild(tag);
+        actions.appendChild(tag);
       }
+
+      const btnDel = document.createElement("button");
+      btnDel.type = "button";
+      btnDel.className = "btn-remove-participant";
+      btnDel.title = `Eliminar a ${p.name} del listado`;
+      btnDel.setAttribute("aria-label", `Eliminar a ${p.name}`);
+      btnDel.textContent = "×";
+      btnDel.disabled = isSpinning;
+      btnDel.addEventListener("click", () => {
+        if (isSpinning) return;
+        allParticipants = assignColors(allParticipants.filter((item) => item.id !== p.id));
+        namesTextarea.value = allParticipants.map((item) => item.name).join("\n");
+        renderAll();
+        showToast(`${p.name} eliminado del listado`);
+      });
+      actions.appendChild(btnDel);
+
+      li.appendChild(actions);
 
       fragment.appendChild(li);
     });
@@ -679,10 +886,13 @@
   function buildRankingFragment() {
     const fragment = document.createDocumentFragment();
 
+    const nthMode = isNthMode();
+    const nthTarget = getNthTarget();
+
     winnersRanking.forEach((w) => {
       const li = document.createElement("li");
       let itemClass = "ranking-item";
-      if (drawMode === "third") {
+      if (nthMode) {
         itemClass += w.isDiscard ? " is-discarded" : " is-winner-highlight";
       }
       li.className = itemClass;
@@ -691,9 +901,9 @@
       left.className = "ranking-item-left";
 
       const pos = document.createElement("span");
-      if (drawMode === "third") {
+      if (nthMode) {
         pos.className = `rank-pos ${w.isDiscard ? "pos-discard" : "pos-winner"}`;
-        pos.textContent = w.isDiscard ? `${w.rank}°` : "3°";
+        pos.textContent = w.isDiscard ? `${w.rank}°` : `${nthTarget}°`;
       } else {
         const posClass = w.rank <= 3 ? `pos-${w.rank}` : "pos-other";
         pos.className = `rank-pos ${posClass}`;
@@ -702,12 +912,11 @@
 
       const name = document.createElement("span");
       name.className = "rank-name";
-      name.textContent =
-        drawMode === "third"
-          ? w.isDiscard
-            ? `${w.name} (Descartado)`
-            : `${w.name} — Ganador`
-          : w.name;
+      name.textContent = nthMode
+        ? w.isDiscard
+          ? `${w.name} (Descartado)`
+          : `${w.name} — Ganador`
+        : w.name;
 
       const num = document.createElement("span");
       num.className = "rank-num";
@@ -725,7 +934,9 @@
     rankingList.innerHTML = "";
     rankingModalList.innerHTML = "";
 
-    const titleText = drawMode === "third" ? "Resultados (Gana el 3°)" : "Ranking de ganadores";
+    const nthMode = isNthMode();
+    const nthTarget = getNthTarget();
+    const titleText = nthMode ? `Resultados (Gana el ${nthTarget}°)` : "Ranking de ganadores";
     rankingCardTitle.textContent = titleText;
     rankingModalTitle.textContent = titleText;
 
@@ -734,10 +945,9 @@
       btnExpandRanking.classList.add("hidden");
       const li = document.createElement("li");
       li.className = "ranking-empty";
-      li.textContent =
-        drawMode === "third"
-          ? "Gira la ruleta 3 veces: el 3° seleccionado será el ganador."
-          : "Gira la ruleta para generar el ranking de ganadores.";
+      li.textContent = nthMode
+        ? `Gira la ruleta ${nthTarget} veces: el ${nthTarget}° seleccionado será el ganador.`
+        : "Gira la ruleta para generar el ranking de ganadores.";
       rankingList.appendChild(li);
       return;
     }
@@ -745,13 +955,33 @@
     btnCopyRanking.classList.remove("hidden");
     btnExpandRanking.classList.remove("hidden");
     const requiredSpins = getRequiredSpins();
-    rankingModalSubtitle.textContent =
-      drawMode === "third"
-        ? `Giro ${winnersRanking.length} de 3 • ${allParticipants.length} participantes`
-        : `${winnersRanking.length} de ${requiredSpins} ganador${requiredSpins === 1 ? "" : "es"} • ${allParticipants.length} participantes`;
+    rankingModalSubtitle.textContent = nthMode
+      ? `Giro ${winnersRanking.length} de ${nthTarget} • ${allParticipants.length} participantes`
+      : `${winnersRanking.length} de ${requiredSpins} ganador${requiredSpins === 1 ? "" : "es"} • ${allParticipants.length} participantes`;
 
     rankingList.appendChild(buildRankingFragment());
     rankingModalList.appendChild(buildRankingFragment());
+
+    const featured = nthMode
+      ? winnersRanking.find((w) => !w.isDiscard)
+      : winnersRanking[winnersRanking.length - 1];
+
+    if (featured) {
+      modalWinnerSpotlight.classList.remove("hidden");
+      modalWinnerBadge.textContent = nthMode
+        ? `¡GANADOR! (${nthTarget}° seleccionado)`
+        : `${featured.rank}° Lugar`;
+      modalWinnerNumber.textContent = `#${featured.number}`;
+      modalWinnerName.textContent = featured.name;
+    } else {
+      modalWinnerSpotlight.classList.add("hidden");
+    }
+
+    const activePoolCount = getActivePool().length;
+    const canContinueNext =
+      !isSpinning &&
+      (nthMode ? activePoolCount >= nthTarget : activePoolCount >= 1);
+    btnModalNextWinner.disabled = !canContinueNext;
   }
 
   function updateControlsState() {
@@ -760,6 +990,9 @@
     const requiredSpins = getRequiredSpins();
     const isFinished = drawn >= requiredSpins || (allParticipants.length > 0 && pool.length === 0);
 
+    const nthMode = isNthMode();
+    const nthTarget = getNthTarget();
+
     // Mode tabs visibility & lock
     modeTabs.forEach((tab) => {
       const active = tab.dataset.mode === drawMode;
@@ -767,16 +1000,18 @@
       tab.setAttribute("aria-selected", String(active));
       tab.disabled = isSpinning;
     });
-    rankingConfigWrap.classList.toggle("hidden", drawMode === "third");
-    thirdModeHint.classList.toggle("hidden", drawMode !== "third");
+    rankingConfigWrap.classList.toggle("hidden", nthMode);
+    thirdModeHint.classList.toggle("hidden", !nthMode);
+    if (nthMode) {
+      thirdModeHint.innerHTML = `Se realizan ${nthTarget} giros: los ${nthTarget - 1} primeros quedan descartados y el <strong>${nthTarget}° seleccionado</strong> es el ganador real.`;
+    }
 
     // Status pill
     drawStatusPill.classList.remove("spinning", "finished");
     if (isSpinning) {
-      drawStatusPill.textContent =
-        drawMode === "third"
-          ? `Girando intento ${drawn + 1} de 3…`
-          : `Sorteando ${drawn + 1}° lugar…`;
+      drawStatusPill.textContent = nthMode
+        ? `Girando intento ${drawn + 1} de ${nthTarget}…`
+        : `Sorteando ${drawn + 1}° lugar…`;
       drawStatusPill.classList.add("spinning");
     } else if (isFinished && drawn > 0) {
       drawStatusPill.textContent = "Sorteo completado";
@@ -787,10 +1022,9 @@
 
     // Round indicator
     if (allParticipants.length > 0) {
-      roundIndicator.textContent =
-        drawMode === "third"
-          ? `Giros: ${drawn} / 3`
-          : `Ganadores: ${drawn} / ${targetWinners}`;
+      roundIndicator.textContent = nthMode
+        ? `Giros: ${drawn} / ${nthTarget}`
+        : `Ganadores: ${drawn} / ${targetWinners}`;
     } else {
       roundIndicator.textContent = "";
     }
@@ -800,16 +1034,17 @@
       !isSpinning &&
       pool.length > 0 &&
       drawn < requiredSpins &&
-      !(drawMode === "third" && drawn === 0 && pool.length < 3);
+      !(nthMode && drawn === 0 && pool.length < nthTarget);
     btnSpin.disabled = !canSpin;
     wheelCenterBtn.disabled = !canSpin;
 
     if (isSpinning) {
       btnSpinText.textContent = "Girando…";
     } else if (isFinished && drawn > 0) {
-      btnSpinText.textContent = drawMode === "third" ? "Sorteo finalizado" : "Ranking completo";
-    } else if (drawMode === "third") {
-      btnSpinText.textContent = drawn > 0 ? `Girar intento ${drawn + 1} de 3` : "Sortear (Gana el 3°)";
+      btnSpinText.textContent = nthMode ? "Sorteo finalizado" : "Ranking completo";
+    } else if (nthMode) {
+      btnSpinText.textContent =
+        drawn > 0 ? `Girar intento ${drawn + 1} de ${nthTarget}` : `Sortear (Gana el ${nthTarget}°)`;
     } else if (targetWinners > 1 && drawn > 0) {
       btnSpinText.textContent = `Girar para ${drawn + 1}° lugar`;
     } else if (targetWinners > 1) {
@@ -817,6 +1052,13 @@
     } else {
       btnSpinText.textContent = "Girar ruleta";
     }
+
+    // Manual remove winners button visibility
+    const hasWinnersInList = allParticipants.some(
+      (p) => p.wonRank !== null && (!nthMode || p.wonRank === nthTarget)
+    );
+    btnRemoveWinners.classList.toggle("hidden", !hasWinnersInList);
+    btnRemoveWinners.disabled = isSpinning;
 
     // Lock winner count buttons while drawing or mid-ranking
     modeTabs.forEach((tab) => {
@@ -972,6 +1214,22 @@
   });
 
   // Quick actions
+  btnRemoveWinners.addEventListener("click", () => {
+    if (isSpinning) return;
+    const nthMode = isNthMode();
+    const nthTarget = getNthTarget();
+    const before = allParticipants.length;
+    allParticipants = assignColors(
+      allParticipants.filter((p) => p.wonRank === null || (nthMode && p.wonRank < nthTarget))
+    );
+    const removed = before - allParticipants.length;
+    if (removed > 0) {
+      namesTextarea.value = allParticipants.map((p) => p.name).join("\n");
+      renderAll();
+      showToast(`Se eliminaron ${removed} ganador${removed === 1 ? "" : "es"} del listado`);
+    }
+  });
+
   btnSample.addEventListener("click", () => {
     if (isSpinning) return;
     const text = SAMPLE_NAMES.join("\n");
@@ -1006,10 +1264,10 @@
     if (winnersRanking.length === 0) return;
     const text = winnersRanking
       .map((w) => {
-        if (drawMode === "third") {
+        if (isNthMode()) {
           return w.isDiscard
             ? `Intento ${w.rank} (Descartado): ${w.name} (#${w.number})`
-            : `Ganador (3° seleccionado): ${w.name} (#${w.number})`;
+            : `Ganador (${getNthTarget()}° seleccionado): ${w.name} (#${w.number})`;
         }
         return `${w.rank}° Lugar: ${w.name} (#${w.number})`;
       })
@@ -1036,7 +1294,58 @@
   btnModalCopyRanking.addEventListener("click", copyRankingToClipboard);
   btnExpandRanking.addEventListener("click", openRankingModal);
   btnCloseRankingModal.addEventListener("click", closeRankingModal);
-  btnModalCloseFooter.addEventListener("click", closeRankingModal);
+
+  btnModalFinishDraw.addEventListener("click", () => {
+    cancelAutoSpin();
+    closeRankingModal();
+    drawStatusPill.textContent = "Sorteo finalizado";
+    drawStatusPill.classList.remove("spinning");
+    drawStatusPill.classList.add("finished");
+    showToast("Sorteo finalizado.");
+  });
+
+  btnModalNextWinner.addEventListener("click", () => {
+    if (isSpinning) return;
+    cancelAutoSpin();
+
+    const nthMode = isNthMode();
+    const nthTarget = getNthTarget();
+
+    // Remove any previous winners still in the participant list
+    allParticipants = assignColors(
+      allParticipants.filter((p) => p.wonRank === null || (nthMode && p.wonRank < nthTarget))
+    );
+    namesTextarea.value = allParticipants.map((p) => p.name).join("\n");
+
+    const activePool = getActivePool();
+    if (nthMode) {
+      if (activePool.length < nthTarget) {
+        showToast(`Se necesitan al menos ${nthTarget} participantes restantes.`);
+        return;
+      }
+      winnersRanking = [];
+      allParticipants.forEach((p) => {
+        p.wonRank = null;
+        p.onWheel = true;
+      });
+    } else {
+      if (activePool.length === 0) {
+        showToast("No quedan participantes disponibles.");
+        return;
+      }
+      if (winnersRanking.length >= targetWinners) {
+        winnersRanking = [];
+        allParticipants.forEach((p) => {
+          p.wonRank = null;
+          p.onWheel = true;
+        });
+      }
+    }
+
+    closeRankingModal();
+    renderAll();
+    showToast("Lista actualizada sin ganadores anteriores. Pulsa Girar para iniciar.");
+  });
 
   rankingModal.addEventListener("click", (e) => {
     if (e.target === rankingModal) closeRankingModal();

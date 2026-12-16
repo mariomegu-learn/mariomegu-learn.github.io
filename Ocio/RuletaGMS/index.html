@@ -105,6 +105,7 @@
         <div class="mode-tabs" role="tablist" aria-label="Modalidad del sorteo">
           <button type="button" class="mode-tab active" data-mode="ranking" role="tab" aria-selected="true">Ranking (1–5)</button>
           <button type="button" class="mode-tab" data-mode="third" role="tab" aria-selected="false">Gana el 3°</button>
+          <button type="button" class="mode-tab" data-mode="fifth" role="tab" aria-selected="false">Gana el 5°</button>
         </div>
 
         <div id="rankingConfigWrap">
@@ -125,6 +126,11 @@
         <label class="toggle-row" for="chkAutoSpin">
           <input type="checkbox" id="chkAutoSpin" checked />
           <span>Girar automáticamente hasta finalizar</span>
+        </label>
+
+        <label class="toggle-row mt-8" for="chkRemoveWinners">
+          <input type="checkbox" id="chkRemoveWinners" checked />
+          <span>Eliminar ganadores del listado automáticamente</span>
         </label>
       </div>
 
@@ -152,6 +158,7 @@
         <div class="card-head">
           <h2>Participantes <span class="count-chip" id="participantCount">0</span></h2>
           <div class="head-actions">
+            <button type="button" id="btnRemoveWinners" class="btn-ghost btn-xs hidden" title="Eliminar ganadores actuales del listado">Quitar ganadores</button>
             <button type="button" id="btnSample" class="btn-ghost btn-xs">Ejemplo</button>
             <button type="button" id="btnShuffle" class="btn-ghost btn-xs" title="Mezclar orden visual">Mezclar</button>
             <button type="button" id="btnClear" class="btn-ghost btn-xs text-danger">Limpiar</button>
@@ -220,11 +227,20 @@
         </button>
       </div>
 
+      <div class="modal-spotlight hidden" id="modalWinnerSpotlight">
+        <span class="winner-badge" id="modalWinnerBadge">Ganador</span>
+        <div class="modal-spotlight-info">
+          <span class="winner-number" id="modalWinnerNumber">#1</span>
+          <strong class="modal-spotlight-name" id="modalWinnerName">Nombre del ganador</strong>
+        </div>
+      </div>
+
       <ol class="ranking-list modal-ranking-list" id="rankingModalList"></ol>
 
       <div class="modal-footer">
         <button type="button" id="btnModalCopyRanking" class="btn-secondary btn-sm">Copiar ranking</button>
-        <button type="button" id="btnModalCloseFooter" class="btn-primary btn-sm">Cerrar</button>
+        <button type="button" id="btnModalFinishDraw" class="btn-secondary btn-sm">Finalizar sorteo</button>
+        <button type="button" id="btnModalNextWinner" class="btn-primary btn-sm">Sortear otro ganador</button>
       </div>
     </div>
   </div>

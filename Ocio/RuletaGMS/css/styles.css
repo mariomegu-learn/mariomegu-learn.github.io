@@ -492,7 +492,7 @@ input:focus-visible {
 /* Mode Tabs & Winners Selector */
 .mode-tabs {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   gap: 6px;
   background: var(--surface-alt);
   padding: 4px;
@@ -629,6 +629,10 @@ input:focus-visible {
   color: var(--text-muted);
   cursor: pointer;
   user-select: none;
+}
+
+.toggle-row + .toggle-row {
+  margin-top: 8px;
 }
 
 .toggle-row input[type="checkbox"] {
@@ -925,6 +929,37 @@ input:focus-visible {
   flex-shrink: 0;
 }
 
+.participant-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.btn-remove-participant {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  font-size: 0.9rem;
+  line-height: 1;
+  padding: 0;
+}
+
+.btn-remove-participant:hover:not(:disabled) {
+  background: rgba(225, 29, 72, 0.1);
+  color: var(--danger);
+}
+
+.btn-remove-participant:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
 /* Modal */
 .modal-backdrop {
   position: fixed;
@@ -986,6 +1021,35 @@ input:focus-visible {
 
 .modal-close-btn {
   padding: 7px;
+}
+
+.modal-spotlight {
+  margin: 18px 22px 0;
+  padding: 16px 18px;
+  border-radius: var(--radius-sm);
+  background: linear-gradient(135deg, #eff6ff 0%, #ecfeff 100%);
+  border: 1.5px solid rgba(0, 102, 255, 0.28);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+}
+
+.modal-spotlight-info {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.modal-spotlight-name {
+  font-size: 1.6rem;
+  font-weight: 800;
+  color: var(--text);
+  letter-spacing: -0.02em;
+  line-height: 1.2;
 }
 
 .modal-ranking-list {
