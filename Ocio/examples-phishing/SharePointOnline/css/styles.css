@@ -49,3 +49,22 @@ body {
   visibility: visible;
   opacity: 1;
 }
+
+.tooltip .tooltiptext.tooltiptext-redflag {
+  background-color: #fef2f2;
+  color: #991b1b;
+  border-color: #dc2626;
+  white-space: normal;
+  word-break: normal;
+  min-width: 280px;
+  max-width: 380px;
+}
+
+.redflag-trigger {
+  cursor: help;
+}
+
+.redflag-trigger:hover {
+  background-color: rgba(220, 38, 38, 0.08);
+  border-radius: 3px;
+}

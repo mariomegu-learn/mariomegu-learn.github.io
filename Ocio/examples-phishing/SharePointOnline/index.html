@@ -171,8 +171,11 @@
         <!-- Cabecera estilo Outlook Web -->
         <div class="px-6 pt-5 pb-4 bg-white border-b border-gray-200">
           <div class="flex flex-wrap items-center gap-2.5 mb-4">
-            <h1 class="text-base md:text-lg font-semibold text-[#252423]">
+            <h1 class="text-base md:text-lg font-semibold text-[#252423] tooltip redflag-trigger">
               ¡Acción urgente! Tu grabación de Teams será eliminada definitivamente hoy
+              <span class="tooltiptext tooltiptext-redflag">
+                <strong>🚩 Red flag:</strong> Lenguaje de urgencia artificial para presionar a actuar sin verificar.
+              </span>
             </h1>
             <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#F3F2F1] border border-[#E1DFDD] text-xs font-medium text-[#323130] whitespace-nowrap">
               <span class="material-icons text-[15px] text-[#0078D4]">auto_awesome</span>
@@ -186,8 +189,11 @@
                 SO
               </div>
               <div class="text-[13px] leading-snug min-w-0">
-                <p class="text-[#252423] font-medium break-words">
+                <p class="text-[#252423] font-medium break-words tooltip tooltip-inline redflag-trigger">
                   SharePoint Online &lt;no-reply@shаrероіntоnlіnе.com&gt;
+                  <span class="tooltiptext tooltiptext-redflag">
+                    <strong>🚩 Red flag:</strong> Dominio falso con caracteres cirílicos (<code>а, е, р, о, і</code>) idénticos a los latinos (ataque homográfico IDN / Punycode: <code>xn--shrntnln-26g5cf6hcy54af.com</code>).
+                  </span>
                 </p>
                 <p class="text-[#605E5C] flex items-center gap-1 mt-0.5">
                   <span>Para:</span>
@@ -238,8 +244,11 @@
 
             <!-- Contenido principal y botón -->
             <div class="px-6 py-7 text-center">
-              <p class="text-sm text-[#323130] mb-5">
+              <p class="text-sm text-[#323130] mb-5 tooltip redflag-trigger">
                 Tu archivo será borrado permanentemente en <span class="font-semibold text-[#A80000]">2 horas</span>. Verifica tu identidad ahora para restaurarlo desde la papelera de reciclaje.
+                <span class="tooltiptext tooltiptext-redflag">
+                  <strong>🚩 Red flag:</strong> Amenaza con pérdida inminente ("2 horas") y pide verificar tu identidad para capturar credenciales.
+                </span>
               </p>
 
               <div class="mb-6">
@@ -247,7 +256,12 @@
                   <a href="#" class="simulated-link inline-block bg-[#0078D4] hover:bg-[#106EBE] text-white font-semibold text-sm px-6 py-2.5 rounded-[2px] transition">
                     Ir a la papelera de reciclaje
                   </a>
-                  <span class="tooltiptext">http://shаrероіntоnlіnе.com/auth/RecycleBin.aspx?token=expired</span>
+                  <span class="tooltiptext">
+                    http://shаrероіntоnlіnе.com/auth/RecycleBin.aspx?token=expired
+                    <span class="block mt-1 pt-1 border-t border-red-200 text-[#991B1B] font-semibold">
+                      🚩 Red flag: HTTP sin cifrar, ruta de autenticación sospechosa (<code>/auth/</code>) y dominio homográfico cirílico.
+                    </span>
+                  </span>
                 </div>
               </div>
 
