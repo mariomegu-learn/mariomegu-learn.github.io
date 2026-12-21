@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8"/>
+  <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+  <title>SharePoint Online - Comparación de Phishing</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,typography"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet"/>
+  <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet"/>
+  <link rel="stylesheet" href="css/styles.css"/>
+  <script src="js/config.js"></script>
+  <script src="js/script.js" defer></script>
+</head>
+<body class="font-display py-6 px-4 md:px-6">
+  <div class="w-full max-w-[1820px] mx-auto">
+    <div class="grid grid-cols-1 xl:grid-cols-2 gap-6">
+
+      <!-- OPCIÓN 1: Correo Real (en español, basado en la imagen) -->
+      <section class="bg-white rounded-lg shadow-lg overflow-hidden border-2 border-blue-500">
+        <!-- Barra superior de opción -->
+        <div class="px-4 py-3 bg-info-light flex items-center">
+          <span class="material-icons text-info-text-light mr-3">info</span>
+          <p class="font-bold text-info-text-light">Opción 1</p>
+        </div>
+
+        <!-- Cabecera estilo Outlook Web -->
+        <div class="px-6 pt-5 pb-4 bg-white border-b border-gray-200">
+          <div class="flex flex-wrap items-center gap-2.5 mb-4">
+            <h1 class="text-base md:text-lg font-semibold text-[#252423]">
+              La grabación de tu reunión de Teams ha expirado y se ha eliminado
+            </h1>
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#F3F2F1] border border-[#E1DFDD] text-xs font-medium text-[#323130] whitespace-nowrap">
+              <span class="material-icons text-[15px] text-[#0078D4]">auto_awesome</span>
+              Resumir este correo
+            </span>
+          </div>
+
+          <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+            <div class="flex items-start gap-3 min-w-0">
+              <div class="w-10 h-10 rounded-full bg-[#E1BFE6] text-[#323130] font-semibold text-sm flex items-center justify-center shrink-0">
+                SO
+              </div>
+              <div class="text-[13px] leading-snug min-w-0">
+                <p class="text-[#252423] font-medium break-words">
+                  SharePoint Online &lt;no-reply@sharepointonline.com&gt;
+                </p>
+                <p class="text-[#605E5C] flex items-center gap-1 mt-0.5">
+                  <span>Para:</span>
+                  <span class="material-icons text-[14px] text-[#107C10]">check_circle</span>
+                  <span class="text-[#252423]">Mario Mendoza</span>
+                </p>
+              </div>
+            </div>
+
+            <div class="flex flex-col sm:items-end gap-1 text-xs text-[#605E5C] shrink-0">
+              <div class="flex items-center gap-2.5 text-[#605E5C] whitespace-nowrap">
+                <span class="inline-flex items-center"><span class="material-icons text-[16px]">sentiment_satisfied</span></span>
+                <span class="inline-flex items-center gap-1"><span class="material-icons text-[15px] text-[#742774]">reply</span> Responder</span>
+                <span class="inline-flex items-center gap-1"><span class="material-icons text-[15px] text-[#742774]">reply_all</span> Responder a todos</span>
+                <span class="inline-flex items-center gap-1"><span class="material-icons text-[15px] text-[#0078D4]">forward</span> Reenviar</span>
+                <span class="material-icons text-[16px]">more_horiz</span>
+              </div>
+              <span class="current-datetime">Dom 2026-12-20 21:56</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Cuerpo del correo sobre lienzo gris -->
+        <div class="bg-[#F3F2F1] p-6 md:p-8">
+          <div class="max-w-[640px] mx-auto bg-white border border-[#E1DFDD] rounded shadow-sm overflow-hidden">
+            <!-- Encabezado con ícono y título -->
+            <div class="px-6 pt-8 pb-6 text-center">
+              <div class="inline-flex items-center justify-center mb-4">
+                <svg class="w-10 h-10 text-[#0078D4]" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                  <rect x="3" y="5" width="18" height="16" rx="1.5"/>
+                  <path d="M8 3v4M16 3v4M3 9h18"/>
+                  <path d="M12 12.5v3.5"/>
+                  <circle cx="12" cy="18" r="0.6" fill="currentColor"/>
+                </svg>
+              </div>
+              <h2 class="text-xl font-semibold text-[#252423]">
+                Este archivo expirado ha sido eliminado
+              </h2>
+            </div>
+
+            <!-- Franja del archivo -->
+            <div class="bg-[#FAF9F8] border-y border-[#EDEBE9] px-6 py-4 flex items-center justify-center gap-2.5 text-sm text-[#323130]">
+              <span class="inline-flex items-center justify-center w-5 h-5 border border-[#C8C6C4] rounded-sm bg-white shrink-0">
+                <span class="material-icons text-[14px] text-[#0078D4]">play_arrow</span>
+              </span>
+              <span class="break-all">Revisión de proyecto y acuerdos-20261215_103000-Grabación de reunión.mp4</span>
+            </div>
+
+            <!-- Contenido principal y botón -->
+            <div class="px-6 py-7 text-center">
+              <p class="text-sm text-[#323130] mb-5">
+                Puedes restaurar este archivo desde la papelera de reciclaje por un tiempo limitado
+              </p>
+
+              <div class="mb-6">
+                <div class="tooltip">
+                  <a href="#" class="simulated-link inline-block bg-[#0078D4] hover:bg-[#106EBE] text-white font-semibold text-sm px-6 py-2.5 rounded-[2px] transition">
+                    Ir a la papelera de reciclaje
+                  </a>
+                  <span class="tooltiptext">https://microsistemascolombia.sharepoint.com/_layouts/15/RecycleBin.aspx</span>
+                </div>
+              </div>
+
+              <p class="text-sm text-[#323130] leading-relaxed mb-6">
+                Recibes este mensaje porque grabaste la reunión, organizaste la reunión o eres propietario del sitio donde se almacena la grabación.
+              </p>
+
+              <div class="text-left text-[11px] leading-relaxed text-[#605E5C] space-y-1">
+                <p>
+                  Más información sobre cómo expiran las grabaciones de reuniones en Teams:
+                  <span class="tooltip tooltip-inline">
+                    <a href="#" class="simulated-link text-[#0078D4] underline">Expiración automática de grabaciones de reuniones de Teams</a>
+                    <span class="tooltiptext">https://learn.microsoft.com/es-es/microsoftteams/meeting-recording-expiration</span>
+                  </span>
+                </p>
+                <p>
+                  Más información sobre cómo funciona la papelera de reciclaje de OneDrive:
+                  <span class="tooltip tooltip-inline">
+                    <a href="#" class="simulated-link text-[#0078D4] underline">Restaurar archivos o carpetas eliminados en OneDrive</a>
+                    <span class="tooltiptext">https://support.microsoft.com/es-es/office/restaurar-archivos-onedrive</span>
+                  </span>
+                </p>
+                <p>
+                  Más información sobre cómo funciona la papelera de reciclaje de SharePoint:
+                  <span class="tooltip tooltip-inline">
+                    <a href="#" class="simulated-link text-[#0078D4] underline">Restaurar elementos de la papelera de reciclaje eliminados de SharePoint o Teams</a>
+                    <span class="tooltiptext">https://support.microsoft.com/es-es/office/restaurar-elementos-sharepoint</span>
+                  </span>
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Pie de página Microsoft -->
+          <div class="max-w-[640px] mx-auto mt-6 text-left text-xs text-[#605E5C] space-y-2.5">
+            <div class="flex items-center gap-2">
+              <div class="grid grid-cols-2 gap-0.5 w-4 h-4 shrink-0" aria-hidden="true">
+                <span class="bg-[#F25022]"></span>
+                <span class="bg-[#7FBA00]"></span>
+                <span class="bg-[#00A4EF]"></span>
+                <span class="bg-[#FFB900]"></span>
+              </div>
+              <span class="text-sm font-semibold text-[#737373]">Microsoft</span>
+            </div>
+            <div>
+              <span class="tooltip">
+                <a href="#" class="simulated-link underline text-[#605E5C]">Declaración de privacidad</a>
+                <span class="tooltiptext">https://privacy.microsoft.com/es-es/privacystatement</span>
+              </span>
+            </div>
+            <p class="leading-relaxed">
+              Este correo electrónico se genera a través del uso de Microsoft 365 por parte de Grupo Microsistemas Colombia S.A.S. y puede contener contenido controlado por Grupo Microsistemas Colombia S.A.S.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- OPCIÓN 2: Correo Phishing (en español) -->
+      <section class="bg-white rounded-lg shadow-lg overflow-hidden border-2 border-blue-500">
+        <!-- Barra superior de opción -->
+        <div class="px-4 py-3 bg-info-light flex items-center">
+          <span class="material-icons text-info-text-light mr-3">info</span>
+          <p class="font-bold text-info-text-light">Opción 2</p>
+        </div>
+
+        <!-- Cabecera estilo Outlook Web -->
+        <div class="px-6 pt-5 pb-4 bg-white border-b border-gray-200">
+          <div class="flex flex-wrap items-center gap-2.5 mb-4">
+            <h1 class="text-base md:text-lg font-semibold text-[#252423]">
+              ¡Acción urgente! Tu grabación de Teams será eliminada definitivamente hoy
+            </h1>
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#F3F2F1] border border-[#E1DFDD] text-xs font-medium text-[#323130] whitespace-nowrap">
+              <span class="material-icons text-[15px] text-[#0078D4]">auto_awesome</span>
+              Resumir este correo
+            </span>
+          </div>
+
+          <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+            <div class="flex items-start gap-3 min-w-0">
+              <div class="w-10 h-10 rounded-full bg-[#E1BFE6] text-[#323130] font-semibold text-sm flex items-center justify-center shrink-0">
+                SO
+              </div>
+              <div class="text-[13px] leading-snug min-w-0">
+                <p class="text-[#252423] font-medium break-words">
+                  SharePoint Online &lt;no-reply@shаrероіntоnlіnе.com&gt;
+                </p>
+                <p class="text-[#605E5C] flex items-center gap-1 mt-0.5">
+                  <span>Para:</span>
+                  <span class="material-icons text-[14px] text-[#107C10]">check_circle</span>
+                  <span class="text-[#252423]">Mario Mendoza</span>
+                </p>
+              </div>
+            </div>
+
+            <div class="flex flex-col sm:items-end gap-1 text-xs text-[#605E5C] shrink-0">
+              <div class="flex items-center gap-2.5 text-[#605E5C] whitespace-nowrap">
+                <span class="inline-flex items-center"><span class="material-icons text-[16px]">sentiment_satisfied</span></span>
+                <span class="inline-flex items-center gap-1"><span class="material-icons text-[15px] text-[#742774]">reply</span> Responder</span>
+                <span class="inline-flex items-center gap-1"><span class="material-icons text-[15px] text-[#742774]">reply_all</span> Responder a todos</span>
+                <span class="inline-flex items-center gap-1"><span class="material-icons text-[15px] text-[#0078D4]">forward</span> Reenviar</span>
+                <span class="material-icons text-[16px]">more_horiz</span>
+              </div>
+              <span class="current-datetime">Dom 2026-12-20 21:56</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Cuerpo del correo sobre lienzo gris -->
+        <div class="bg-[#F3F2F1] p-6 md:p-8">
+          <div class="max-w-[640px] mx-auto bg-white border border-[#E1DFDD] rounded shadow-sm overflow-hidden">
+            <!-- Encabezado con ícono y título -->
+            <div class="px-6 pt-8 pb-6 text-center">
+              <div class="inline-flex items-center justify-center mb-4">
+                <svg class="w-10 h-10 text-[#0078D4]" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                  <rect x="3" y="5" width="18" height="16" rx="1.5"/>
+                  <path d="M8 3v4M16 3v4M3 9h18"/>
+                  <path d="M12 12.5v3.5"/>
+                  <circle cx="12" cy="18" r="0.6" fill="currentColor"/>
+                </svg>
+              </div>
+              <h2 class="text-xl font-semibold text-[#252423]">
+                Este archivo expirado ha sido eliminado
+              </h2>
+            </div>
+
+            <!-- Franja del archivo -->
+            <div class="bg-[#FAF9F8] border-y border-[#EDEBE9] px-6 py-4 flex items-center justify-center gap-2.5 text-sm text-[#323130]">
+              <span class="inline-flex items-center justify-center w-5 h-5 border border-[#C8C6C4] rounded-sm bg-white shrink-0">
+                <span class="material-icons text-[14px] text-[#0078D4]">play_arrow</span>
+              </span>
+              <span class="break-all">Revisión de proyecto y acuerdos-20261215_103000-Grabación de reunión.mp4</span>
+            </div>
+
+            <!-- Contenido principal y botón -->
+            <div class="px-6 py-7 text-center">
+              <p class="text-sm text-[#323130] mb-5">
+                Tu archivo será borrado permanentemente en <span class="font-semibold text-[#A80000]">2 horas</span>. Verifica tu identidad ahora para restaurarlo desde la papelera de reciclaje.
+              </p>
+
+              <div class="mb-6">
+                <div class="tooltip">
+                  <a href="#" class="simulated-link inline-block bg-[#0078D4] hover:bg-[#106EBE] text-white font-semibold text-sm px-6 py-2.5 rounded-[2px] transition">
+                    Ir a la papelera de reciclaje
+                  </a>
+                  <span class="tooltiptext">http://shаrероіntоnlіnе.com/auth/RecycleBin.aspx?token=expired</span>
+                </div>
+              </div>
+
+              <p class="text-sm text-[#323130] leading-relaxed mb-6">
+                Recibes este aviso de seguridad porque grabaste la reunión, organizaste la reunión o eres propietario del sitio donde se almacena la grabación.
+              </p>
+
+              <div class="text-left text-[11px] leading-relaxed text-[#605E5C] space-y-1">
+                <p>
+                  Más información sobre cómo expiran las grabaciones de reuniones en Teams:
+                  <span class="tooltip tooltip-inline">
+                    <a href="#" class="simulated-link text-[#0078D4] underline">Expiración automática de grabaciones de reuniones de Teams</a>
+                    <span class="tooltiptext">http://shаrероіntоnlіnе.com/teams-expiration-verify</span>
+                  </span>
+                </p>
+                <p>
+                  Más información sobre cómo funciona la papelera de reciclaje de OneDrive:
+                  <span class="tooltip tooltip-inline">
+                    <a href="#" class="simulated-link text-[#0078D4] underline">Restaurar archivos o carpetas eliminados en OneDrive</a>
+                    <span class="tooltiptext">http://shаrероіntоnlіnе.com/onedrive-restore-login</span>
+                  </span>
+                </p>
+                <p>
+                  Más información sobre cómo funciona la papelera de reciclaje de SharePoint:
+                  <span class="tooltip tooltip-inline">
+                    <a href="#" class="simulated-link text-[#0078D4] underline">Restaurar elementos de la papelera de reciclaje eliminados de SharePoint o Teams</a>
+                    <span class="tooltiptext">http://shаrероіntоnlіnе.com/sharepoint-restore-login</span>
+                  </span>
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Pie de página Microsoft -->
+          <div class="max-w-[640px] mx-auto mt-6 text-left text-xs text-[#605E5C] space-y-2.5">
+            <div class="flex items-center gap-2">
+              <div class="grid grid-cols-2 gap-0.5 w-4 h-4 shrink-0" aria-hidden="true">
+                <span class="bg-[#F25022]"></span>
+                <span class="bg-[#7FBA00]"></span>
+                <span class="bg-[#00A4EF]"></span>
+                <span class="bg-[#FFB900]"></span>
+              </div>
+              <span class="text-sm font-semibold text-[#737373]">Microsoft</span>
+            </div>
+            <div>
+              <span class="tooltip">
+                <a href="#" class="simulated-link underline text-[#605E5C]">Declaración de privacidad</a>
+                <span class="tooltiptext">http://shаrероіntоnlіnе.com/privacy</span>
+              </span>
+            </div>
+            <p class="leading-relaxed">
+              Este correo electrónico se genera a través del uso de Microsoft 365 por parte de Grupo Microsistemas Colombia S.A.S. y puede contener contenido controlado por Grupo Microsistemas Colombia S.A.S.
+            </p>
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </div>
+</body>
+</html>

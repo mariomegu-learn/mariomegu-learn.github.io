@@ -1,0 +1,51 @@
+body {
+  background: linear-gradient(45deg, #00205c 0%, #005bfe 100%);
+  background-attachment: fixed;
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: "Segoe UI", "Segoe UI Web (West European)", -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", sans-serif;
+  font-size: 16px;
+}
+
+.tooltip {
+  position: relative;
+  display: inline-block;
+}
+
+.tooltip.tooltip-inline {
+  display: inline;
+}
+
+.tooltip .tooltiptext {
+  visibility: hidden;
+  width: max-content;
+  min-width: 280px;
+  max-width: 440px;
+  background-color: #ffffff;
+  color: #1b1a19;
+  text-align: left;
+  border: 1px solid #767676;
+  border-radius: 2px;
+  padding: 5px 8px;
+  position: absolute;
+  z-index: 50;
+  top: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  opacity: 0;
+  transition: opacity 0.15s ease-in-out;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.4;
+  word-break: break-all;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22);
+  pointer-events: none;
+}
+
+.tooltip:hover .tooltiptext,
+.tooltip:focus-within .tooltiptext {
+  visibility: visible;
+  opacity: 1;
+}
