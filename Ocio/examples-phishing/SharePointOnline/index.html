@@ -16,7 +16,6 @@
   <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
   <title>SharePoint Online - Comparación de Phishing</title>
   <script src="https://cdn.tailwindcss.com?plugins=forms,typography"></script>
-  <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet"/>
   <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet"/>
   <link rel="stylesheet" href="css/styles.css"/>
   <script src="js/config.js"></script>
@@ -24,14 +23,27 @@
 </head>
 <body class="font-display py-6 px-4 md:px-6">
   <div class="w-full max-w-[1820px] mx-auto">
+    <div class="hidden">
+      <button id="toggle-redflags" type="button" aria-pressed="false" class="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-white/95 hover:bg-white text-[#252423] text-xs font-semibold shadow-md border border-white/60 transition cursor-pointer">
+        <span class="material-icons text-[16px] text-[#DC2626]">flag</span>
+        <span id="toggle-redflags-label">Revelar Red Flags (R)</span>
+      </button>
+    </div>
+
     <div class="grid grid-cols-1 xl:grid-cols-2 gap-6">
 
       <!-- OPCIÓN 1: Correo Real (en español, basado en la imagen) -->
-      <section class="bg-white rounded-lg shadow-lg overflow-hidden border-2 border-blue-500">
+      <section class="card-legit bg-white rounded-lg shadow-lg border-2 border-blue-500 transition-colors">
         <!-- Barra superior de opción -->
-        <div class="px-4 py-3 bg-info-light flex items-center">
-          <span class="material-icons text-info-text-light mr-3">info</span>
-          <p class="font-bold text-info-text-light">Opción 1</p>
+        <div class="px-4 py-3 bg-info-light rounded-t-md flex items-center justify-between">
+          <div class="flex items-center">
+            <span class="material-icons text-info-text-light mr-3">info</span>
+            <p class="font-bold text-info-text-light">Opción 1</p>
+          </div>
+          <span class="verdict-badge items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#DFF6DD] text-[#107C10] text-xs font-bold border border-[#107C10]/30">
+            <span class="material-icons text-[14px]">verified</span>
+            Legítimo
+          </span>
         </div>
 
         <!-- Cabecera estilo Outlook Web -->
@@ -77,8 +89,8 @@
         </div>
 
         <!-- Cuerpo del correo sobre lienzo gris -->
-        <div class="bg-[#F3F2F1] p-6 md:p-8">
-          <div class="max-w-[640px] mx-auto bg-white border border-[#E1DFDD] rounded shadow-sm overflow-hidden">
+        <div class="bg-[#F3F2F1] p-6 md:p-8 rounded-b-md">
+          <div class="max-w-[640px] mx-auto bg-white border border-[#E1DFDD] rounded shadow-sm">
             <!-- Encabezado con ícono y título -->
             <div class="px-6 pt-8 pb-6 text-center">
               <div class="inline-flex items-center justify-center mb-4">
@@ -97,7 +109,7 @@
             <!-- Franja del archivo -->
             <div class="bg-[#FAF9F8] border-y border-[#EDEBE9] px-6 py-4 flex items-center justify-center gap-2.5 text-sm text-[#323130]">
               <span class="inline-flex items-center justify-center w-5 h-5 border border-[#C8C6C4] rounded-sm bg-white shrink-0">
-                <span class="material-icons text-[14px] text-[#0078D4]">play_arrow</span>
+                <span class="material-icons text-[14px] text-[#8A8886]">play_arrow</span>
               </span>
               <span class="break-all">Revisión de proyecto y acuerdos-20261215_103000-Grabación de reunión.mp4</span>
             </div>
@@ -113,7 +125,7 @@
                   <a href="#" class="simulated-link inline-block bg-[#0078D4] hover:bg-[#106EBE] text-white font-semibold text-sm px-6 py-2.5 rounded-[2px] transition">
                     Ir a la papelera de reciclaje
                   </a>
-                  <span class="tooltiptext">https://microsistemascolombia.sharepoint.com/_layouts/15/RecycleBin.aspx</span>
+                  <span class="tooltiptext">URL original: https://microsistemascolombia.sharepoint.com/_layouts/15/RecycleBin.aspx</span>
                 </div>
               </div>
 
@@ -126,21 +138,21 @@
                   Más información sobre cómo expiran las grabaciones de reuniones en Teams:
                   <span class="tooltip tooltip-inline">
                     <a href="#" class="simulated-link text-[#0078D4] underline">Expiración automática de grabaciones de reuniones de Teams</a>
-                    <span class="tooltiptext">https://learn.microsoft.com/es-es/microsoftteams/meeting-recording-expiration</span>
+                    <span class="tooltiptext">URL original: https://learn.microsoft.com/es-es/microsoftteams/meeting-recording-expiration</span>
                   </span>
                 </p>
                 <p>
                   Más información sobre cómo funciona la papelera de reciclaje de OneDrive:
                   <span class="tooltip tooltip-inline">
                     <a href="#" class="simulated-link text-[#0078D4] underline">Restaurar archivos o carpetas eliminados en OneDrive</a>
-                    <span class="tooltiptext">https://support.microsoft.com/es-es/office/restaurar-archivos-onedrive</span>
+                    <span class="tooltiptext">URL original: https://support.microsoft.com/es-es/office/restaurar-archivos-onedrive</span>
                   </span>
                 </p>
                 <p>
                   Más información sobre cómo funciona la papelera de reciclaje de SharePoint:
                   <span class="tooltip tooltip-inline">
                     <a href="#" class="simulated-link text-[#0078D4] underline">Restaurar elementos de la papelera de reciclaje eliminados de SharePoint o Teams</a>
-                    <span class="tooltiptext">https://support.microsoft.com/es-es/office/restaurar-elementos-sharepoint</span>
+                    <span class="tooltiptext">URL original: https://support.microsoft.com/es-es/office/restaurar-elementos-sharepoint</span>
                   </span>
                 </p>
               </div>
@@ -161,7 +173,7 @@
             <div>
               <span class="tooltip">
                 <a href="#" class="simulated-link underline text-[#605E5C]">Declaración de privacidad</a>
-                <span class="tooltiptext">https://privacy.microsoft.com/es-es/privacystatement</span>
+                <span class="tooltiptext">URL original: https://privacy.microsoft.com/es-es/privacystatement</span>
               </span>
             </div>
             <p class="leading-relaxed">
@@ -172,11 +184,17 @@
       </section>
 
       <!-- OPCIÓN 2: Correo Phishing (en español) -->
-      <section class="bg-white rounded-lg shadow-lg overflow-hidden border-2 border-blue-500">
+      <section class="card-phishing bg-white rounded-lg shadow-lg border-2 border-blue-500 transition-colors">
         <!-- Barra superior de opción -->
-        <div class="px-4 py-3 bg-info-light flex items-center">
-          <span class="material-icons text-info-text-light mr-3">info</span>
-          <p class="font-bold text-info-text-light">Opción 2</p>
+        <div class="px-4 py-3 bg-info-light rounded-t-md flex items-center justify-between">
+          <div class="flex items-center">
+            <span class="material-icons text-info-text-light mr-3">info</span>
+            <p class="font-bold text-info-text-light">Opción 2</p>
+          </div>
+          <span class="verdict-badge items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#FDE7E9] text-[#A80000] text-xs font-bold border border-[#DC2626]/30">
+            <span class="material-icons text-[14px]">flag</span>
+            Phishing
+          </span>
         </div>
 
         <!-- Cabecera estilo Outlook Web -->
@@ -228,8 +246,8 @@
         </div>
 
         <!-- Cuerpo del correo sobre lienzo gris -->
-        <div class="bg-[#F3F2F1] p-6 md:p-8">
-          <div class="max-w-[640px] mx-auto bg-white border border-[#E1DFDD] rounded shadow-sm overflow-hidden">
+        <div class="bg-[#F3F2F1] p-6 md:p-8 rounded-b-md">
+          <div class="max-w-[640px] mx-auto bg-white border border-[#E1DFDD] rounded shadow-sm">
             <!-- Encabezado con ícono y título -->
             <div class="px-6 pt-8 pb-6 text-center">
               <div class="inline-flex items-center justify-center mb-4">
@@ -248,7 +266,7 @@
             <!-- Franja del archivo -->
             <div class="bg-[#FAF9F8] border-y border-[#EDEBE9] px-6 py-4 flex items-center justify-center gap-2.5 text-sm text-[#323130]">
               <span class="inline-flex items-center justify-center w-5 h-5 border border-[#C8C6C4] rounded-sm bg-white shrink-0">
-                <span class="material-icons text-[14px] text-[#0078D4]">play_arrow</span>
+                <span class="material-icons text-[14px] text-[#8A8886]">play_arrow</span>
               </span>
               <span class="break-all">Revisión de proyecto y acuerdos-20261215_103000-Grabación de reunión.mp4</span>
             </div>
@@ -256,20 +274,20 @@
             <!-- Contenido principal y botón -->
             <div class="px-6 py-7 text-center">
               <p class="text-sm text-[#323130] mb-5 tooltip redflag-trigger">
-                Tu archivo será borrado permanentemente en <span class="font-semibold text-[#A80000]">2 horas</span>. Verifica tu identidad ahora para restaurarlo desde la papelera de reciclaje.
+                Tu archivo será borrado permanentemente en 2 horas. Verifica tu identidad ahora para restaurarlo desde la papelera de reciclaje.
                 <span class="tooltiptext tooltiptext-redflag">
                   <strong>🚩 Red flag:</strong> Amenaza con pérdida inminente ("2 horas") y pide verificar tu identidad para capturar credenciales.
                 </span>
               </p>
 
               <div class="mb-6">
-                <div class="tooltip">
+                <div class="tooltip redflag-trigger">
                   <a href="#" class="simulated-link inline-block bg-[#0078D4] hover:bg-[#106EBE] text-white font-semibold text-sm px-6 py-2.5 rounded-[2px] transition">
                     Ir a la papelera de reciclaje
                   </a>
                   <span class="tooltiptext">
-                    http://shаrероіntоnlіnе.com/auth/RecycleBin.aspx?token=expired
-                    <span class="block mt-1 pt-1 border-t border-red-200 text-[#991B1B] font-semibold">
+                    URL original: http://shаrероіntоnlіnе.com/auth/RecycleBin.aspx?token=expired
+                    <span class="redflag-note mt-1 pt-1 border-t border-red-200 text-[#991B1B] font-semibold">
                       🚩 Red flag: HTTP sin cifrar, ruta de autenticación sospechosa (<code>/auth/</code>) y dominio homográfico cirílico.
                     </span>
                   </span>
@@ -283,23 +301,38 @@
               <div class="text-left text-[11px] leading-relaxed text-[#605E5C] space-y-1">
                 <p>
                   Más información sobre cómo expiran las grabaciones de reuniones en Teams:
-                  <span class="tooltip tooltip-inline">
+                  <span class="tooltip tooltip-inline redflag-trigger">
                     <a href="#" class="simulated-link text-[#0078D4] underline">Expiración automática de grabaciones de reuniones de Teams</a>
-                    <span class="tooltiptext">http://shаrероіntоnlіnе.com/teams-expiration-verify</span>
+                    <span class="tooltiptext">
+                      URL original: http://shаrероіntоnlіnе.com/teams-expiration-verify
+                      <span class="redflag-note mt-1 pt-1 border-t border-red-200 text-[#991B1B] font-semibold">
+                        🚩 Red flag: Enlace HTTP hacia dominio homográfico cirílico en lugar de <code>learn.microsoft.com</code>.
+                      </span>
+                    </span>
                   </span>
                 </p>
                 <p>
                   Más información sobre cómo funciona la papelera de reciclaje de OneDrive:
-                  <span class="tooltip tooltip-inline">
+                  <span class="tooltip tooltip-inline redflag-trigger">
                     <a href="#" class="simulated-link text-[#0078D4] underline">Restaurar archivos o carpetas eliminados en OneDrive</a>
-                    <span class="tooltiptext">http://shаrероіntоnlіnе.com/onedrive-restore-login</span>
+                    <span class="tooltiptext">
+                      URL original: http://shаrероіntоnlіnе.com/onedrive-restore-login
+                      <span class="redflag-note mt-1 pt-1 border-t border-red-200 text-[#991B1B] font-semibold">
+                        🚩 Red flag: Enlace HTTP con ruta sospechosa (<code>-login</code>) fuera de <code>support.microsoft.com</code>.
+                      </span>
+                    </span>
                   </span>
                 </p>
                 <p>
                   Más información sobre cómo funciona la papelera de reciclaje de SharePoint:
-                  <span class="tooltip tooltip-inline">
+                  <span class="tooltip tooltip-inline redflag-trigger">
                     <a href="#" class="simulated-link text-[#0078D4] underline">Restaurar elementos de la papelera de reciclaje eliminados de SharePoint o Teams</a>
-                    <span class="tooltiptext">http://shаrероіntоnlіnе.com/sharepoint-restore-login</span>
+                    <span class="tooltiptext">
+                      URL original: http://shаrероіntоnlіnе.com/sharepoint-restore-login
+                      <span class="redflag-note mt-1 pt-1 border-t border-red-200 text-[#991B1B] font-semibold">
+                        🚩 Red flag: Enlace HTTP con ruta sospechosa (<code>-login</code>) fuera de <code>support.microsoft.com</code>.
+                      </span>
+                    </span>
                   </span>
                 </p>
               </div>
@@ -318,9 +351,14 @@
               <span class="text-sm font-semibold text-[#737373]">Microsoft</span>
             </div>
             <div>
-              <span class="tooltip">
+              <span class="tooltip redflag-trigger">
                 <a href="#" class="simulated-link underline text-[#605E5C]">Declaración de privacidad</a>
-                <span class="tooltiptext">http://shаrероіntоnlіnе.com/privacy</span>
+                <span class="tooltiptext">
+                  URL original: http://shаrероіntоnlіnе.com/privacy
+                  <span class="redflag-note mt-1 pt-1 border-t border-red-200 text-[#991B1B] font-semibold">
+                    🚩 Red flag: Apunta al dominio falso en lugar de <code>privacy.microsoft.com</code>.
+                  </span>
+                </span>
               </span>
             </div>
             <p class="leading-relaxed">

@@ -45,12 +45,14 @@ body {
 }
 
 .tooltip:hover .tooltiptext,
-.tooltip:focus-within .tooltiptext {
+.tooltip:focus-within .tooltiptext,
+.tooltip.tooltip-open .tooltiptext {
   visibility: visible;
   opacity: 1;
 }
 
 .tooltip .tooltiptext.tooltiptext-redflag {
+  display: none;
   background-color: #fef2f2;
   color: #991b1b;
   border-color: #dc2626;
@@ -60,11 +62,40 @@ body {
   max-width: 380px;
 }
 
-.redflag-trigger {
-  cursor: help;
+.redflag-note {
+  display: none;
 }
 
-.redflag-trigger:hover {
-  background-color: rgba(220, 38, 38, 0.08);
+body.show-redflags .tooltip .tooltiptext.tooltiptext-redflag,
+body.show-redflags .redflag-note {
+  display: block;
+}
+
+body.show-redflags .redflag-trigger {
+  cursor: help;
+  background-color: rgba(220, 38, 38, 0.1);
+  outline: 1.5px dashed #dc2626;
+  outline-offset: 2px;
   border-radius: 3px;
+}
+
+body.show-redflags .redflag-trigger a.simulated-link {
+  cursor: pointer;
+}
+
+/* Modo presentación: revelar todas las Red Flags */
+.verdict-badge {
+  display: none;
+}
+
+body.show-redflags .verdict-badge {
+  display: inline-flex;
+}
+
+body.show-redflags .card-legit {
+  border-color: #107c10;
+}
+
+body.show-redflags .card-phishing {
+  border-color: #dc2626;
 }
