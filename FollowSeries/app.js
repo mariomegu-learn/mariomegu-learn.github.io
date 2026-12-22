@@ -186,12 +186,53 @@
     }
     if (meta.hasPendingWrites || !Array.isArray(remoteDocs) || !remoteDocs.length) return;
 
-    items = remoteDocs;
+    // Smart merge: keep whichever copy (local vs cloud) has the newer updatedAt timestamp
+    const localById = new Map(items.map((i) => [i.id, i]));
+    const merged = [];
+    const localNewer = [];
+    const seen = new Set();
+
+    remoteDocs.forEach((remote) => {
+      if (!remote || !remote.id) return;
+      seen.add(remote.id);
+      const local = localById.get(remote.id);
+      if (!local) {
+        merged.push(remote);
+        return;
+      }
+      const rTime = Date.parse(remote.updatedAt || "") || 0;
+      const lTime = Date.parse(local.updatedAt || "") || 0;
+      const remoteHasMeta = Boolean(remote.airStatus);
+      const localHasMeta = Boolean(local.airStatus);
+
+      if (lTime > rTime || (localHasMeta && !remoteHasMeta)) {
+        merged.push(local);
+        localNewer.push(local);
+      } else {
+        merged.push(remote);
+      }
+    });
+
+    // Preserve any local-only items not yet in Firestore
+    items.forEach((local) => {
+      if (local && local.id && !seen.has(local.id)) {
+        merged.push(local);
+        localNewer.push(local);
+      }
+    });
+
+    items = merged;
     if (useIndexedDB && window.FollowSeriesDB) {
       window.FollowSeriesDB.replaceAllItems(items).catch(() => {});
     } else {
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(items)); } catch (_) {}
     }
+
+    // Push back any locally-newer items so Firestore stays 100% in sync
+    if (localNewer.length > 0 && meta.isServerConfirmed && window.FollowSeriesCloud.isConnected()) {
+      window.FollowSeriesCloud.pushAllItems(localNewer).catch(() => {});
+    }
+
     updateSyncSummary();
     renderCurrentView();
   }
@@ -1253,6 +1294,7 @@
 
     let updated = 0;
     let failed = 0;
+    const changedItems = [];
 
     for (let i = 0; i < candidates.length; i++) {
       const item = candidates[i];
@@ -1276,7 +1318,11 @@
         if (item.externalSource && item.externalId) {
           const patch = await fetchItemUpdate(item);
           if (patch) {
-            Object.assign(item, patch, { lastSyncedAt: new Date().toISOString() });
+            Object.assign(item, patch, {
+              lastSyncedAt: new Date().toISOString(),
+              updatedAt: new Date().toISOString()
+            });
+            changedItems.push(item);
             updated += 1;
           }
         } else {
@@ -1295,13 +1341,21 @@
     isSyncingBatch = false;
     if (btn) { btn.disabled = false; btn.textContent = "Sync status & runtime"; }
     saveItems("Saved locally (IndexedDB)");
+
+    // Persist all API updates to Firebase Firestore so reloads never lose them!
+    if (changedItems.length > 0 && window.FollowSeriesCloud && window.FollowSeriesCloud.isConnected()) {
+      try {
+        await window.FollowSeriesCloud.pushAllItems(changedItems);
+      } catch (_) {}
+    }
+
     updateSyncSummary();
     renderCurrentView();
     updateSyncDock({
       label: "API metadata sync complete",
       current: candidates.length,
       total: candidates.length,
-      detail: `${updated} updated${failed ? ` · ${failed} skipped` : ""}`,
+      detail: `${updated} updated & synced${failed ? ` · ${failed} skipped` : ""}`,
       state: "done",
       autoHideMs: 3200
     });
@@ -1343,6 +1397,7 @@
     let changed = 0;
     let newEpsTotal = 0;
     let errors = 0;
+    const changedItems = [];
 
     for (let i = 0; i < candidates.length; i++) {
       const item = candidates[i];
@@ -1359,15 +1414,19 @@
         if (update) {
           const prevTotal = item.totalEpisodes || 0;
           const prevAir = item.airStatus || "";
-          Object.assign(item, update, { lastSyncedAt: new Date().toISOString() });
+          Object.assign(item, update, {
+            lastSyncedAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString()
+          });
           if (update.totalEpisodes > prevTotal) {
             newEpsTotal += (update.totalEpisodes - prevTotal);
             if (item.watchedEpisodes < item.totalEpisodes && item.status === "completed") {
               item.status = "watching";
             }
-            item.updatedAt = new Date().toISOString();
+            changedItems.push(item);
             changed += 1;
           } else if (update.airStatus !== prevAir) {
+            changedItems.push(item);
             changed += 1;
           }
         }
@@ -1386,6 +1445,11 @@
     });
 
     saveItems("Episodes synced");
+    if (changedItems.length > 0 && window.FollowSeriesCloud && window.FollowSeriesCloud.isConnected()) {
+      try {
+        await window.FollowSeriesCloud.pushAllItems(changedItems);
+      } catch (_) {}
+    }
     updateSyncSummary();
     renderCurrentView();
     updateSyncDock({
@@ -2129,6 +2193,7 @@
       }
 
       saveItems("Guide synced");
+      syncItemToCloud(item);
       setDetailGuideStatus("");
       if (detailItemId === id) {
         ensureDefaultSeason(id);
