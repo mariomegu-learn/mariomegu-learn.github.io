@@ -2515,8 +2515,73 @@
     window.scrollTo({ top: 0, behavior: "auto" });
 
     const item = items.find((i) => i.id === id);
-    if (item && item.category !== "movie") {
+    if (item && item.category === "movie") {
+      loadMovieMetadata(id);
+    } else if (item) {
       loadEpisodeGuide(id, { force: false });
+    }
+  }
+
+  async function loadMovieMetadata(id) {
+    const item = items.find((i) => i.id === id);
+    if (!item || item.category !== "movie") return;
+    if (item.posterUrl && item.summary && item.officialRating != null) {
+      setDetailGuideStatus("");
+      return;
+    }
+
+    setDetailGuideStatus(`Loading movie details for "${item.title}" from IMDb...`);
+    try {
+      let imdbId = item.externalSource === "cinemeta" && item.externalId ? item.externalId : null;
+      if (!imdbId) {
+        const cleanQuery = String(item.title || "")
+          .replace(/^(Pokémon the Movie:\s*|Pokémon:\s*)/i, "Pokemon ")
+          .replace(/[^\w\s:!-]/g, " ")
+          .replace(/\s{2,}/g, " ")
+          .trim();
+        const searchRes = await fetch(`https://v3-cinemeta.strem.io/catalog/movie/top/search=${encodeURIComponent(cleanQuery)}.json`);
+        if (!searchRes.ok) throw new Error(`Cinemeta HTTP ${searchRes.status}`);
+        const searchJson = await searchRes.json();
+        const metas = searchJson?.metas || [];
+        if (!metas.length) {
+          setDetailGuideStatus("");
+          return;
+        }
+        const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+        const target = norm(item.title);
+        const exact = metas.find((m) => norm(m.name) === target || norm(m.name).includes(target));
+        imdbId = (exact || metas[0]).id;
+      }
+
+      const detailRes = await fetch(`https://v3-cinemeta.strem.io/meta/movie/${encodeURIComponent(imdbId)}.json`);
+      if (!detailRes.ok) throw new Error(`Cinemeta HTTP ${detailRes.status}`);
+      const detailJson = await detailRes.json();
+      const meta = detailJson?.meta || {};
+
+      item.externalSource = "cinemeta";
+      item.externalId = imdbId;
+      if (meta.poster) item.posterUrl = meta.poster;
+      if (meta.description) item.summary = meta.description;
+      if (meta.releaseInfo) item.airYears = String(meta.releaseInfo);
+      if (Array.isArray(meta.genres) && meta.genres.length) item.genres = meta.genres;
+      if (meta.imdbRating) {
+        const r = parseFloat(meta.imdbRating);
+        if (Number.isFinite(r)) item.officialRating = r;
+      }
+      const rt = String(meta.runtime || "").match(/(\d+)/);
+      if (rt) {
+        item.minutesPerEpisode = parseInt(rt[1], 10);
+        item.runtimeSource = "cinemeta";
+      }
+      item.lastSyncedAt = new Date().toISOString();
+      item.updatedAt = new Date().toISOString();
+
+      saveItems("Movie synced");
+      syncItemToCloud(item);
+      setDetailGuideStatus("");
+      if (detailItemId === id) renderDetailView();
+    } catch (_) {
+      setDetailGuideStatus("");
     }
   }
 
