@@ -840,6 +840,8 @@ button, input, select, textarea {
 }
 
 .franchise-card {
+  position: relative;
+  overflow: hidden;
   padding: 15px 16px;
   border-radius: var(--radius-md);
   background: var(--bg);
@@ -855,6 +857,8 @@ button, input, select, textarea {
 }
 
 .franchise-full-card {
+  position: relative;
+  overflow: hidden;
   padding: 18px;
   border-radius: var(--radius-md);
   background: var(--surface);
@@ -1784,7 +1788,9 @@ button, input, select, textarea {
 }
 
 .media-card.has-art::before,
-.queue-card.has-art::before {
+.queue-card.has-art::before,
+.franchise-card.has-art::before,
+.franchise-full-card.has-art::before {
   content: "";
   position: absolute;
   top: 0;
@@ -1803,13 +1809,17 @@ button, input, select, textarea {
 }
 
 .media-card.has-art:hover::before,
-.queue-card.has-art:hover::before {
+.queue-card.has-art:hover::before,
+.franchise-card.has-art:hover::before,
+.franchise-full-card.has-art:hover::before {
   opacity: 0.46;
   transform: scale(1.03);
 }
 
 .media-card > *,
-.queue-card > * {
+.queue-card > *,
+.franchise-card > *,
+.franchise-full-card > * {
   position: relative;
   z-index: 1;
 }

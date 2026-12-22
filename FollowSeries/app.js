@@ -583,11 +583,21 @@
     }).join("");
 
     // Mini franchises
+    const getFranchiseArt = (f) => {
+      const sorted = [...f.items].sort((a, b) => computeMetrics(b).watchedMin - computeMetrics(a).watchedMin);
+      for (const it of sorted) {
+        const art = it.posterUrl || episodeGuideCache.get(it.id)?.posterUrl || "";
+        if (art) return art;
+      }
+      return "";
+    };
     const franchises = getFranchises().slice(0, 6);
     $("franchiseMiniGrid").innerHTML = franchises.map((f) => {
       const pct = f.total > 0 ? (f.completed / f.total) * 100 : 0;
+      const art = getFranchiseArt(f);
+      const artStyle = art ? ` style="--card-art: url('${escapeHtml(art.replace(/'/g, "%27"))}')"` : "";
       return `
-        <button class="franchise-card" type="button" data-filter-franchise="${escapeHtml(f.name)}">
+        <button class="franchise-card${art ? " has-art" : ""}" type="button" data-filter-franchise="${escapeHtml(f.name)}"${artStyle}>
           <div class="franchise-head">
             <span class="franchise-name">${escapeHtml(f.name)}</span>
           </div>
@@ -820,6 +830,13 @@
     const franchises = getFranchises();
     $("franchiseFullGrid").innerHTML = franchises.map((f) => {
       const pct = f.total > 0 ? (f.completed / f.total) * 100 : 0;
+      const sortedForArt = [...f.items].sort((a, b) => computeMetrics(b).watchedMin - computeMetrics(a).watchedMin);
+      let art = "";
+      for (const it of sortedForArt) {
+        art = it.posterUrl || episodeGuideCache.get(it.id)?.posterUrl || "";
+        if (art) break;
+      }
+      const artStyle = art ? ` style="--card-art: url('${escapeHtml(art.replace(/'/g, "%27"))}')"` : "";
       const previewTags = f.items.slice(0, 5).map((i) =>
         `<button class="chip clickable" type="button" data-open-id="${escapeHtml(i.id)}">${escapeHtml(i.title)}</button>`
       ).join("");
@@ -827,7 +844,7 @@
         ? `<button class="chip clickable" type="button" data-filter-franchise="${escapeHtml(f.name)}">+${f.items.length - 5} more</button>`
         : "";
       return `
-        <article class="franchise-full-card">
+        <article class="franchise-full-card${art ? " has-art" : ""}"${artStyle}>
           <div class="franchise-head">
             <h2 class="franchise-name">${escapeHtml(f.name)}</h2>
             <span class="franchise-hours">${fmtHours(f.watchedMin)}</span>
