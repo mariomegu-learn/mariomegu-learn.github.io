@@ -104,6 +104,7 @@
     catalog: "library",
     queue: "up-next",
     franchises: "franchises",
+    watchorder: "watch-order",
     data: "data"
   };
   const HASH_VIEW_MAP = {
@@ -115,6 +116,8 @@
     "up-next": "queue",
     queue: "queue",
     franchises: "franchises",
+    "watch-order": "watchorder",
+    watchorder: "watchorder",
     data: "data"
   };
 
@@ -711,6 +714,7 @@
     else if (currentView === "catalog") renderCatalog();
     else if (currentView === "queue") renderQueue();
     else if (currentView === "franchises") renderFranchises();
+    else if (currentView === "watchorder") renderWatchOrder();
     else if (currentView === "detail") renderDetailView();
     else if (currentView === "data") updateSyncSummary();
   }
@@ -2331,6 +2335,20 @@
         $("filterCategory").value = "all";
         $("filterStatus").value = "all";
         switchView("catalog");
+        return;
+      }
+      const woPrioBtn = e.target.closest("[data-wo-priority]");
+      if (woPrioBtn) {
+        watchOrderPriority = woPrioBtn.dataset.woPriority;
+        document.querySelectorAll("[data-wo-priority]").forEach((b) => b.classList.toggle("active", b === woPrioBtn));
+        renderWatchOrder();
+        return;
+      }
+      const woFranBtn = e.target.closest("[data-wo-franchise]");
+      if (woFranBtn) {
+        watchOrderFranchise = woFranBtn.dataset.woFranchise;
+        renderWatchOrder();
+        return;
       }
     });
 
@@ -2624,6 +2642,388 @@
     setTimeout(() => autoBackfillMissingPosters(), 1600);
   }
 
+  // === WATCH ORDER GRAPH ===
+  let watchOrderFranchise = "gundam";
+  let watchOrderPriority = "all";
+
+  const WATCH_ORDER_DATA = {
+    gundam: {
+      label: "Gundam",
+      universes: [
+        {
+          id: "uc",
+          era: "UC",
+          title: "Universal Century (Main Timeline)",
+          subtitle: "Start here · Original Amuro Ray & Char Aznable continuity and its sequels",
+          isMain: true,
+          phases: [
+            {
+              label: "Phase 1 · One Year War (UC 0079)",
+              chain: [
+                { id: "gd-msg-1979", prio: "essential" },
+                { id: "gd-origin", prio: "complementary" },
+                { id: "gd-08th-ms", prio: "complementary" },
+                { id: "gd-0080", prio: "essential" }
+              ],
+              sideLabel: "Side stories & compilation alternatives",
+              sides: [
+                { id: "gd-msg-m1", prio: "optional" },
+                { id: "gd-msg-m2", prio: "optional" },
+                { id: "gd-msg-m3", prio: "optional" },
+                { id: "gd-08th-miller", prio: "optional" },
+                { id: "gd-08th-last-resort", prio: "optional" },
+                { id: "gd-igloo-1", prio: "complementary" },
+                { id: "gd-igloo-2", prio: "complementary" },
+                { id: "gd-igloo-3", prio: "complementary" }
+              ]
+            },
+            {
+              label: "Phase 2 · Post-War & Char's Rebellion (UC 0083–0093)",
+              chain: [
+                { id: "gd-0083", prio: "essential" },
+                { id: "gd-zeta", prio: "essential" },
+                { id: "gd-zz", prio: "essential" },
+                { id: "gd-cca", prio: "essential" }
+              ],
+              sideLabel: "Compilation alternatives (optional)",
+              sides: [
+                { id: "gd-0083-movie", prio: "optional" },
+                { id: "gd-zeta-m1", prio: "optional" },
+                { id: "gd-zeta-m2", prio: "optional" },
+                { id: "gd-zeta-m3", prio: "optional" }
+              ]
+            },
+            {
+              label: "Phase 3 · New Generation UC (UC 0096–0105)",
+              chain: [
+                { id: "gd-unicorn", prio: "essential" },
+                { id: "gd-twilight-axis", prio: "complementary" },
+                { id: "gd-narrative", prio: "essential" },
+                { id: "gd-hathaway", prio: "essential" },
+                { id: "gd-hathaway-2", prio: "essential" }
+              ],
+              sideLabel: "TV cut & compilation alternatives (optional)",
+              sides: [
+                { id: "gd-unicorn-re0096", prio: "optional" },
+                { id: "gd-twilight-axis-movie", prio: "optional" }
+              ]
+            },
+            {
+              label: "Phase 4 · Late Universal Century (UC 0123–0223)",
+              chain: [
+                { id: "gd-f91", prio: "essential" },
+                { id: "gd-victory", prio: "essential" },
+                { id: "gd-g-saviour", prio: "optional" }
+              ]
+            },
+            {
+              label: "Phase 5 · Additional UC & Modern Works",
+              chain: [
+                { id: "gd-thunderbolt-1", prio: "complementary" },
+                { id: "gd-thunderbolt-2", prio: "complementary" }
+              ],
+              sideLabel: "Standalone UC perspectives & alternate retelling",
+              sides: [
+                { id: "gd-requiem", prio: "complementary" },
+                { id: "gd-silver-phantom", prio: "optional" },
+                { id: "gd-evolve", prio: "optional" },
+                { id: "gd-gquuuuuux", prio: "complementary" }
+              ]
+            }
+          ]
+        },
+        {
+          id: "fc",
+          era: "FC",
+          title: "Future Century — G Gundam",
+          subtitle: "Independent tournament universe · Martial arts & national Gundams",
+          phases: [{ label: "Main Series", chain: [{ id: "gd-g-gundam", prio: "essential" }] }]
+        },
+        {
+          id: "ac",
+          era: "AC",
+          title: "After Colony — Gundam Wing",
+          subtitle: "Independent universe · Five Gundam pilots vs. Earth & Oz",
+          phases: [{
+            label: "Viewing Path",
+            chain: [
+              { id: "gd-wing", prio: "essential" },
+              { id: "gd-wing-ew", prio: "essential" }
+            ],
+            sideLabel: "Compilation alternatives (optional)",
+            sides: [
+              { id: "gd-wing-meteor", prio: "optional" },
+              { id: "gd-wing-ew-se", prio: "optional" }
+            ]
+          }]
+        },
+        {
+          id: "aw",
+          era: "AW",
+          title: "After War — Gundam X",
+          subtitle: "Independent post-apocalyptic universe",
+          phases: [{ label: "Main Series", chain: [{ id: "gd-gundam-x", prio: "essential" }] }]
+        },
+        {
+          id: "ce",
+          era: "CE",
+          title: "Cosmic Era — Gundam SEED",
+          subtitle: "Independent universe · Coordinators vs. Naturals",
+          phases: [{
+            label: "Viewing Path",
+            chain: [
+              { id: "gd-seed", prio: "essential" },
+              { id: "gd-seed-destiny", prio: "essential" },
+              { id: "gd-seed-stargazer", prio: "complementary" },
+              { id: "gd-seed-freedom", prio: "essential" }
+            ],
+            sideLabel: "Compilation alternatives (optional)",
+            sides: [
+              { id: "gd-seed-se", prio: "optional" },
+              { id: "gd-seed-destiny-se", prio: "optional" }
+            ]
+          }]
+        },
+        {
+          id: "ad",
+          era: "AD",
+          title: "Anno Domini — Gundam 00",
+          subtitle: "Independent near-future universe · Celestial Being",
+          phases: [{
+            label: "Viewing Path",
+            chain: [
+              { id: "gd-00", prio: "essential" },
+              { id: "gd-00-movie", prio: "essential" }
+            ],
+            sideLabel: "Compilation alternative (optional)",
+            sides: [{ id: "gd-00-se", prio: "optional" }]
+          }]
+        },
+        {
+          id: "ag",
+          era: "AG",
+          title: "Advanced Generation — Gundam AGE",
+          subtitle: "Independent three-generation story",
+          phases: [{
+            label: "Viewing Path",
+            chain: [
+              { id: "gd-age", prio: "essential" },
+              { id: "gd-age-eden", prio: "complementary" }
+            ]
+          }]
+        },
+        {
+          id: "cc",
+          era: "CC",
+          title: "Correct Century — Turn A Gundam",
+          subtitle: "Independent universe bridging past Gundam eras",
+          phases: [{
+            label: "Viewing Path",
+            chain: [{ id: "gd-turn-a", prio: "essential" }],
+            sideLabel: "Compilation movies (optional)",
+            sides: [
+              { id: "gd-turn-a-m1", prio: "optional" },
+              { id: "gd-turn-a-m2", prio: "optional" }
+            ]
+          }]
+        },
+        {
+          id: "rc",
+          era: "RC",
+          title: "Regild Century — Reconguista in G",
+          subtitle: "Independent universe set far after UC",
+          phases: [{
+            label: "Viewing Path",
+            chain: [{ id: "gd-reco-g", prio: "essential" }],
+            sideLabel: "5-part movie edition (optional)",
+            sides: [
+              { id: "gd-reco-m1", prio: "optional" },
+              { id: "gd-reco-m2", prio: "optional" },
+              { id: "gd-reco-m3", prio: "optional" },
+              { id: "gd-reco-m4", prio: "optional" },
+              { id: "gd-reco-m5", prio: "optional" }
+            ]
+          }]
+        },
+        {
+          id: "pd",
+          era: "PD",
+          title: "Post Disaster — Iron-Blooded Orphans",
+          subtitle: "Independent Mars mercenaries drama",
+          phases: [{
+            label: "Viewing Path",
+            chain: [
+              { id: "gd-ibo", prio: "essential" },
+              { id: "gd-ibo-urdr", prio: "complementary" }
+            ]
+          }]
+        },
+        {
+          id: "as",
+          era: "AS",
+          title: "Ad Stella — The Witch from Mercury",
+          subtitle: "Independent modern sci-fi academy universe",
+          phases: [{
+            label: "Viewing Path",
+            chain: [
+              { id: "gd-wfm-prologue", prio: "essential" },
+              { id: "gd-wfm", prio: "essential" }
+            ]
+          }]
+        }
+      ]
+    }
+  };
+
+  function woMatchesPriority(prio) {
+    if (watchOrderPriority === "essential") return prio === "essential";
+    if (watchOrderPriority === "comp") return prio === "essential" || prio === "complementary";
+    return true;
+  }
+
+  function renderWatchOrderNode(nodeDef, itemById, nextTargetId, isFirstInUniverse, hasAnyCompleted, isSide) {
+    const item = itemById.get(nodeDef.id);
+    if (!item) return "";
+    const m = computeMetrics(item);
+    const isDone = item.status === "completed" || (m.total > 0 && m.watched >= m.total);
+    const isWatching = !isDone && (item.status === "watching" || m.watched > 0);
+    const isNext = nodeDef.id === nextTargetId && !isDone && !isWatching;
+    const poster = item.posterUrl || episodeGuideCache.get(item.id)?.posterUrl || "";
+    const metaParts = [];
+    if (item.category === "movie") metaParts.push("Movie");
+    else metaParts.push(`${m.total} eps`);
+    if (item.airYears) metaParts.push(item.airYears);
+
+    let stateBadge = "";
+    if (isDone) stateBadge = `<span class="wo-state-badge done">✓ Done</span>`;
+    else if (isWatching) stateBadge = `<span class="wo-state-badge watching">${Math.round(m.pct)}%</span>`;
+    else if (isNext) stateBadge = `<span class="wo-state-badge next">${!hasAnyCompleted && isFirstInUniverse ? "Start here" : "Watch next"}</span>`;
+
+    const prioLabel = nodeDef.prio === "essential" ? "Essential" : (nodeDef.prio === "complementary" ? "Side" : "Optional");
+    const cls = ["wo-node"];
+    if (isSide) cls.push("is-side");
+    if (isDone) cls.push("is-done");
+    else if (isWatching) cls.push("is-watching");
+    else if (isNext) cls.push("is-next");
+
+    const barHtml = (isDone || isWatching)
+      ? `<div class="wo-node-bar"><div class="wo-node-bar-fill${isDone ? " done" : ""}" style="width:${Math.min(100, m.pct).toFixed(1)}%"></div></div>`
+      : "";
+
+    return `
+      <button class="${cls.join(" ")}" type="button" data-open-id="${escapeHtml(item.id)}">
+        <div class="wo-node-top">
+          <span class="wo-prio-pill ${nodeDef.prio}">${prioLabel}</span>
+          ${stateBadge}
+        </div>
+        <div class="wo-node-body">
+          ${poster ? `<img class="wo-node-thumb" src="${escapeHtml(poster)}" alt="">` : ""}
+          <div class="wo-node-text">
+            <div class="wo-node-title">${escapeHtml(item.title)}</div>
+            <div class="wo-node-meta">${escapeHtml(metaParts.join(" · "))}</div>
+          </div>
+        </div>
+        ${barHtml}
+      </button>
+    `;
+  }
+
+  function renderWatchOrder() {
+    const tabsEl = $("woFranchiseTabs");
+    const container = $("woUniversesContainer");
+    if (!tabsEl || !container) return;
+
+    const keys = Object.keys(WATCH_ORDER_DATA);
+    if (!WATCH_ORDER_DATA[watchOrderFranchise]) watchOrderFranchise = keys[0];
+
+    tabsEl.innerHTML = keys.map((k) =>
+      `<button class="wo-tab${k === watchOrderFranchise ? " active" : ""}" type="button" role="tab" data-wo-franchise="${k}">${escapeHtml(WATCH_ORDER_DATA[k].label)}</button>`
+    ).join("");
+
+    const itemById = new Map(items.map((i) => [i.id, i]));
+    const data = WATCH_ORDER_DATA[watchOrderFranchise];
+
+    container.innerHTML = data.universes.map((u) => {
+      const chainNodes = [];
+      u.phases.forEach((p) => {
+        (p.chain || []).forEach((n) => chainNodes.push(n));
+      });
+      const doneCount = chainNodes.filter((n) => {
+        const it = itemById.get(n.id);
+        if (!it) return false;
+        const m = computeMetrics(it);
+        return it.status === "completed" || (m.total > 0 && m.watched >= m.total);
+      }).length;
+      const firstIncomplete = chainNodes.find((n) => {
+        const it = itemById.get(n.id);
+        if (!it) return false;
+        if (watchOrderPriority === "essential" && n.prio !== "essential") return false;
+        const m = computeMetrics(it);
+        return !(it.status === "completed" || (m.total > 0 && m.watched >= m.total));
+      });
+      const nextTargetId = firstIncomplete ? firstIncomplete.id : null;
+      const firstChainId = chainNodes[0]?.id || null;
+      const hasAnyCompleted = doneCount > 0;
+
+      const phasesHtml = u.phases.map((p) => {
+        const filteredChain = (p.chain || []).filter((n) => woMatchesPriority(n.prio) && itemById.has(n.id));
+        const filteredSides = (p.sides || []).filter((n) => woMatchesPriority(n.prio) && itemById.has(n.id));
+        if (filteredChain.length === 0 && filteredSides.length === 0) return "";
+
+        const chainHtml = filteredChain.length > 0
+          ? `<div class="wo-chain">${filteredChain.map((n, idx) => {
+              const prev = idx > 0 ? filteredChain[idx - 1] : null;
+              let connHtml = "";
+              if (prev) {
+                const prevItem = itemById.get(prev.id);
+                const pm = prevItem ? computeMetrics(prevItem) : { watched: 0, total: 0 };
+                const prevDone = prevItem && (prevItem.status === "completed" || (pm.total > 0 && pm.watched >= pm.total));
+                const prevWatching = !prevDone && prevItem && (prevItem.status === "watching" || pm.watched > 0);
+                const connCls = prevDone ? " done" : (prevWatching ? " watching" : "");
+                connHtml = `<svg class="wo-connector${connCls}" viewBox="0 0 34 24" aria-hidden="true"><line x1="0" y1="12" x2="26" y2="12" stroke="currentColor" stroke-width="2.2"${prevDone ? "" : ' stroke-dasharray="4 3"'}></line><path d="M22 6l8 6-8 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg>`;
+              }
+              return `<div class="wo-step-wrap">${connHtml}${renderWatchOrderNode(n, itemById, nextTargetId, n.id === firstChainId, hasAnyCompleted, false)}</div>`;
+            }).join("")}</div>`
+          : "";
+
+        const sidesHtml = filteredSides.length > 0
+          ? `<div class="wo-branch"><div class="wo-branch-label">↳ ${escapeHtml(p.sideLabel || "Additional entries")}</div><div class="wo-branch-grid">${filteredSides.map((n) => renderWatchOrderNode(n, itemById, null, false, hasAnyCompleted, true)).join("")}</div></div>`
+          : "";
+
+        return `
+          <div class="wo-phase-block">
+            <div class="wo-phase-label">${escapeHtml(p.label)}</div>
+            ${chainHtml}
+            ${sidesHtml}
+          </div>
+        `;
+      }).join("");
+
+      const nextBtn = nextTargetId
+        ? `<button class="btn btn-sm btn-primary" type="button" data-open-id="${escapeHtml(nextTargetId)}">${hasAnyCompleted ? "Continue →" : "Start here →"}</button>`
+        : `<span class="wo-state-badge done">✓ Universe complete</span>`;
+
+      return `
+        <article class="wo-universe${u.isMain ? " main-universe" : ""}">
+          <div class="wo-univ-head">
+            <div class="wo-univ-title-group">
+              <span class="wo-era-pill">${escapeHtml(u.era)}</span>
+              <div>
+                <h2 class="wo-univ-title">${escapeHtml(u.title)}</h2>
+                <p class="wo-univ-sub">${escapeHtml(u.subtitle)}</p>
+              </div>
+            </div>
+            <div class="wo-univ-right">
+              <span class="wo-univ-progress">${doneCount} / ${chainNodes.length} main path</span>
+              ${nextBtn}
+            </div>
+          </div>
+          ${phasesHtml}
+        </article>
+      `;
+    }).join("");
+  }
+
   // === COMMAND PALETTE (Ctrl+K) ===
   let cmdPaletteEntries = [];
   let cmdPaletteActiveIdx = 0;
@@ -2658,6 +3058,7 @@
       { id: "nav-lib", title: "Go to Library", sub: "Browse all titles", icon: "▤", run: () => switchView("catalog") },
       { id: "nav-queue", title: "Go to Up next", sub: "In-progress and pending queue", icon: "▶", run: () => switchView("queue") },
       { id: "nav-fran", title: "Go to Franchises", sub: "Browse grouped sagas", icon: "◈", run: () => switchView("franchises") },
+      { id: "nav-wo", title: "Go to Watch Order", sub: "Visual universe timelines (Gundam)", icon: "↦", run: () => switchView("watchorder") },
       { id: "nav-data", title: "Go to Data", sub: "Export, import & sync settings", icon: "⚙", run: () => switchView("data") },
       { id: "cat-anime", title: "Filter: Anime", sub: "Show anime in Library", icon: "A", run: () => { $("searchInput").value = ""; $("filterCategory").value = "anime"; $("filterStatus").value = "all"; $("filterFranchise").value = "all"; switchView("catalog"); } },
       { id: "cat-tv", title: "Filter: TV Series", sub: "Show TV series in Library", icon: "T", run: () => { $("searchInput").value = ""; $("filterCategory").value = "tv"; $("filterStatus").value = "all"; $("filterFranchise").value = "all"; switchView("catalog"); } },
