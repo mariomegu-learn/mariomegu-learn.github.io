@@ -1078,7 +1078,7 @@
         ? `<button class="chip clickable" type="button" data-filter-franchise="${escapeHtml(f.name)}">+${f.items.length - 5} more</button>`
         : "";
       return `
-        <article class="franchise-full-card${art ? " has-art" : ""}"${artStyle}>
+        <article class="franchise-full-card clickable${art ? " has-art" : ""}" data-filter-franchise="${escapeHtml(f.name)}" role="button" tabindex="0"${artStyle}>
           <div class="franchise-head">
             <h2 class="franchise-name">${escapeHtml(f.name)}</h2>
             <span class="franchise-hours">${fmtHours(f.watchedMin)}</span>
@@ -2225,6 +2225,7 @@
       const franBtn = e.target.closest("[data-filter-franchise]");
       if (franBtn) {
         populateFranchiseFilters();
+        $("searchInput").value = "";
         $("filterFranchise").value = franBtn.dataset.filterFranchise;
         $("filterCategory").value = "all";
         $("filterStatus").value = "all";
@@ -3464,7 +3465,7 @@
           <span class="badge status-${item.status}">${STATUS_LABELS[item.status] || item.status}</span>
           ${airBadge}
           ${item.airYears ? `<span class="title-sub">${escapeHtml(item.airYears)}</span>` : ""}
-          ${item.franchise ? `<span class="chip">${escapeHtml(item.franchise)}</span>` : ""}
+          ${item.franchise ? `<button class="chip clickable" type="button" data-filter-franchise="${escapeHtml(item.franchise)}">${escapeHtml(item.franchise)}</button>` : ""}
         </div>
         <h1 class="detail-title" id="detailTitle">${escapeHtml(item.title)}</h1>
         ${(guide?.summary || item.summary) ? `<p class="detail-summary">${escapeHtml(guide?.summary || item.summary)}</p>` : ""}
