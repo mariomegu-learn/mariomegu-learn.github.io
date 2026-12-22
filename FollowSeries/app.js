@@ -725,8 +725,10 @@
     } else {
       $("catalogGridWrap").innerHTML = list.map((item) => {
         const m = computeMetrics(item);
+        const art = item.posterUrl || episodeGuideCache.get(item.id)?.posterUrl || "";
+        const artStyle = art ? ` style="--card-art: url('${escapeHtml(art.replace(/'/g, "%27"))}')"` : "";
         return `
-          <article class="media-card">
+          <article class="media-card${art ? " has-art" : ""}"${artStyle}>
             <div class="media-card-top">
               <span class="badge ${item.category}">${CAT_LABELS[item.category] || item.category}</span>
               <span class="badge status-${item.status}">${STATUS_LABELS[item.status] || item.status}</span>
@@ -755,8 +757,10 @@
   // Queue view
   function renderQueueCard(item) {
     const m = computeMetrics(item);
+    const art = item.posterUrl || episodeGuideCache.get(item.id)?.posterUrl || "";
+    const artStyle = art ? ` style="--card-art: url('${escapeHtml(art.replace(/'/g, "%27"))}')"` : "";
     return `
-      <article class="queue-card">
+      <article class="queue-card${art ? " has-art" : ""}"${artStyle}>
         <div class="media-card-top">
           <span class="badge ${item.category}">${CAT_LABELS[item.category] || item.category}</span>
           <span class="title-sub">${fmtNum(m.remaining)} ${m.remaining === 1 ? "ep" : "eps"} left · ${m.min === null ? "no runtime" : fmtHours(m.remainingMin)}</span>

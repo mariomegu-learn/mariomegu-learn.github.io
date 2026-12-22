@@ -1772,6 +1772,8 @@ button, input, select, textarea {
 }
 
 .media-card {
+  position: relative;
+  overflow: hidden;
   padding: 16px;
   border-radius: var(--radius-md);
   background: var(--surface);
@@ -1779,6 +1781,37 @@ button, input, select, textarea {
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+.media-card.has-art::before,
+.queue-card.has-art::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 58%;
+  background-image: var(--card-art);
+  background-size: cover;
+  background-position: center 20%;
+  opacity: 0.34;
+  -webkit-mask-image: linear-gradient(to left, rgba(0, 0, 0, 1) 18%, rgba(0, 0, 0, 0) 96%);
+  mask-image: linear-gradient(to left, rgba(0, 0, 0, 1) 18%, rgba(0, 0, 0, 0) 96%);
+  pointer-events: none;
+  z-index: 0;
+  transition: opacity 180ms var(--ease), transform 260ms var(--ease);
+}
+
+.media-card.has-art:hover::before,
+.queue-card.has-art:hover::before {
+  opacity: 0.46;
+  transform: scale(1.03);
+}
+
+.media-card > *,
+.queue-card > * {
+  position: relative;
+  z-index: 1;
 }
 
 .media-card-top {
@@ -1846,6 +1879,8 @@ button, input, select, textarea {
 }
 
 .queue-card {
+  position: relative;
+  overflow: hidden;
   padding: 15px 16px;
   border-radius: var(--radius-md);
   background: var(--surface);
