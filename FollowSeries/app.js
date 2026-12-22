@@ -1634,25 +1634,52 @@
     const seed = window.GUNDAM_IMPORT_SEED;
     if (!Array.isArray(seed) || seed.length === 0) return [];
     const flagKey = "followseries_gundam_seed_v1";
-    try {
-      if (localStorage.getItem(flagKey) === "true") return [];
-      localStorage.setItem(flagKey, "true");
-    } catch (_) {
-      return [];
-    }
+    const fixKey = "followseries_gundam_fix_1979_v1";
     const existingIds = new Set(items.map((i) => i.id));
     const existingTitles = new Set(items.map((i) => String(i.title || "").trim().toLowerCase()));
     const now = new Date().toISOString();
     const added = [];
-    seed.forEach((entry) => {
-      const key = String(entry.title || "").trim().toLowerCase();
-      if (existingIds.has(entry.id) || existingTitles.has(key)) return;
-      const copy = { ...entry, updatedAt: now };
-      items.push(copy);
-      existingIds.add(copy.id);
-      existingTitles.add(key);
-      added.push(copy);
-    });
+
+    let fullRun = false;
+    try {
+      if (localStorage.getItem(flagKey) !== "true") {
+        localStorage.setItem(flagKey, "true");
+        fullRun = true;
+      }
+    } catch (_) {}
+
+    if (fullRun) {
+      seed.forEach((entry) => {
+        const key = String(entry.title || "").trim().toLowerCase();
+        if (existingIds.has(entry.id) || existingTitles.has(key)) return;
+        const copy = { ...entry, updatedAt: now };
+        items.push(copy);
+        existingIds.add(copy.id);
+        existingTitles.add(key);
+        added.push(copy);
+      });
+    }
+
+    // One-time repair: ensure Mobile Suit Gundam (1979, TVMaze 5242) exists & is linked
+    try {
+      if (localStorage.getItem(fixKey) !== "true") {
+        localStorage.setItem(fixKey, "true");
+        const msgSeed = seed.find((e) => e.id === "gd-msg-1979");
+        const existing1979 = items.find((i) => i.id === "gd-msg-1979");
+        if (!existing1979 && msgSeed) {
+          const copy = { ...msgSeed, updatedAt: now };
+          items.push(copy);
+          added.push(copy);
+        } else if (existing1979 && !existing1979.tvMazeId) {
+          existing1979.tvMazeId = 5242;
+          existing1979.externalSource = "tvmaze";
+          existing1979.externalId = 5242;
+          existing1979.updatedAt = now;
+          added.push(existing1979);
+        }
+      }
+    } catch (_) {}
+
     return added;
   }
 
@@ -3100,6 +3127,17 @@
     if (!hubGrid || !container) return;
 
     const itemById = new Map(items.map((i) => [i.id, i]));
+    const itemByTitle = new Map(items.map((i) => [String(i.title || "").trim().toLowerCase(), i]));
+    const seedTitleById = new Map([
+      ...(window.GUNDAM_IMPORT_SEED || []),
+      ...(window.DIGIMON_IMPORT_SEED || [])
+    ].map((s) => [s.id, String(s.title || "").trim().toLowerCase()]));
+    const resolveWoItem = (id) => {
+      if (itemById.has(id)) return itemById.get(id);
+      const t = seedTitleById.get(id);
+      if (t && itemByTitle.has(t)) return itemByTitle.get(t);
+      return null;
+    };
     const keys = Object.keys(WATCH_ORDER_DATA);
 
     // HUB MODE: One card per franchise (Gundam, Digimon, ...)
@@ -3126,7 +3164,7 @@
         let doneCount = 0;
         let presentCount = 0;
         uniqueIds.forEach((id) => {
-          const it = itemById.get(id);
+          const it = resolveWoItem(id);
           if (!it) return;
           presentCount += 1;
           if (!art) art = it.posterUrl || episodeGuideCache.get(it.id)?.posterUrl || "";
@@ -3168,25 +3206,25 @@
         (p.chain || []).forEach((n) => chainNodes.push(n));
       });
       const doneCount = chainNodes.filter((n) => {
-        const it = itemById.get(n.id);
+        const it = resolveWoItem(n.id);
         if (!it) return false;
         const m = computeMetrics(it);
         return it.status === "completed" || (m.total > 0 && m.watched >= m.total);
       }).length;
       const firstIncomplete = chainNodes.find((n) => {
-        const it = itemById.get(n.id);
+        const it = resolveWoItem(n.id);
         if (!it) return false;
         if (watchOrderPriority === "essential" && n.prio !== "essential") return false;
         const m = computeMetrics(it);
         return !(it.status === "completed" || (m.total > 0 && m.watched >= m.total));
       });
-      const nextTargetId = firstIncomplete ? firstIncomplete.id : null;
+      const nextTargetId = firstIncomplete ? (resolveWoItem(firstIncomplete.id)?.id || firstIncomplete.id) : null;
       const firstChainId = chainNodes[0]?.id || null;
       const hasAnyCompleted = doneCount > 0;
 
       const phasesHtml = u.phases.map((p) => {
-        const filteredChain = (p.chain || []).filter((n) => woMatchesPriority(n.prio) && itemById.has(n.id));
-        const filteredSides = (p.sides || []).filter((n) => woMatchesPriority(n.prio) && itemById.has(n.id));
+        const filteredChain = (p.chain || []).filter((n) => woMatchesPriority(n.prio) && resolveWoItem(n.id));
+        const filteredSides = (p.sides || []).filter((n) => woMatchesPriority(n.prio) && resolveWoItem(n.id));
         if (filteredChain.length === 0 && filteredSides.length === 0) return "";
 
         const chainHtml = filteredChain.length > 0
@@ -3194,19 +3232,25 @@
               const prev = idx > 0 ? filteredChain[idx - 1] : null;
               let connHtml = "";
               if (prev) {
-                const prevItem = itemById.get(prev.id);
+                const prevItem = resolveWoItem(prev.id);
                 const pm = prevItem ? computeMetrics(prevItem) : { watched: 0, total: 0 };
                 const prevDone = prevItem && (prevItem.status === "completed" || (pm.total > 0 && pm.watched >= pm.total));
                 const prevWatching = !prevDone && prevItem && (prevItem.status === "watching" || pm.watched > 0);
                 const connCls = prevDone ? " done" : (prevWatching ? " watching" : "");
                 connHtml = `<svg class="wo-connector${connCls}" viewBox="0 0 34 24" aria-hidden="true"><line x1="0" y1="12" x2="26" y2="12" stroke="currentColor" stroke-width="2.2"${prevDone ? "" : ' stroke-dasharray="4 3"'}></line><path d="M22 6l8 6-8 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg>`;
               }
-              return `<div class="wo-step-wrap">${connHtml}${renderWatchOrderNode(n, itemById, nextTargetId, n.id === firstChainId, hasAnyCompleted, false)}</div>`;
+              const resolved = resolveWoItem(n.id);
+              const resolvedMap = resolved ? new Map([[n.id, resolved]]) : itemById;
+              return `<div class="wo-step-wrap">${connHtml}${renderWatchOrderNode(n, resolvedMap, nextTargetId === resolved?.id ? n.id : null, n.id === firstChainId, hasAnyCompleted, false)}</div>`;
             }).join("")}</div>`
           : "";
 
         const sidesHtml = filteredSides.length > 0
-          ? `<div class="wo-branch"><div class="wo-branch-label">↳ ${escapeHtml(p.sideLabel || "Additional entries")}</div><div class="wo-branch-grid">${filteredSides.map((n) => renderWatchOrderNode(n, itemById, null, false, hasAnyCompleted, true)).join("")}</div></div>`
+          ? `<div class="wo-branch"><div class="wo-branch-label">↳ ${escapeHtml(p.sideLabel || "Additional entries")}</div><div class="wo-branch-grid">${filteredSides.map((n) => {
+              const resolved = resolveWoItem(n.id);
+              const resolvedMap = resolved ? new Map([[n.id, resolved]]) : itemById;
+              return renderWatchOrderNode(n, resolvedMap, null, false, hasAnyCompleted, true);
+            }).join("")}</div></div>`
           : "";
 
         return `
