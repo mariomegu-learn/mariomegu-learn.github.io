@@ -1,4 +1,4 @@
-/* FollowSeries — Application Logic */
+/* Watchlog — Application Logic */
 (function () {
   "use strict";
 
@@ -2151,7 +2151,7 @@
       } catch (_) {}
     }
     const payload = {
-      app: "FollowSeries",
+      app: "Watchlog",
       version: 3,
       storage: useIndexedDB ? "IndexedDB" : "localStorage",
       exportedAt: new Date().toISOString(),
@@ -2160,7 +2160,7 @@
       items,
       guides
     };
-    downloadFile(JSON.stringify(payload, null, 2), `followseries-backup-${stamp}.json`, "application/json");
+    downloadFile(JSON.stringify(payload, null, 2), `watchlog-backup-${stamp}.json`, "application/json");
     showToast(`JSON backup downloaded (${items.length} titles, ${guides.length} cached guides).`);
   }
 
@@ -2177,7 +2177,7 @@
         item.backupHdd ? "Yes" : "No", item.rating || 0, item.lastEpisode || "", item.notes || ""
       ].map(q).join(",");
     });
-    downloadFile("\uFEFF" + [headers.join(","), ...rows].join("\n"), `followseries-${stamp}.csv`, "text/csv;charset=utf-8");
+    downloadFile("\uFEFF" + [headers.join(","), ...rows].join("\n"), `watchlog-${stamp}.csv`, "text/csv;charset=utf-8");
     showToast("CSV file downloaded.");
   }
 

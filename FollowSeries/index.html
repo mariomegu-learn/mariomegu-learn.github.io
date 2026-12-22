@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="FollowSeries: personal tracker for TV series, anime, and movies with watch-time analytics, franchises, episode guides, and local backups.">
-  <title>FollowSeries — Personal TV, Anime & Movie Archive</title>
+  <meta name="description" content="Watchlog: personal tracker for TV series, anime, movies, and documentaries with watch-time analytics, franchises, episode guides, and local backups.">
+  <title>Watchlog — Personal TV, Anime, Movie & Doc Archive</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
@@ -22,7 +22,7 @@
           </svg>
         </div>
         <div class="brand-text">
-          <span class="brand-name">FollowSeries</span>
+          <span class="brand-name">Watchlog</span>
           <span class="brand-sub">Personal archive</span>
         </div>
       </div>
@@ -100,7 +100,7 @@
     <main class="main-content" id="mainContent">
       <!-- Top Mobile Bar -->
       <header class="mobile-header">
-        <span class="brand-name">FollowSeries</span>
+        <span class="brand-name">Watchlog</span>
         <button class="btn btn-primary btn-sm" id="btnAddTitleMobile" type="button">+ Add</button>
       </header>
 
@@ -429,7 +429,7 @@ service cloud.firestore {
 
           <section class="panel">
             <h2>Import JSON backup</h2>
-            <p class="panel-copy">Restore a file previously exported from FollowSeries. Replace your entire library or merge by title.</p>
+            <p class="panel-copy">Restore a file previously exported from Watchlog. Replace your entire library or merge by title.</p>
             <div class="import-box">
               <input type="file" id="importFileInput" accept=".json,application/json" aria-label="Choose JSON file">
               <div class="btn-row">
@@ -711,7 +711,7 @@ service cloud.firestore {
           <path d="M10 9l5 3-5 3V9z" fill="currentColor" stroke="none"></path>
         </svg>
       </div>
-      <h1 id="authGateTitle">FollowSeries</h1>
+      <h1 id="authGateTitle">Watchlog</h1>
       <p class="auth-sub">Sign in with Google to load your library from Firestore and sync every change in real time.</p>
       <button class="btn btn-primary btn-block" id="btnAuthGateGoogle" type="button">Sign in with Google</button>
       <p class="auth-error" id="authGateError" hidden></p>
