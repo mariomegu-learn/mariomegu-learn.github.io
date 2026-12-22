@@ -437,10 +437,9 @@
     const seedById = new Map((window.FOLLOW_SERIES_SEED || []).map((s) => [s.id, s]));
     let changed = false;
     items.forEach((item) => {
-      const seed = seedById.get(item.id);
-      if (!seed) return;
       // Fix Dragon Ball Super: Broly accidentally matched to Super Dragon Ball Heroes (series)
-      if (/dragon ball super:\s*broly/i.test(item.title || "") && (item.category !== "movie" || item.totalEpisodes > 1)) {
+      // Placed BEFORE seed lookup because user-added titles aren't in FOLLOW_SERIES_SEED!
+      if (/dragon ball super:\s*broly/i.test(item.title || "") && (item.category !== "movie" || item.totalEpisodes > 1 || item.externalId !== "tt7961060")) {
         item.category = "movie";
         item.totalEpisodes = 1;
         item.watchedEpisodes = Math.min(1, Number(item.watchedEpisodes) || 0);
@@ -461,6 +460,9 @@
         episodeGuideCache.delete(item.id);
         changed = true;
       }
+
+      const seed = seedById.get(item.id);
+      if (!seed) return;
       // Fix Pokémon season entries (an-pk-01..an-pk-20) polluted with all 25 seasons / 1,220 eps from TVMaze 590
       const pkFix = String(item.id || "").match(/^an-pk-(\d+)$/);
       if (pkFix && (item.seasons > 1 || item.totalEpisodes > 200)) {
