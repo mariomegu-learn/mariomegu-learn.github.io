@@ -1811,6 +1811,11 @@
         jumpToNextEpisode();
         return;
       }
+      const movieToggleBtn = e.target.closest("#btnToggleMovieWatched");
+      if (movieToggleBtn && detailItemId) {
+        toggleMovieWatched();
+        return;
+      }
       const stepBtn = e.target.closest("[data-step-id]");
       if (stepBtn) {
         stepEpisode(stepBtn.dataset.stepId, Number(stepBtn.dataset.delta));
@@ -2767,18 +2772,36 @@
     showToast("All aired episodes are already watched.");
   }
 
+  function toggleMovieWatched() {
+    const item = items.find((i) => i.id === detailItemId);
+    if (!item || item.category !== "movie") return;
+    const isNowWatched = item.watchedEpisodes < item.totalEpisodes;
+    item.watchedEpisodes = isNowWatched ? (item.totalEpisodes || 1) : 0;
+    item.status = isNowWatched ? "completed" : "pending";
+    item.updatedAt = new Date().toISOString();
+    saveItems("Changes saved");
+    syncItemToCloud(item);
+    updateNavBadges();
+    renderDetailView();
+    showToast(isNowWatched ? `Marked "${item.title}" as watched.` : `Marked "${item.title}" as pending.`);
+  }
+
   function renderDetailView() {
     const item = items.find((i) => i.id === detailItemId);
     if (!item) return;
 
+    const isMovie = item.category === "movie";
     const m = computeMetrics(item);
     const guide = episodeGuideCache.get(item.id);
     const posterUrl = guide?.posterUrl || item.posterUrl || "";
     const initials = item.title.split(/\s+/).slice(0, 2).map((w) => w[0] || "").join("").toUpperCase();
-    const airBadge = item.airStatus && AIR_LABELS[item.airStatus]
+    const airBadge = !isMovie && item.airStatus && AIR_LABELS[item.airStatus]
       ? `<span class="badge air-${escapeHtml(item.airStatus)}">${escapeHtml(AIR_LABELS[item.airStatus])}</span>`
       : "";
     const officialRating = guide?.officialRating ?? item.officialRating ?? null;
+    const ratingLabel = isMovie || item.externalSource === "cinemeta"
+      ? "IMDb rating"
+      : (item.externalSource === "anilist" ? "AniList rating" : "TVMaze rating");
     const network = guide?.network || item.network || "";
     const genres = (guide?.genres?.length ? guide.genres : item.genres) || [];
     const personalRating = Number(item.rating) || 0;
@@ -2787,7 +2810,7 @@
     ).join("");
 
     let nextEpLabel = "";
-    if (guide && m.remaining > 0) {
+    if (!isMovie && guide && m.remaining > 0) {
       const watchedSetTmp = new Set(Array.isArray(item.watchedEpIds) ? item.watchedEpIds : []);
       for (const s of guide.seasons) {
         const ep = s.episodes.find((e) => e.aired && !watchedSetTmp.has(e.id));
@@ -2797,6 +2820,8 @@
         }
       }
     }
+
+    const movieWatched = isMovie && m.total > 0 && m.watched >= m.total;
 
     $("detailHero").innerHTML = `
       ${posterUrl
@@ -2814,7 +2839,7 @@
         ${(guide?.summary || item.summary) ? `<p class="detail-summary">${escapeHtml(guide?.summary || item.summary)}</p>` : ""}
         <div class="detail-progress-box">
           <div class="progress-meta">
-            <span>${fmtNum(m.watched)} / ${fmtNum(m.total)} episodes watched</span>
+            <span>${isMovie ? (movieWatched ? "Movie watched" : "Not watched yet") : `${fmtNum(m.watched)} / ${fmtNum(m.total)} episodes watched`}</span>
             <span>${fmtNum(m.pct, 1)}%</span>
           </div>
           <div class="progress-track">
@@ -2824,18 +2849,18 @@
         <div class="detail-stats-row">
           <span>Watched: <strong>${fmtHours(m.watchedMin)}</strong></span>
           <span>Remaining: <strong>${m.min === null ? "no runtime" : fmtHours(m.remainingMin)}</strong></span>
-          <span>Runtime/ep: <strong>${m.min === null ? "—" : `${fmtNum(m.min)} min`}</strong></span>
-          <span>Seasons: <strong>${fmtNum(item.seasons || (guide?.seasons.length || 0))}</strong></span>
+          <span>${isMovie ? "Runtime" : "Runtime/ep"}: <strong>${m.min === null ? "—" : `${fmtNum(m.min)} min`}</strong></span>
+          ${!isMovie ? `<span>Seasons: <strong>${fmtNum(item.seasons || (guide?.seasons.length || 0))}</strong></span>` : ""}
         </div>
       </div>
       <aside class="detail-side" aria-label="Show details">
         ${officialRating != null ? `
           <div class="detail-side-row">
-            <span class="detail-side-label">TVMaze rating</span>
+            <span class="detail-side-label">${ratingLabel}</span>
             <span class="detail-side-val detail-rating-score">★ ${fmtNum(officialRating, 1)} / 10</span>
           </div>
         ` : ""}
-        ${network ? `
+        ${network && !isMovie ? `
           <div class="detail-side-row">
             <span class="detail-side-label">Network</span>
             <span class="detail-side-val">${escapeHtml(network)}</span>
@@ -2850,19 +2875,27 @@
             ${genres.slice(0, 4).map((g) => `<span class="genre-chip">${escapeHtml(g)}</span>`).join("")}
           </div>
         ` : ""}
-        ${nextEpLabel ? `
+        ${isMovie ? `
+          <button class="btn ${movieWatched ? "btn-ghost" : "btn-primary"} btn-sm btn-block" id="btnToggleMovieWatched" type="button">
+            ${movieWatched ? "✓ Watched (click to unmark)" : "Mark as watched"}
+          </button>
+        ` : (nextEpLabel ? `
           <button class="btn btn-primary btn-sm btn-block" id="btnJumpNextEp" type="button">Next episode (${nextEpLabel})</button>
         ` : (m.remaining === 0 && m.total > 0 ? `
           <span class="badge status-completed" style="justify-content:center">All aired episodes watched</span>
-        ` : "")}
+        ` : ""))}
       </aside>
     `;
 
     // Seasons & episodes
     const grid = $("seasonCardsGrid");
     const panel = $("seasonEpisodesPanel");
+    const btnSyncDetail = $("btnSyncDetail");
+    if (btnSyncDetail) btnSyncDetail.hidden = isMovie;
+    const sectionHead = document.querySelector(".detail-section-head");
+    if (sectionHead) sectionHead.hidden = isMovie;
     if (!guide || !guide.seasons.length) {
-      $("detailSeasonsMeta").textContent = item.category === "movie" ? "Feature film" : "";
+      $("detailSeasonsMeta").textContent = "";
       grid.innerHTML = "";
       panel.hidden = true;
       return;
