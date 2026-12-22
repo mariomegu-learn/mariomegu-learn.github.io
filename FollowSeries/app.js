@@ -1900,9 +1900,12 @@
       history.replaceState(null, "", "#");
       switchView(previousView || "catalog");
     });
-    $("btnEditFromDetail").addEventListener("click", () => {
-      if (detailItemId) openDrawer(detailItemId);
-    });
+    const btnEditDetail = $("btnEditFromDetail");
+    if (btnEditDetail) {
+      btnEditDetail.addEventListener("click", () => {
+        if (detailItemId) openDrawer(detailItemId);
+      });
+    }
     $("btnSyncDetail").addEventListener("click", () => {
       if (detailItemId) loadEpisodeGuide(detailItemId, { force: true });
     });
