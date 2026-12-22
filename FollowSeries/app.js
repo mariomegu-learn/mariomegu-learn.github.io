@@ -31,6 +31,25 @@
   let previousView = "catalog";
   let activeSeasonNum = null;
   const episodeGuideCache = new Map();
+  const viewScrollPositions = new Map();
+  const VIEW_HASH_MAP = {
+    dashboard: "overview",
+    catalog: "library",
+    queue: "up-next",
+    franchises: "franchises",
+    data: "data"
+  };
+  const HASH_VIEW_MAP = {
+    "": "dashboard",
+    overview: "dashboard",
+    dashboard: "dashboard",
+    library: "catalog",
+    catalog: "catalog",
+    "up-next": "queue",
+    queue: "queue",
+    franchises: "franchises",
+    data: "data"
+  };
 
   // Helpers
   const $ = (id) => document.getElementById(id);
@@ -423,8 +442,17 @@
   }
 
   // Navigation
-  function switchView(view) {
+  function switchView(view, { pushHash = true, restoreScroll = false } = {}) {
+    if (currentView && currentView !== view) {
+      viewScrollPositions.set(currentView, window.scrollY || 0);
+    }
     currentView = view;
+    if (pushHash && VIEW_HASH_MAP[view]) {
+      const targetHash = `#${VIEW_HASH_MAP[view]}`;
+      if (window.location.hash !== targetHash) {
+        window.location.hash = targetHash;
+      }
+    }
     document.querySelectorAll(".view").forEach((v) => v.classList.remove("active"));
     const target = $(`view-${view}`);
     if (target) target.classList.add("active");
@@ -434,7 +462,12 @@
     });
 
     renderCurrentView();
-    window.scrollTo({ top: 0, behavior: "auto" });
+    if (restoreScroll && viewScrollPositions.has(view)) {
+      const savedY = viewScrollPositions.get(view);
+      requestAnimationFrame(() => window.scrollTo({ top: savedY, behavior: "auto" }));
+    } else {
+      window.scrollTo({ top: 0, behavior: "auto" });
+    }
   }
 
   function renderCurrentView() {
@@ -1978,8 +2011,11 @@
     $("btnSyncAllLinked").addEventListener("click", () => syncAllLinked({ onlyDue: false, silent: false }));
     $("btnSyncAllMetadata").addEventListener("click", syncAllMetadataLibrary);
     $("btnBackFromDetail").addEventListener("click", () => {
-      history.replaceState(null, "", "#");
-      switchView(previousView || "catalog");
+      if (window.history.length > 1) {
+        window.history.back();
+      } else {
+        switchView(previousView || "catalog", { restoreScroll: true });
+      }
     });
     const btnEditDetail = $("btnEditFromDetail");
     if (btnEditDetail) {
@@ -2074,7 +2110,7 @@
     });
 
     updateSyncSummary();
-    if (!handleHashRoute()) {
+    if (!handleHashRoute() || currentView === "dashboard") {
       renderCurrentView();
     }
     initCloudSync();
@@ -2433,20 +2469,30 @@
   }
 
   function handleHashRoute() {
-    const h = window.location.hash || "";
-    if (h.startsWith("#title/")) {
-      const id = decodeURIComponent(h.slice(7));
+    const raw = (window.location.hash || "").replace(/^#/, "");
+    if (raw.startsWith("title/")) {
+      const id = decodeURIComponent(raw.slice(6));
       if (items.some((i) => i.id === id)) {
         openDetailPage(id, { pushHash: false });
         return true;
       }
+    }
+    if (Object.prototype.hasOwnProperty.call(HASH_VIEW_MAP, raw)) {
+      const view = HASH_VIEW_MAP[raw];
+      if (view !== currentView) {
+        switchView(view, { pushHash: false, restoreScroll: true });
+      }
+      return true;
     }
     return false;
   }
 
   function openDetailPage(id, { pushHash = true } = {}) {
     if (!items.some((i) => i.id === id)) return;
-    if (currentView !== "detail") previousView = currentView;
+    if (currentView !== "detail") {
+      viewScrollPositions.set(currentView, window.scrollY || 0);
+      previousView = currentView;
+    }
     detailItemId = id;
     activeSeasonNum = null;
     if (pushHash) {
