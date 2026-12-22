@@ -31,6 +31,11 @@
   let unsubscribeItems = null;
   let statusCallback = null;
   let remoteChangeCallback = null;
+  let progressCallback = null;
+
+  function emitProgress(payload) {
+    if (typeof progressCallback === "function") progressCallback(payload);
+  }
 
   function getSavedConfig() {
     try {
@@ -114,9 +119,10 @@
     return JSON.parse(JSON.stringify(item));
   }
 
-  async function init({ onStatus, onRemoteItems } = {}) {
+  async function init({ onStatus, onRemoteItems, onProgress } = {}) {
     statusCallback = onStatus || null;
     remoteChangeCallback = onRemoteItems || null;
+    progressCallback = onProgress || null;
 
     const cfg = getSavedConfig();
     if (!cfg) {
@@ -162,6 +168,13 @@
   function startRealtimeListener(uid) {
     const colRef = db.collection("users").doc(uid).collection("items");
     emitStatus("syncing", "Subscribing to real-time updates...");
+    emitProgress({
+      label: "Downloading from Firebase",
+      current: 0,
+      total: 0,
+      detail: "Connecting to Firestore...",
+      state: "active"
+    });
 
     unsubscribeItems = colRef.onSnapshot(
       (snapshot) => {
@@ -170,19 +183,35 @@
           const data = doc.data();
           if (data && data.id) docs.push(data);
         });
-        const isFirst = snapshot.metadata.fromCache === false;
+        const isServer = snapshot.metadata.fromCache === false;
         emitStatus("connected", `Live sync · ${currentUser?.email || "signed in"}`);
+        emitProgress({
+          label: isServer ? "Downloaded from Firebase" : "Loaded from local cache",
+          current: docs.length,
+          total: docs.length || 1,
+          detail: `${docs.length} titles synced`,
+          state: "done",
+          autoHideMs: 2200
+        });
         if (typeof remoteChangeCallback === "function") {
           remoteChangeCallback(docs, {
             empty: snapshot.empty,
             hasPendingWrites: snapshot.metadata.hasPendingWrites,
             fromCache: snapshot.metadata.fromCache,
-            isServerConfirmed: isFirst
+            isServerConfirmed: isServer
           });
         }
       },
       (err) => {
         emitStatus("error", `Firestore error: ${err?.message || "permission denied"}`);
+        emitProgress({
+          label: "Firebase download failed",
+          current: 0,
+          total: 1,
+          detail: err?.message || "permission denied",
+          state: "error",
+          autoHideMs: 4000
+        });
       }
     );
   }
@@ -213,11 +242,34 @@
   async function pushItem(item) {
     if (!isConnected() || !item || !item.id) return false;
     try {
+      emitProgress({
+        label: "Saving to Firebase",
+        current: 0,
+        total: 1,
+        detail: item.title || item.id,
+        state: "active"
+      });
       await db.collection("users").doc(currentUser.uid).collection("items").doc(item.id)
         .set(sanitizeForFirestore(item), { merge: true });
+      emitProgress({
+        label: "Saved to Firebase",
+        current: 1,
+        total: 1,
+        detail: item.title || item.id,
+        state: "done",
+        autoHideMs: 1600
+      });
       return true;
     } catch (err) {
       emitStatus("error", `Sync write failed: ${err?.message || "unknown"}`);
+      emitProgress({
+        label: "Firebase save failed",
+        current: 0,
+        total: 1,
+        detail: err?.message || "unknown",
+        state: "error",
+        autoHideMs: 3500
+      });
       return false;
     }
   }
@@ -236,9 +288,19 @@
   async function pushAllItems(items) {
     if (!isConnected() || !Array.isArray(items)) return false;
     const colRef = db.collection("users").doc(currentUser.uid).collection("items");
-    // Firestore batch limit is 500 writes
-    const chunkSize = 400;
-    for (let i = 0; i < items.length; i += chunkSize) {
+    const total = items.length;
+    const chunkSize = 40;
+    let uploaded = 0;
+
+    emitProgress({
+      label: "Uploading to Firebase",
+      current: 0,
+      total,
+      detail: `Preparing ${total} titles...`,
+      state: "active"
+    });
+
+    for (let i = 0; i < total; i += chunkSize) {
       const batch = db.batch();
       const slice = items.slice(i, i + chunkSize);
       slice.forEach((item) => {
@@ -247,8 +309,25 @@
         }
       });
       await batch.commit();
+      uploaded += slice.length;
+      emitProgress({
+        label: "Uploading to Firebase",
+        current: uploaded,
+        total,
+        detail: `Uploaded ${uploaded} of ${total} titles`,
+        state: "active"
+      });
     }
+
     emitStatus("connected", `Live sync · ${currentUser?.email || "signed in"}`);
+    emitProgress({
+      label: "Uploaded to Firebase",
+      current: total,
+      total: total || 1,
+      detail: `All ${total} titles synced`,
+      state: "done",
+      autoHideMs: 2500
+    });
     return true;
   }
 

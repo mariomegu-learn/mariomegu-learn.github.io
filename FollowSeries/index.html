@@ -614,6 +614,21 @@ service cloud.firestore {
     </form>
   </aside>
 
+  <!-- Live Sync Progress Dock (APIs & Firebase) -->
+  <div class="sync-dock" id="syncDock" hidden aria-live="polite">
+    <div class="sync-dock-head">
+      <div class="sync-dock-title-wrap">
+        <span class="sync-spinner" id="syncDockSpinner" aria-hidden="true"></span>
+        <span class="sync-dock-label" id="syncDockLabel">Syncing...</span>
+      </div>
+      <span class="sync-dock-count" id="syncDockCount">0/0</span>
+    </div>
+    <div class="progress-track sync-dock-track">
+      <div class="progress-fill ok" id="syncDockBar" style="width:0%"></div>
+    </div>
+    <p class="sync-dock-detail" id="syncDockDetail"></p>
+  </div>
+
   <!-- Toast Container -->
   <div class="toast-region" id="toastRegion" aria-live="polite" aria-atomic="true"></div>
 

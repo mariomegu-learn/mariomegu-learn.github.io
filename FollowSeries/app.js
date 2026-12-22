@@ -99,6 +99,33 @@
 
   let cloudAutoSeeded = false;
   let authGateDismissed = false;
+  let syncDockTimer = null;
+
+  function updateSyncDock({ label, current = 0, total = 0, detail = "", state = "active", autoHideMs = 0 } = {}) {
+    const dock = $("syncDock");
+    if (!dock) return;
+    if (syncDockTimer) {
+      clearTimeout(syncDockTimer);
+      syncDockTimer = null;
+    }
+    dock.hidden = false;
+    dock.classList.remove("done", "error");
+    if (state === "done") dock.classList.add("done");
+    if (state === "error") dock.classList.add("error");
+
+    const pct = total > 0 ? Math.min(100, Math.max(0, (current / total) * 100)) : (state === "done" ? 100 : 12);
+    $("syncDockLabel").textContent = label || "Syncing...";
+    $("syncDockCount").textContent = total > 0 ? `${fmtNum(current)}/${fmtNum(total)} (${fmtNum(pct, 0)}%)` : "";
+    $("syncDockBar").style.width = `${pct.toFixed(1)}%`;
+    $("syncDockBar").className = `progress-fill ${state === "error" ? "movie" : (state === "done" ? "ok" : "anime")}`;
+    $("syncDockDetail").textContent = detail || "";
+
+    if (autoHideMs > 0) {
+      syncDockTimer = setTimeout(() => {
+        dock.hidden = true;
+      }, autoHideMs);
+    }
+  }
 
   function syncItemToCloud(item) {
     if (window.FollowSeriesCloud && window.FollowSeriesCloud.isConnected() && item) {
@@ -173,7 +200,8 @@
     if (!window.FollowSeriesCloud) return;
     window.FollowSeriesCloud.init({
       onStatus: updateCloudUI,
-      onRemoteItems: handleRemoteCloudItems
+      onRemoteItems: handleRemoteCloudItems,
+      onProgress: updateSyncDock
     });
   }
 
@@ -1229,6 +1257,13 @@
     for (let i = 0; i < candidates.length; i++) {
       const item = candidates[i];
       if (btn) btn.textContent = `Syncing (${i + 1}/${candidates.length})...`;
+      updateSyncDock({
+        label: "Syncing TVMaze / AniList metadata",
+        current: i,
+        total: candidates.length,
+        detail: `Checking ${item.title}...`,
+        state: "active"
+      });
       try {
         if (!item.externalSource || !item.externalId) {
           const showId = await resolveTvMazeIdForItem(item);
@@ -1262,6 +1297,14 @@
     saveItems("Saved locally (IndexedDB)");
     updateSyncSummary();
     renderCurrentView();
+    updateSyncDock({
+      label: "API metadata sync complete",
+      current: candidates.length,
+      total: candidates.length,
+      detail: `${updated} updated${failed ? ` · ${failed} skipped` : ""}`,
+      state: "done",
+      autoHideMs: 3200
+    });
     showToast(`Synced ${updated} titles with official status & runtime${failed ? ` (${failed} skipped)` : ""}.`);
   }
 
@@ -1304,6 +1347,13 @@
     for (let i = 0; i < candidates.length; i++) {
       const item = candidates[i];
       btns.forEach((b) => { b.textContent = `Syncing (${i + 1}/${candidates.length})...`; });
+      updateSyncDock({
+        label: "Syncing aired episodes",
+        current: i,
+        total: candidates.length,
+        detail: `Checking ${item.title}...`,
+        state: "active"
+      });
       try {
         const update = await fetchItemUpdate(item);
         if (update) {
@@ -1338,6 +1388,14 @@
     saveItems("Episodes synced");
     updateSyncSummary();
     renderCurrentView();
+    updateSyncDock({
+      label: "Episode sync complete",
+      current: candidates.length,
+      total: candidates.length,
+      detail: changed > 0 ? `${changed} updated (+${newEpsTotal} new aired eps)` : `All ${candidates.length} titles up to date`,
+      state: "done",
+      autoHideMs: 3000
+    });
 
     if (changed > 0 || !silent) {
       const msg = changed > 0
@@ -1635,7 +1693,8 @@
         showToast("Firebase config saved. Connecting...");
         const ok = await window.FollowSeriesCloud.init({
           onStatus: updateCloudUI,
-          onRemoteItems: handleRemoteCloudItems
+          onRemoteItems: handleRemoteCloudItems,
+          onProgress: updateSyncDock
         });
         if (ok) updateCloudUI({ state: "signed-out", message: "Firebase ready · Sign in to sync" });
       } catch (err) {
