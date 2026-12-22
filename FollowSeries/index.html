@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="description" content="Watchlog: personal tracker for TV series, anime, movies, and documentaries with watch-time analytics, franchises, episode guides, and local backups.">
   <title>Watchlog — Personal TV, Anime, Movie & Doc Archive</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230b1019'/%3E%3Crect x='10' y='14' width='44' height='36' rx='7' fill='none' stroke='%2322d3ee' stroke-width='4.5'/%3E%3Cpath d='M27 23l14 9-14 9V23z' fill='%2322d3ee'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
@@ -190,6 +191,22 @@
             </div>
             <div class="franchise-mini-grid" id="franchiseMiniGrid"></div>
           </section>
+
+          <section class="panel">
+            <div class="panel-header">
+              <h2>Recently updated</h2>
+              <button class="link-btn" type="button" data-goto="catalog" data-sort="updated-desc">View all</button>
+            </div>
+            <div class="recent-list" id="recentActivityList"></div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-header">
+              <h2>Watch time by decade</h2>
+              <span class="panel-meta">From release years</span>
+            </div>
+            <div class="decade-bars" id="decadeBars"></div>
+          </section>
         </div>
       </section>
 
@@ -238,6 +255,26 @@
 
             <select id="filterFranchise" aria-label="Filter by franchise">
               <option value="all">All franchises</option>
+            </select>
+
+            <select id="filterAirStatus" aria-label="Filter by airing status">
+              <option value="all">All airing</option>
+              <option value="airing">Airing</option>
+              <option value="ended">Ended</option>
+              <option value="upcoming">Upcoming</option>
+            </select>
+
+            <select id="filterRating" aria-label="Filter by minimum rating">
+              <option value="0">Any rating</option>
+              <option value="5">5★ only</option>
+              <option value="4">4★+</option>
+              <option value="3">3★+</option>
+              <option value="2">2★+</option>
+              <option value="1">Rated (1★+)</option>
+            </select>
+
+            <select id="filterNetwork" aria-label="Filter by network">
+              <option value="all">All networks</option>
             </select>
 
             <select id="sortSelect" aria-label="Sort by">
@@ -337,6 +374,7 @@
         <div class="detail-topbar">
           <button class="btn btn-ghost btn-sm" id="btnBackFromDetail" type="button">← Back</button>
           <div class="header-actions">
+            <button class="btn btn-ghost btn-sm" id="btnFixMatchDetail" type="button">Fix match</button>
             <button class="btn btn-ghost btn-sm" id="btnSyncDetail" type="button">Refresh episodes</button>
             <button class="btn btn-danger-ghost btn-sm" id="btnDeleteFromDetail" type="button">Delete title</button>
           </div>
@@ -692,6 +730,7 @@ service cloud.firestore {
         <span class="sync-dock-label" id="syncDockLabel">Syncing...</span>
       </div>
       <span class="sync-dock-count" id="syncDockCount">0/0</span>
+      <button class="btn btn-ghost btn-sm sync-cancel-btn" id="btnCancelSync" type="button" hidden>Cancel</button>
     </div>
     <div class="progress-track sync-dock-track">
       <div class="progress-fill ok" id="syncDockBar" style="width:0%"></div>
@@ -719,6 +758,42 @@ service cloud.firestore {
     </div>
   </div>
 
+  <!-- Fix Match Modal (re-link API ID & season scope) -->
+  <div class="modal-backdrop" id="fixMatchBackdrop" hidden></div>
+  <div class="add-modal" id="fixMatchModal" role="dialog" aria-modal="true" aria-labelledby="fixMatchTitle" hidden>
+    <div class="add-modal-head">
+      <div>
+        <h2 id="fixMatchTitle">Fix match</h2>
+        <p class="drawer-sub" id="fixMatchSub">Search TVMaze, AniList, or IMDb to re-link the exact title and optional season scope.</p>
+      </div>
+      <button class="icon-btn" id="btnCloseFixMatch" type="button" aria-label="Close Fix match">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M18 6L6 18M6 6l12 12"></path>
+        </svg>
+      </button>
+    </div>
+    <div class="fix-scope-bar">
+      <label for="fixMatchSeasonScope">Season scope (optional, e.g. <code>1-5</code> or <code>6</code> or <code>7,8</code>):</label>
+      <div class="fix-scope-row">
+        <input type="text" id="fixMatchSeasonScope" placeholder="All seasons">
+        <button class="btn btn-sm btn-ghost" id="btnSaveSeasonScope" type="button">Save scope</button>
+      </div>
+    </div>
+    <div class="add-modal-search">
+      <div class="search-wrap" style="flex:1">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="8"></circle>
+          <path d="M21 21l-4.35-4.35"></path>
+        </svg>
+        <input type="search" id="fixMatchQuery" placeholder="Search correct title..." aria-label="Search correct match">
+      </div>
+      <button class="btn btn-primary" id="btnRunFixMatch" type="button">Search</button>
+    </div>
+    <div class="add-modal-status" id="fixMatchStatus" hidden></div>
+    <div class="add-modal-results" id="fixMatchResults"></div>
+  </div>
+
+  <script src="utils.js"></script>
   <script src="data.js"></script>
   <script src="db.js"></script>
   <script src="cloud.js"></script>

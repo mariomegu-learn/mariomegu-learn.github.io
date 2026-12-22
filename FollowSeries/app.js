@@ -103,41 +103,10 @@
   };
 
   // Helpers
+  const { fmtNum, fmtHours, escapeHtml, stripHtml, toNetRuntime, parseSeasonScopeInput, formatSeasonScope, computeMetrics } = window.WatchlogUtils;
   const $ = (id) => document.getElementById(id);
+  const LIBRARY_PREFS_KEY = "watchlog_library_prefs_v1";
 
-  function fmtNum(n, decimals = 0) {
-    return Number(n || 0).toLocaleString("en-US", {
-      minimumFractionDigits: decimals,
-      maximumFractionDigits: decimals
-    });
-  }
-
-  function fmtHours(minutes) {
-    const h = (minutes || 0) / 60;
-    return `${fmtNum(h, h >= 100 ? 1 : 1)} h`;
-  }
-
-  function escapeHtml(str) {
-    return String(str ?? "")
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;")
-      .replace(/'/g, "&#39;");
-  }
-
-  function computeMetrics(item) {
-    const total = Math.max(0, Number(item.totalEpisodes) || 0);
-    const watched = Math.min(total, Math.max(0, Number(item.watchedEpisodes) || 0));
-    const remaining = Math.max(0, total - watched);
-    const pct = total > 0 ? (watched / total) * 100 : 0;
-    const min = item.minutesPerEpisode === null || item.minutesPerEpisode === "" || Number.isNaN(Number(item.minutesPerEpisode))
-      ? null
-      : Math.max(0, Number(item.minutesPerEpisode));
-    const watchedMin = min !== null ? watched * min : 0;
-    const remainingMin = min !== null ? remaining * min : 0;
-    return { total, watched, remaining, pct, min, watchedMin, remainingMin };
-  }
 
   function inferStatus(item) {
     const { total, watched } = computeMetrics(item);
@@ -170,6 +139,7 @@
   let cloudAutoSeeded = false;
   let authGateDismissed = false;
   let syncDockTimer = null;
+  let cancelBatchSyncRequested = false;
 
   function updateSyncDock({ label, current = 0, total = 0, detail = "", state = "active", autoHideMs = 0 } = {}) {
     const dock = $("syncDock");
@@ -179,9 +149,12 @@
       syncDockTimer = null;
     }
     dock.hidden = false;
+    document.body.classList.add("sync-dock-open");
     dock.classList.remove("done", "error");
     if (state === "done") dock.classList.add("done");
     if (state === "error") dock.classList.add("error");
+    const cancelBtn = $("btnCancelSync");
+    if (cancelBtn) cancelBtn.hidden = state !== "active" || !isSyncingBatch;
 
     const pct = total > 0 ? Math.min(100, Math.max(0, (current / total) * 100)) : (state === "done" ? 100 : 12);
     $("syncDockLabel").textContent = label || "Syncing...";
@@ -193,6 +166,7 @@
     if (autoHideMs > 0) {
       syncDockTimer = setTimeout(() => {
         dock.hidden = true;
+        document.body.classList.remove("sync-dock-open");
       }, autoHideMs);
     }
   }
@@ -590,15 +564,31 @@
     }
   }
 
-  function showToast(message) {
+  function showToast(message, { onUndo = null, duration = 3000 } = {}) {
     const region = $("toastRegion");
     const toast = document.createElement("div");
-    toast.className = "toast";
-    toast.textContent = message;
+    toast.className = onUndo ? "toast has-action" : "toast";
+    const span = document.createElement("span");
+    span.textContent = message;
+    toast.appendChild(span);
+    let timer = null;
+    if (typeof onUndo === "function") {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "toast-undo-btn";
+      btn.textContent = "Undo";
+      btn.addEventListener("click", () => {
+        if (timer) clearTimeout(timer);
+        toast.remove();
+        onUndo();
+      });
+      toast.appendChild(btn);
+      duration = Math.max(duration, 5500);
+    }
     region.appendChild(toast);
-    setTimeout(() => {
+    timer = setTimeout(() => {
       toast.remove();
-    }, 3000);
+    }, duration);
   }
 
   function getStats() {
@@ -868,6 +858,56 @@
         </button>
       `;
     }).join("");
+
+    // Recently updated activity
+    const recentEl = $("recentActivityList");
+    if (recentEl) {
+      const recent = [...items]
+        .filter((i) => i.updatedAt)
+        .sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || "")))
+        .slice(0, 6);
+      recentEl.innerHTML = recent.length
+        ? recent.map((it) => {
+            const m = computeMetrics(it);
+            const art = it.posterUrl || episodeGuideCache.get(it.id)?.posterUrl || "";
+            const prog = it.category === "movie"
+              ? (m.watched >= m.total && m.total > 0 ? "Watched" : "Pending")
+              : `${fmtNum(m.watched)}/${fmtNum(m.total)} eps`;
+            return `
+              <button class="recent-row" type="button" data-open-id="${escapeHtml(it.id)}">
+                <div class="recent-left">
+                  ${art ? `<img class="recent-thumb" src="${escapeHtml(art)}" alt="">` : ""}
+                  <span class="recent-title">${escapeHtml(it.title)}</span>
+                </div>
+                <span class="recent-meta">${escapeHtml(prog)}</span>
+              </button>
+            `;
+          }).join("")
+        : `<p class="panel-meta">No recent updates yet.</p>`;
+    }
+
+    // Watch time by decade
+    const decadeEl = $("decadeBars");
+    if (decadeEl) {
+      const buckets = new Map();
+      items.forEach((it) => {
+        const m = computeMetrics(it);
+        if (m.watchedMin <= 0) return;
+        const yrMatch = String(it.airYears || "").match(/(19\d{2}|20\d{2})/);
+        const label = yrMatch ? `${Math.floor(Number(yrMatch[1]) / 10) * 10}s` : "Unknown";
+        buckets.set(label, (buckets.get(label) || 0) + m.watchedMin);
+      });
+      const rows = Array.from(buckets.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+      const maxMin = Math.max(1, ...rows.map((r) => r[1]));
+      decadeEl.innerHTML = rows.length
+        ? rows.map(([dec, mins]) => `
+            <div class="decade-row">
+              <div class="decade-head"><span>${escapeHtml(dec)}</span><strong>${fmtHours(mins)}</strong></div>
+              <div class="progress-track"><div class="progress-fill anime" style="width:${((mins / maxMin) * 100).toFixed(1)}%"></div></div>
+            </div>
+          `).join("")
+        : `<p class="panel-meta">Sync titles to populate release-decade stats.</p>`;
+    }
   }
 
   // Catalog
@@ -885,16 +925,67 @@
     dl.innerHTML = names.map((n) => `<option value="${escapeHtml(n)}"></option>`).join("");
   }
 
+  function populateNetworkFilters() {
+    const sel = $("filterNetwork");
+    if (!sel) return;
+    const prev = sel.value || "all";
+    const names = Array.from(new Set(items.map((i) => (i.network || "").trim()).filter(Boolean)))
+      .sort((a, b) => a.localeCompare(b, "en"));
+    sel.innerHTML = `<option value="all">All networks</option>` +
+      names.map((n) => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join("");
+    if (names.includes(prev)) sel.value = prev;
+  }
+
+  function saveLibraryPrefs() {
+    try {
+      localStorage.setItem(LIBRARY_PREFS_KEY, JSON.stringify({
+        layout: catalogLayout,
+        sort: $("sortSelect")?.value || "hours-desc",
+        category: $("filterCategory")?.value || "all",
+        status: $("filterStatus")?.value || "all",
+        airStatus: $("filterAirStatus")?.value || "all",
+        minRating: $("filterRating")?.value || "0",
+        network: $("filterNetwork")?.value || "all"
+      }));
+    } catch (_) {}
+  }
+
+  function restoreLibraryPrefs() {
+    try {
+      const raw = localStorage.getItem(LIBRARY_PREFS_KEY);
+      if (!raw) return;
+      const p = JSON.parse(raw);
+      if (p.layout === "table" || p.layout === "grid") {
+        catalogLayout = p.layout;
+        document.querySelectorAll(".toggle-btn[data-layout]").forEach((b) => {
+          b.classList.toggle("active", b.dataset.layout === catalogLayout);
+        });
+      }
+      if (p.sort && $("sortSelect")) $("sortSelect").value = p.sort;
+      if (p.category && $("filterCategory")) $("filterCategory").value = p.category;
+      if (p.status && $("filterStatus")) $("filterStatus").value = p.status;
+      if (p.airStatus && $("filterAirStatus")) $("filterAirStatus").value = p.airStatus;
+      if (p.minRating && $("filterRating")) $("filterRating").value = String(p.minRating);
+      if (p.network && $("filterNetwork")) $("filterNetwork").value = p.network;
+    } catch (_) {}
+  }
+
   function getFilteredItems() {
     const q = ($("searchInput").value || "").trim().toLowerCase();
     const cat = $("filterCategory").value;
     const status = $("filterStatus").value;
     const franchise = $("filterFranchise").value;
+    const airStatus = $("filterAirStatus")?.value || "all";
+    const minRating = Number($("filterRating")?.value || 0);
+    const network = $("filterNetwork")?.value || "all";
     const sort = $("sortSelect").value;
 
     let list = items.filter((item) => {
       if (cat !== "all" && item.category !== cat) return false;
       if (franchise !== "all" && (item.franchise || "") !== franchise) return false;
+      if (airStatus !== "all" && (item.airStatus || "") !== airStatus) return false;
+      if (minRating > 0 && (Number(item.rating) || 0) < minRating) return false;
+      if (network !== "all" && (item.network || "") !== network) return false;
       const m = computeMetrics(item);
       if (status === "missing-duration") {
         if (m.min !== null) return false;
@@ -932,15 +1023,20 @@
 
   function renderCatalog() {
     populateFranchiseFilters();
+    populateNetworkFilters();
     const list = getFilteredItems();
 
     const hasActiveFilters =
       Boolean($("searchInput").value.trim()) ||
       $("filterCategory").value !== "all" ||
       $("filterStatus").value !== "all" ||
-      $("filterFranchise").value !== "all";
+      $("filterFranchise").value !== "all" ||
+      ($("filterAirStatus")?.value || "all") !== "all" ||
+      Number($("filterRating")?.value || 0) > 0 ||
+      ($("filterNetwork")?.value || "all") !== "all";
     const clearBarBtn = $("btnClearFiltersBar");
     if (clearBarBtn) clearBarBtn.hidden = !hasActiveFilters;
+    saveLibraryPrefs();
 
     const sumWatchedMin = list.reduce((acc, i) => acc + computeMetrics(i).watchedMin, 0);
     const sumRemMin = list.reduce((acc, i) => acc + computeMetrics(i).remainingMin, 0);
@@ -1543,19 +1639,6 @@
     }
   }
 
-  function toNetRuntime(rawMinutes, category) {
-    const m = Math.round(Number(rawMinutes) || 0);
-    if (m <= 0 || category === "movie") return m || null;
-    if (category === "anime") {
-      if (m >= 28 && m <= 32) return 24;
-      if (m >= 55 && m <= 65) return 48;
-      return m;
-    }
-    // TV series: strip US broadcast commercial breaks
-    if (m >= 56 && m <= 64) return 43;
-    if (m >= 28 && m <= 32) return 22;
-    return m;
-  }
 
   function computeOfficialAvgRuntime(rawEps, fallbackAvg, fallbackRuntime, category = "tv") {
     const valid = (rawEps || [])
@@ -1576,6 +1659,9 @@
   };
 
   function getTvMazeSeasonScope(item) {
+    if (item && Array.isArray(item.seasonScope) && item.seasonScope.length > 0) {
+      return { tvMazeId: Number(item.tvMazeId || item.externalId) || null, seasons: item.seasonScope, airYears: item.airYears || "" };
+    }
     return (item && TVMAZE_SEASON_SCOPES[item.id]) || null;
   }
 
@@ -1726,6 +1812,7 @@
     }
 
     isSyncingBatch = true;
+    cancelBatchSyncRequested = false;
     const btn = $("btnSyncAllMetadata");
     if (btn) { btn.disabled = true; btn.textContent = `Syncing (0/${candidates.length})...`; }
 
@@ -1734,6 +1821,7 @@
     const changedItems = [];
 
     for (let i = 0; i < candidates.length; i++) {
+      if (cancelBatchSyncRequested) break;
       const item = candidates[i];
       if (btn) btn.textContent = `Syncing (${i + 1}/${candidates.length})...`;
       updateSyncDock({
@@ -1937,6 +2025,7 @@
     }
 
     isSyncingBatch = true;
+    cancelBatchSyncRequested = false;
     const btns = [$("btnSyncQueue"), $("btnSyncAllLinked")].filter(Boolean);
     btns.forEach((b) => { b.disabled = true; b.textContent = `Syncing (0/${candidates.length})...`; });
 
@@ -1946,6 +2035,7 @@
     const changedItems = [];
 
     for (let i = 0; i < candidates.length; i++) {
+      if (cancelBatchSyncRequested) break;
       const item = candidates[i];
       btns.forEach((b) => { b.textContent = `Syncing (${i + 1}/${candidates.length})...`; });
       updateSyncDock({
@@ -2454,14 +2544,23 @@
         if (!detailItemId) return;
         const target = items.find((i) => i.id === detailItemId);
         if (!target) return;
-        if (!confirm(`Delete "${target.title}" from your library? This also removes it from Firebase.`)) return;
+        const snapshot = JSON.parse(JSON.stringify(target));
+        const removedIdx = items.findIndex((i) => i.id === target.id);
         const removedId = target.id;
         items = items.filter((i) => i.id !== removedId);
         episodeGuideCache.delete(removedId);
         saveItems("Title deleted");
         deleteItemFromCloud(removedId);
         detailItemId = null;
-        showToast(`Deleted "${target.title}".`);
+        showToast(`Deleted "${target.title}".`, {
+          onUndo: () => {
+            items.splice(Math.min(removedIdx, items.length), 0, snapshot);
+            saveItems("Title restored");
+            syncItemToCloud(snapshot);
+            renderCurrentView();
+            showToast(`Restored "${snapshot.title}".`);
+          }
+        });
         if (window.history.length > 1) {
           window.history.back();
         } else {
@@ -2489,9 +2588,35 @@
     });
 
     // Filters
-    ["searchInput", "filterCategory", "filterStatus", "filterFranchise", "sortSelect"].forEach((id) => {
-      $(id).addEventListener("input", renderCatalog);
-      $(id).addEventListener("change", renderCatalog);
+    restoreLibraryPrefs();
+    ["searchInput", "filterCategory", "filterStatus", "filterFranchise", "filterAirStatus", "filterRating", "filterNetwork", "sortSelect"].forEach((id) => {
+      const el = $(id);
+      if (!el) return;
+      el.addEventListener("input", renderCatalog);
+      el.addEventListener("change", renderCatalog);
+    });
+
+    const btnCancelSync = $("btnCancelSync");
+    if (btnCancelSync) {
+      btnCancelSync.addEventListener("click", () => {
+        cancelBatchSyncRequested = true;
+        btnCancelSync.hidden = true;
+        showToast("Stopping sync after current title...");
+      });
+    }
+
+    const btnFixMatchDetail = $("btnFixMatchDetail");
+    if (btnFixMatchDetail) btnFixMatchDetail.addEventListener("click", openFixMatchModal);
+    $("btnCloseFixMatch").addEventListener("click", closeFixMatchModal);
+    $("fixMatchBackdrop").addEventListener("click", closeFixMatchModal);
+    $("btnRunFixMatch").addEventListener("click", runFixMatchSearch);
+    $("fixMatchQuery").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); runFixMatchSearch(); }
+    });
+    $("btnSaveSeasonScope").addEventListener("click", saveSeasonScopeFromModal);
+    $("fixMatchResults").addEventListener("click", (e) => {
+      const pick = e.target.closest("[data-fix-pick-idx]");
+      if (pick) applyFixMatchResult(Number(pick.dataset.fixPickIdx));
     });
 
     const resetCatalogFilters = () => {
@@ -2499,6 +2624,9 @@
       $("filterCategory").value = "all";
       $("filterStatus").value = "all";
       $("filterFranchise").value = "all";
+      if ($("filterAirStatus")) $("filterAirStatus").value = "all";
+      if ($("filterRating")) $("filterRating").value = "0";
+      if ($("filterNetwork")) $("filterNetwork").value = "all";
       renderCatalog();
     };
     $("btnResetFilters").addEventListener("click", resetCatalogFilters);
@@ -2601,8 +2729,13 @@
         closeCmdPalette();
       } else if (e.key === "Escape" && !$("addSearchModal").hidden) {
         closeAddModal();
+      } else if (e.key === "Escape" && $("fixMatchModal") && !$("fixMatchModal").hidden) {
+        closeFixMatchModal();
       } else if (e.key === "Escape" && !$("editorDrawer").hidden) {
         closeDrawer();
+      } else if (e.key.toLowerCase() === "n" && currentView === "detail" && detailItemId && !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)) {
+        e.preventDefault();
+        markNextEpisodeWatchedShortcut();
       } else if (e.key === "/" && document.activeElement.tagName !== "INPUT" && document.activeElement.tagName !== "TEXTAREA") {
         e.preventDefault();
         if (currentView !== "catalog") switchView("catalog");
@@ -3119,12 +3252,6 @@
   }
 
   // === TITLE DETAIL PAGE (Hero + Season Cards + Episode Toggles) ===
-  function stripHtml(html) {
-    if (!html) return "";
-    const div = document.createElement("div");
-    div.innerHTML = String(html);
-    return (div.textContent || div.innerText || "").trim();
-  }
 
   function handleHashRoute() {
     const raw = (window.location.hash || "").replace(/^#/, "");
@@ -3444,6 +3571,14 @@
     }
 
     setDetailGuideStatus(`Loading seasons and episode guide for "${item.title}"...`);
+    const skelGrid = $("seasonCardsGrid");
+    const skelList = $("episodeList");
+    if (skelGrid && !episodeGuideCache.has(id)) {
+      skelGrid.innerHTML = Array.from({ length: 4 }).map(() => `<div class="skel skel-card"></div>`).join("");
+    }
+    if (skelList && !episodeGuideCache.has(id)) {
+      skelList.innerHTML = Array.from({ length: 4 }).map(() => `<div class="skel skel-row"></div>`).join("");
+    }
     const btnSync = $("btnSyncDetail");
     if (btnSync) { btnSync.disabled = true; btnSync.textContent = "Loading..."; }
 
@@ -3648,7 +3783,11 @@
     const season = guide.seasons.find((s) => s.number === activeSeasonNum);
     if (!season) return;
 
-    const set = new Set(Array.isArray(item.watchedEpIds) ? item.watchedEpIds : []);
+    const prevWatchedEpIds = Array.isArray(item.watchedEpIds) ? [...item.watchedEpIds] : [];
+    const prevWatchedCount = item.watchedEpisodes;
+    const prevStatus = item.status;
+
+    const set = new Set(prevWatchedEpIds);
     season.episodes.forEach((ep) => {
       if (!ep.aired) return;
       if (markWatched) set.add(ep.id);
@@ -3663,7 +3802,18 @@
     syncItemToCloud(item);
     updateNavBadges();
     renderDetailView();
-    showToast(markWatched ? `Season ${season.number} marked as watched.` : `Season ${season.number} unmarked.`);
+    showToast(markWatched ? `Season ${season.number} marked as watched.` : `Season ${season.number} unmarked.`, {
+      onUndo: () => {
+        item.watchedEpIds = prevWatchedEpIds;
+        item.watchedEpisodes = prevWatchedCount;
+        item.status = prevStatus;
+        item.updatedAt = new Date().toISOString();
+        saveItems("Reverted");
+        syncItemToCloud(item);
+        updateNavBadges();
+        renderDetailView();
+      }
+    });
   }
 
   function setDetailRating(val) {
@@ -3765,6 +3915,7 @@
           ${item.franchise ? `<button class="chip clickable" type="button" data-filter-franchise="${escapeHtml(item.franchise)}">${escapeHtml(item.franchise)}</button>` : ""}
         </div>
         <h1 class="detail-title" id="detailTitle">${escapeHtml(item.title)}</h1>
+        ${item.originalTitle && item.originalTitle.trim().toLowerCase() !== item.title.trim().toLowerCase() ? `<p class="detail-orig-title">${escapeHtml(item.originalTitle)}</p>` : ""}
         ${(guide?.summary || item.summary) ? `<p class="detail-summary">${escapeHtml(guide?.summary || item.summary)}</p>` : ""}
         <div class="detail-progress-box">
           <div class="progress-meta">
@@ -3928,6 +4079,172 @@
         }
       });
     }
+  }
+
+  // === FIX MATCH MODAL & SEASON SCOPE ===
+  let lastFixMatchResults = [];
+
+  function openFixMatchModal() {
+    const item = items.find((i) => i.id === detailItemId);
+    if (!item) return;
+    $("fixMatchBackdrop").hidden = false;
+    $("fixMatchModal").hidden = false;
+    $("fixMatchQuery").value = item.title || "";
+    const curScope = Array.isArray(item.seasonScope) ? item.seasonScope : (TVMAZE_SEASON_SCOPES[item.id]?.seasons || []);
+    $("fixMatchSeasonScope").value = formatSeasonScope(curScope);
+    $("fixMatchStatus").hidden = true;
+    $("fixMatchResults").innerHTML = "";
+    $("fixMatchQuery").focus();
+    runFixMatchSearch();
+  }
+
+  function closeFixMatchModal() {
+    const bp = $("fixMatchBackdrop");
+    const m = $("fixMatchModal");
+    if (bp) bp.hidden = true;
+    if (m) m.hidden = true;
+  }
+
+  function saveSeasonScopeFromModal() {
+    const item = items.find((i) => i.id === detailItemId);
+    if (!item) return;
+    const raw = $("fixMatchSeasonScope").value;
+    const parsed = parseSeasonScopeInput(raw);
+    if (parsed) item.seasonScope = parsed;
+    else delete item.seasonScope;
+    item.updatedAt = new Date().toISOString();
+    episodeGuideCache.delete(item.id);
+    if (useIndexedDB && window.FollowSeriesDB) {
+      window.FollowSeriesDB.deleteGuide?.(item.id)?.catch?.(() => {});
+    }
+    saveItems("Season scope updated");
+    syncItemToCloud(item);
+    closeFixMatchModal();
+    showToast(parsed ? `Season scope set to ${formatSeasonScope(parsed)}.` : "Season scope cleared (all seasons).");
+    loadEpisodeGuide(item.id, { force: true });
+  }
+
+  async function runFixMatchSearch() {
+    const q = ($("fixMatchQuery").value || "").trim();
+    const statusEl = $("fixMatchStatus");
+    const resEl = $("fixMatchResults");
+    if (q.length < 2) {
+      statusEl.hidden = false;
+      statusEl.textContent = "Type at least 2 characters to search.";
+      return;
+    }
+    statusEl.hidden = false;
+    statusEl.classList.remove("error");
+    statusEl.textContent = `Searching TVMaze, AniList & IMDb for "${q}"...`;
+    resEl.innerHTML = Array.from({ length: 3 }).map(() => `<div class="skel skel-row"></div>`).join("");
+
+    try {
+      const results = [];
+      const [tvRes, cmRes] = await Promise.allSettled([
+        fetch(`https://api.tvmaze.com/search/shows?q=${encodeURIComponent(q)}`).then((r) => r.json()),
+        fetch(`https://v3-cinemeta.strem.io/catalog/movie/top/search=${encodeURIComponent(q)}.json`).then((r) => r.json())
+      ]);
+      if (tvRes.status === "fulfilled" && Array.isArray(tvRes.value)) {
+        tvRes.value.slice(0, 8).forEach((entry) => {
+          const s = entry.show;
+          if (!s) return;
+          results.push({
+            source: "tvmaze",
+            id: s.id,
+            category: (s.genres || []).includes("Anime") ? "anime" : ((s.genres || []).includes("Documentary") ? "doc" : "tv"),
+            title: s.name,
+            year: s.premiered ? s.premiered.slice(0, 4) : "",
+            sub: `TVMaze · ${s.status || "Unknown"}${s.network?.name ? " · " + s.network.name : ""}`,
+            posterUrl: s.image?.medium || s.image?.original || ""
+          });
+        });
+      }
+      if (cmRes.status === "fulfilled" && Array.isArray(cmRes.value?.metas)) {
+        cmRes.value.metas.slice(0, 6).forEach((m) => {
+          results.push({
+            source: "cinemeta",
+            id: m.id,
+            category: "movie",
+            title: m.name,
+            year: m.releaseInfo || "",
+            sub: `IMDb Movie · ${m.id}`,
+            posterUrl: m.poster || ""
+          });
+        });
+      }
+      lastFixMatchResults = results;
+      if (!results.length) {
+        statusEl.textContent = `No matches found for "${q}".`;
+        resEl.innerHTML = "";
+        return;
+      }
+      statusEl.hidden = true;
+      resEl.innerHTML = results.map((r, idx) => `
+        <div class="add-result-card">
+          ${r.posterUrl ? `<img class="add-result-poster" src="${escapeHtml(r.posterUrl)}" alt="">` : `<div class="add-result-poster-fallback">${escapeHtml((r.title || "?").slice(0, 2))}</div>`}
+          <div class="add-result-body">
+            <div class="add-result-title">${escapeHtml(r.title)} ${r.year ? `<span class="title-sub">(${escapeHtml(r.year)})</span>` : ""}</div>
+            <div class="add-result-meta">${escapeHtml(r.sub)}</div>
+          </div>
+          <button class="btn btn-sm btn-primary" type="button" data-fix-pick-idx="${idx}">Use match</button>
+        </div>
+      `).join("");
+    } catch (err) {
+      statusEl.classList.add("error");
+      statusEl.textContent = "Search failed. Check your connection.";
+      resEl.innerHTML = "";
+    }
+  }
+
+  function applyFixMatchResult(idx) {
+    const item = items.find((i) => i.id === detailItemId);
+    const pick = lastFixMatchResults[idx];
+    if (!item || !pick) return;
+    item.externalSource = pick.source;
+    item.externalId = pick.id;
+    item.tvMazeId = pick.source === "tvmaze" ? pick.id : null;
+    if (pick.posterUrl) item.posterUrl = pick.posterUrl;
+    if (pick.source === "cinemeta") {
+      item.category = "movie";
+      item.seasons = 0;
+      item.totalEpisodes = 1;
+    }
+    const parsedScope = parseSeasonScopeInput($("fixMatchSeasonScope").value);
+    if (parsedScope) item.seasonScope = parsedScope;
+    else delete item.seasonScope;
+    item.updatedAt = new Date().toISOString();
+    episodeGuideCache.delete(item.id);
+    if (useIndexedDB && window.FollowSeriesDB) {
+      window.FollowSeriesDB.deleteGuide?.(item.id)?.catch?.(() => {});
+    }
+    saveItems("Match updated");
+    syncItemToCloud(item);
+    closeFixMatchModal();
+    showToast(`Linked to "${pick.title}" (${pick.source}).`);
+    if (item.category === "movie") {
+      renderDetailView();
+      loadMovieMetadata(item.id);
+    } else {
+      loadEpisodeGuide(item.id, { force: true });
+    }
+  }
+
+  function markNextEpisodeWatchedShortcut() {
+    const item = items.find((i) => i.id === detailItemId);
+    const guide = episodeGuideCache.get(detailItemId);
+    if (!item || !guide || item.category === "movie") return;
+    const watchedSet = new Set(Array.isArray(item.watchedEpIds) ? item.watchedEpIds : []);
+    for (const s of guide.seasons) {
+      for (const ep of s.episodes) {
+        if (ep.aired && !watchedSet.has(ep.id)) {
+          activeSeasonNum = s.number;
+          toggleEpisodeWatched(ep.id, true);
+          showToast(`Marked S${String(s.number).padStart(2, "0")}E${String(ep.number).padStart(2, "0")} watched.`);
+          return;
+        }
+      }
+    }
+    showToast("All aired episodes are already watched!");
   }
 
   init();
