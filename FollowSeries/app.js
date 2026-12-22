@@ -2116,7 +2116,9 @@
       return;
     }
 
-    if (!force && episodeGuideCache.has(id)) {
+    const guideHasRichMeta = (g) => Boolean(g && (g.officialRating != null || g.network || (Array.isArray(g.genres) && g.genres.length > 0)));
+
+    if (!force && episodeGuideCache.has(id) && guideHasRichMeta(episodeGuideCache.get(id))) {
       setDetailGuideStatus("");
       ensureDefaultSeason(id);
       renderDetailView();
@@ -2127,7 +2129,7 @@
     if (!force && useIndexedDB && window.FollowSeriesDB) {
       try {
         const cachedGuide = await window.FollowSeriesDB.getGuide(id);
-        if (cachedGuide && Array.isArray(cachedGuide.seasons) && cachedGuide.seasons.length > 0) {
+        if (cachedGuide && Array.isArray(cachedGuide.seasons) && cachedGuide.seasons.length > 0 && guideHasRichMeta(cachedGuide)) {
           episodeGuideCache.set(id, cachedGuide);
           setDetailGuideStatus("");
           if (detailItemId === id) {
