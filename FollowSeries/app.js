@@ -2143,17 +2143,6 @@
     }
   }
 
-  function resetOriginal() {
-    if (!confirm("Restore the original 180 spreadsheet records? Unsaved local edits will be lost.")) return;
-    items = cloneSeed();
-    saveItems("Original data restored");
-    if (window.FollowSeriesCloud && window.FollowSeriesCloud.isConnected()) {
-      window.FollowSeriesCloud.pushAllItems(items).catch(() => {});
-    }
-    renderCurrentView();
-    showToast("Original archive restored (180 titles).");
-  }
-
   // Event Binding
   async function init() {
     await hydrateFromStorage();
@@ -2355,7 +2344,6 @@
     });
     $("btnImportReplace").addEventListener("click", () => importJSON("replace"));
     $("btnImportMerge").addEventListener("click", () => importJSON("merge"));
-    $("btnResetOriginal").addEventListener("click", resetOriginal);
     $("btnSyncQueue").addEventListener("click", () => syncAllLinked({ onlyDue: false, silent: false }));
     $("btnSyncAllLinked").addEventListener("click", () => syncAllLinked({ onlyDue: false, silent: false }));
     $("btnSyncAllMetadata").addEventListener("click", syncAllMetadataLibrary);
