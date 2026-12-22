@@ -1244,6 +1244,9 @@
       const endYear = detail.ended ? detail.ended.slice(0, 4) : "";
       const officialRuntime = computeOfficialAvgRuntime(rawEps, detail.averageRuntime, detail.runtime);
       const posterUrl = detail.image?.medium || detail.image?.original || item.posterUrl || "";
+      const network = detail.network?.name || detail.webChannel?.name || item.network || "";
+      const genres = Array.isArray(detail.genres) && detail.genres.length ? detail.genres : (item.genres || []);
+      const officialRating = detail.rating?.average ?? item.officialRating ?? null;
       return {
         totalEpisodes: breakdown.total > 0 ? breakdown.total : item.totalEpisodes,
         seasons: breakdown.seasons > 0 ? breakdown.seasons : item.seasons,
@@ -1251,6 +1254,9 @@
         minutesPerEpisode: officialRuntime || item.minutesPerEpisode || null,
         runtimeSource: officialRuntime ? "tvmaze" : (item.runtimeSource || "manual"),
         posterUrl,
+        network,
+        genres,
+        officialRating,
         airStatus,
         airYears: formatAirYears(startYear, endYear, airStatus)
       };
@@ -1740,6 +1746,16 @@
         $("seasonEpisodesPanel").scrollIntoView({ behavior: "smooth", block: "start" });
         return;
       }
+      const rateBtn = e.target.closest("[data-rate-value]");
+      if (rateBtn && detailItemId) {
+        setDetailRating(Number(rateBtn.dataset.rateValue));
+        return;
+      }
+      const jumpBtn = e.target.closest("#btnJumpNextEp");
+      if (jumpBtn && detailItemId) {
+        jumpToNextEpisode();
+        return;
+      }
       const stepBtn = e.target.closest("[data-step-id]");
       if (stepBtn) {
         stepEpisode(stepBtn.dataset.stepId, Number(stepBtn.dataset.delta));
@@ -2183,7 +2199,10 @@
           detail.ended ? detail.ended.slice(0, 4) : "",
           mapTvMazeStatus(detail.status)
         ),
-        avgRuntime: computeOfficialAvgRuntime(rawEps, detail.averageRuntime, detail.runtime)
+        avgRuntime: computeOfficialAvgRuntime(rawEps, detail.averageRuntime, detail.runtime),
+        network: detail.network?.name || detail.webChannel?.name || item.network || "",
+        genres: Array.isArray(detail.genres) && detail.genres.length ? detail.genres : (item.genres || []),
+        officialRating: detail.rating?.average ?? item.officialRating ?? null
       };
 
       episodeGuideCache.set(id, guide);
@@ -2195,6 +2214,9 @@
       item.tvMazeId = showId;
       if (guide.posterUrl) item.posterUrl = guide.posterUrl;
       if (guide.summary) item.summary = guide.summary;
+      if (guide.network) item.network = guide.network;
+      if (guide.genres?.length) item.genres = guide.genres;
+      if (guide.officialRating != null) item.officialRating = guide.officialRating;
       if (guide.airStatus) item.airStatus = guide.airStatus;
       if (guide.airYears) item.airYears = guide.airYears;
       if (guide.avgRuntime) {
@@ -2287,6 +2309,41 @@
     showToast(markWatched ? `Season ${season.number} marked as watched.` : `Season ${season.number} unmarked.`);
   }
 
+  function setDetailRating(val) {
+    const item = items.find((i) => i.id === detailItemId);
+    if (!item) return;
+    item.rating = item.rating === val ? 0 : val;
+    item.updatedAt = new Date().toISOString();
+    saveItems("Changes saved");
+    syncItemToCloud(item);
+    renderDetailView();
+    showToast(item.rating ? `Rated "${item.title}" ${item.rating}/5.` : "Rating cleared.");
+  }
+
+  function jumpToNextEpisode() {
+    const item = items.find((i) => i.id === detailItemId);
+    const guide = episodeGuideCache.get(detailItemId);
+    if (!item || !guide) return;
+    const watchedSet = new Set(Array.isArray(item.watchedEpIds) ? item.watchedEpIds : []);
+    for (const season of guide.seasons) {
+      const nextEp = season.episodes.find((ep) => ep.aired && !watchedSet.has(ep.id));
+      if (nextEp) {
+        activeSeasonNum = season.number;
+        renderDetailView();
+        requestAnimationFrame(() => {
+          const row = document.querySelector(`[data-ep-row-id="${nextEp.id}"]`);
+          if (row) {
+            row.scrollIntoView({ behavior: "smooth", block: "center" });
+            row.classList.add("highlight-next");
+            setTimeout(() => row.classList.remove("highlight-next"), 2200);
+          }
+        });
+        return;
+      }
+    }
+    showToast("All aired episodes are already watched.");
+  }
+
   function renderDetailView() {
     const item = items.find((i) => i.id === detailItemId);
     if (!item) return;
@@ -2298,6 +2355,25 @@
     const airBadge = item.airStatus && AIR_LABELS[item.airStatus]
       ? `<span class="badge air-${escapeHtml(item.airStatus)}">${escapeHtml(AIR_LABELS[item.airStatus])}</span>`
       : "";
+    const officialRating = guide?.officialRating ?? item.officialRating ?? null;
+    const network = guide?.network || item.network || "";
+    const genres = (guide?.genres?.length ? guide.genres : item.genres) || [];
+    const personalRating = Number(item.rating) || 0;
+    const starsHtml = [1, 2, 3, 4, 5].map((n) =>
+      `<button class="star-btn ${n <= personalRating ? "filled" : ""}" type="button" data-rate-value="${n}" aria-label="Rate ${n} stars">★</button>`
+    ).join("");
+
+    let nextEpLabel = "";
+    if (guide && m.remaining > 0) {
+      const watchedSetTmp = new Set(Array.isArray(item.watchedEpIds) ? item.watchedEpIds : []);
+      for (const s of guide.seasons) {
+        const ep = s.episodes.find((e) => e.aired && !watchedSetTmp.has(e.id));
+        if (ep) {
+          nextEpLabel = `S${String(s.number).padStart(2, "0")}E${String(ep.number).padStart(2, "0")}`;
+          break;
+        }
+      }
+    }
 
     $("detailHero").innerHTML = `
       ${posterUrl
@@ -2329,6 +2405,34 @@
           <span>Seasons: <strong>${fmtNum(item.seasons || (guide?.seasons.length || 0))}</strong></span>
         </div>
       </div>
+      <aside class="detail-side" aria-label="Show details">
+        ${officialRating != null ? `
+          <div class="detail-side-row">
+            <span class="detail-side-label">TVMaze rating</span>
+            <span class="detail-side-val detail-rating-score">★ ${fmtNum(officialRating, 1)} / 10</span>
+          </div>
+        ` : ""}
+        ${network ? `
+          <div class="detail-side-row">
+            <span class="detail-side-label">Network</span>
+            <span class="detail-side-val">${escapeHtml(network)}</span>
+          </div>
+        ` : ""}
+        <div class="detail-side-row">
+          <span class="detail-side-label">My rating</span>
+          <span class="star-picker" role="group" aria-label="Personal rating">${starsHtml}</span>
+        </div>
+        ${genres.length ? `
+          <div class="detail-genres">
+            ${genres.slice(0, 4).map((g) => `<span class="genre-chip">${escapeHtml(g)}</span>`).join("")}
+          </div>
+        ` : ""}
+        ${nextEpLabel ? `
+          <button class="btn btn-primary btn-sm btn-block" id="btnJumpNextEp" type="button">Next episode (${nextEpLabel})</button>
+        ` : (m.remaining === 0 && m.total > 0 ? `
+          <span class="badge status-completed" style="justify-content:center">All aired episodes watched</span>
+        ` : "")}
+      </aside>
     `;
 
     // Seasons & episodes
@@ -2382,7 +2486,7 @@
       if (ep.airdate) meta.push(ep.airdate);
       if (ep.runtime) meta.push(`${ep.runtime} min`);
       return `
-        <article class="episode-row ${checked ? "watched" : ""}">
+        <article class="episode-row ${checked ? "watched" : ""}" data-ep-row-id="${ep.id}">
           <div class="episode-num">
             E${String(ep.number).padStart(2, "0")}
             <small>#${ep.globalNumber}</small>
