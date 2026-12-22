@@ -222,6 +222,13 @@
     });
 
     items = merged;
+    if (applyCleanSeedTitles()) {
+      items.forEach((it) => {
+        if (it.runtimeSource === "tvmaze" && it.updatedAt && !localNewer.includes(it)) {
+          localNewer.push(it);
+        }
+      });
+    }
     if (useIndexedDB && window.FollowSeriesDB) {
       window.FollowSeriesDB.replaceAllItems(items).catch(() => {});
     } else {
@@ -284,6 +291,15 @@
         item.externalSource = "tvmaze";
         item.externalId = 31;
         changed = true;
+      }
+      // Convert TVMaze broadcast slots (with commercials) to net episode runtime
+      if (item.runtimeSource === "tvmaze" && item.category !== "movie" && item.minutesPerEpisode) {
+        const net = toNetRuntime(item.minutesPerEpisode, item.category);
+        if (net && net !== item.minutesPerEpisode) {
+          item.minutesPerEpisode = net;
+          item.updatedAt = new Date().toISOString();
+          changed = true;
+        }
       }
     });
     return changed;
@@ -1238,16 +1254,30 @@
     }
   }
 
-  function computeOfficialAvgRuntime(rawEps, fallbackAvg, fallbackRuntime) {
+  function toNetRuntime(rawMinutes, category) {
+    const m = Math.round(Number(rawMinutes) || 0);
+    if (m <= 0 || category === "movie") return m || null;
+    if (category === "anime") {
+      if (m >= 28 && m <= 32) return 24;
+      if (m >= 55 && m <= 65) return 48;
+      return m;
+    }
+    // TV series: strip US broadcast commercial breaks
+    if (m >= 56 && m <= 64) return 43;
+    if (m >= 28 && m <= 32) return 22;
+    return m;
+  }
+
+  function computeOfficialAvgRuntime(rawEps, fallbackAvg, fallbackRuntime, category = "tv") {
     const valid = (rawEps || [])
-      .map((ep) => Number(ep.runtime))
+      .map((ep) => toNetRuntime(ep.runtime, category))
       .filter((n) => Number.isFinite(n) && n > 0);
     if (valid.length > 0) {
       const sum = valid.reduce((a, b) => a + b, 0);
       return Math.round(sum / valid.length);
     }
     const avg = Number(fallbackAvg || fallbackRuntime);
-    return Number.isFinite(avg) && avg > 0 ? Math.round(avg) : null;
+    return Number.isFinite(avg) && avg > 0 ? toNetRuntime(avg, category) : null;
   }
 
   async function fetchItemUpdate(item) {
@@ -1262,7 +1292,7 @@
       const airStatus = mapTvMazeStatus(detail.status);
       const startYear = detail.premiered ? detail.premiered.slice(0, 4) : "";
       const endYear = detail.ended ? detail.ended.slice(0, 4) : "";
-      const officialRuntime = computeOfficialAvgRuntime(rawEps, detail.averageRuntime, detail.runtime);
+      const officialRuntime = computeOfficialAvgRuntime(rawEps, detail.averageRuntime, detail.runtime, item.category);
       const posterUrl = detail.image?.medium || detail.image?.original || item.posterUrl || "";
       const network = detail.network?.name || detail.webChannel?.name || item.network || "";
       const genres = Array.isArray(detail.genres) && detail.genres.length ? detail.genres : (item.genres || []);
@@ -2318,7 +2348,7 @@
             newItem.seasons = breakdown.seasons;
             newItem.seasonEpisodes = breakdown.seasonEpisodes;
           }
-          const avgRuntime = computeOfficialAvgRuntime(rawEps, detail.averageRuntime, detail.runtime);
+          const avgRuntime = computeOfficialAvgRuntime(rawEps, detail.averageRuntime, detail.runtime, newItem.category);
           if (avgRuntime) {
             newItem.minutesPerEpisode = avgRuntime;
             newItem.runtimeSource = "tvmaze";
@@ -2573,7 +2603,7 @@
           detail.ended ? detail.ended.slice(0, 4) : "",
           mapTvMazeStatus(detail.status)
         ),
-        avgRuntime: computeOfficialAvgRuntime(rawEps, detail.averageRuntime, detail.runtime),
+        avgRuntime: computeOfficialAvgRuntime(rawEps, detail.averageRuntime, detail.runtime, item.category),
         network: detail.network?.name || detail.webChannel?.name || item.network || "",
         genres: Array.isArray(detail.genres) && detail.genres.length ? detail.genres : (item.genres || []),
         officialRating: detail.rating?.average ?? item.officialRating ?? null
