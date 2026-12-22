@@ -1754,6 +1754,11 @@
         applyLookupResult(Number(lookupBtn.dataset.lookupIdx));
         return;
       }
+      const addResultBtn = e.target.closest("[data-add-idx]");
+      if (addResultBtn) {
+        addTitleFromSearch(Number(addResultBtn.dataset.addIdx), addResultBtn);
+        return;
+      }
       const openBtn = e.target.closest("[data-open-id]");
       if (openBtn) {
         openDetailPage(openBtn.dataset.openId);
@@ -1797,9 +1802,22 @@
       }
     });
 
-    // Add title buttons
-    $("btnAddTitle").addEventListener("click", () => openDrawer(null));
-    $("btnAddTitleMobile").addEventListener("click", () => openDrawer(null));
+    // Add title buttons open the online discovery searcher
+    $("btnAddTitle").addEventListener("click", openAddModal);
+    $("btnAddTitleMobile").addEventListener("click", openAddModal);
+    $("btnCloseAddModal").addEventListener("click", closeAddModal);
+    $("addModalBackdrop").addEventListener("click", closeAddModal);
+    $("btnRunAddSearch").addEventListener("click", runAddSearch);
+    $("addSearchInput").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        runAddSearch();
+      }
+    });
+    $("btnAddManualInstead").addEventListener("click", () => {
+      closeAddModal();
+      openDrawer(null);
+    });
 
     // Audit banner buttons
     $("btnFixMissingDurations").addEventListener("click", applySuggestedDurations);
@@ -1981,7 +1999,9 @@
 
     // Keyboard shortcuts
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && !$("editorDrawer").hidden) {
+      if (e.key === "Escape" && !$("addSearchModal").hidden) {
+        closeAddModal();
+      } else if (e.key === "Escape" && !$("editorDrawer").hidden) {
         closeDrawer();
       } else if (e.key === "/" && document.activeElement.tagName !== "INPUT" && document.activeElement.tagName !== "TEXTAREA") {
         e.preventDefault();
@@ -1997,6 +2017,271 @@
     initCloudSync();
     if (localStorage.getItem(AUTO_SYNC_KEY) !== "false") {
       setTimeout(() => syncAllLinked({ onlyDue: true, silent: true }), 800);
+    }
+  }
+
+  // === ONLINE DISCOVERY MODAL (Add Title) ===
+  let lastAddSearchResults = [];
+
+  function openAddModal() {
+    $("addModalBackdrop").hidden = false;
+    $("addSearchModal").hidden = false;
+    $("addSearchInput").value = "";
+    $("addSearchResults").innerHTML = "";
+    $("addSearchStatus").textContent = "Type a title above and press Enter or Search.";
+    $("addSearchStatus").classList.remove("error");
+    lastAddSearchResults = [];
+    $("addSearchInput").focus();
+  }
+
+  function closeAddModal() {
+    $("addModalBackdrop").hidden = true;
+    $("addSearchModal").hidden = true;
+  }
+
+  function findExistingItemForCandidate(cand) {
+    const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    const tNorm = norm(cand.title);
+    return items.find((i) => {
+      if (cand.source === "tvmaze" && (Number(i.tvMazeId) === Number(cand.externalId) || (i.externalSource === "tvmaze" && Number(i.externalId) === Number(cand.externalId)))) {
+        return true;
+      }
+      if (cand.source === "anilist" && i.externalSource === "anilist" && Number(i.externalId) === Number(cand.externalId)) {
+        return true;
+      }
+      return i.category === cand.category && norm(i.title) === tNorm;
+    }) || null;
+  }
+
+  async function runAddSearch() {
+    const query = ($("addSearchInput").value || "").trim();
+    const filter = $("addSearchFilter").value;
+    const statusEl = $("addSearchStatus");
+    const box = $("addSearchResults");
+    const btn = $("btnRunAddSearch");
+
+    if (!query) {
+      statusEl.textContent = "Enter a title to search.";
+      statusEl.classList.add("error");
+      return;
+    }
+
+    btn.disabled = true;
+    btn.textContent = "Searching...";
+    statusEl.classList.remove("error");
+    statusEl.textContent = `Searching online for "${query}"...`;
+    box.innerHTML = "";
+
+    const tasks = [];
+    if (filter === "all" || filter === "tv") {
+      tasks.push(
+        fetch(`https://api.tvmaze.com/search/shows?q=${encodeURIComponent(query)}`)
+          .then((r) => (r.ok ? r.json() : []))
+          .then((data) => data.slice(0, 6).map(({ show }) => {
+            const isAnim = String(show.type || "").toLowerCase() === "animation";
+            const airStatus = mapTvMazeStatus(show.status);
+            const startYear = show.premiered ? show.premiered.slice(0, 4) : "";
+            const endYear = show.ended ? show.ended.slice(0, 4) : "";
+            return {
+              source: "tvmaze",
+              externalId: show.id,
+              category: isAnim ? "anime" : "tv",
+              title: show.name,
+              thumb: show.image?.medium || "",
+              posterUrl: show.image?.original || show.image?.medium || "",
+              summary: stripHtml(show.summary) || "",
+              airStatus,
+              airYears: formatAirYears(startYear, endYear, airStatus),
+              episodes: null,
+              minutes: show.averageRuntime || show.runtime || null,
+              genres: Array.isArray(show.genres) ? show.genres : [],
+              network: show.network?.name || show.webChannel?.name || "",
+              officialRating: show.rating?.average ?? null
+            };
+          }))
+          .catch(() => [])
+      );
+    }
+
+    if (filter === "all" || filter === "anime") {
+      const gql = `query ($search: String) {
+        Page(page: 1, perPage: 6) {
+          media(search: $search, type: ANIME, sort: POPULARITY_DESC) {
+            id
+            title { romaji english }
+            status
+            episodes
+            nextAiringEpisode { episode }
+            duration
+            averageScore
+            genres
+            description(asHtml: false)
+            startDate { year }
+            endDate { year }
+            coverImage { medium large }
+          }
+        }
+      }`;
+      tasks.push(
+        fetch("https://graphql.anilist.co", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Accept": "application/json" },
+          body: JSON.stringify({ query: gql, variables: { search: query } })
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((json) => (json?.data?.Page?.media || []).map((a) => {
+            const airStatus = mapAniListStatus(a.status);
+            const startYear = a.startDate?.year || "";
+            const endYear = a.endDate?.year || "";
+            return {
+              source: "anilist",
+              externalId: a.id,
+              category: "anime",
+              title: a.title?.english || a.title?.romaji || "Untitled",
+              thumb: a.coverImage?.medium || "",
+              posterUrl: a.coverImage?.large || a.coverImage?.medium || "",
+              summary: stripHtml(a.description || "") || "",
+              airStatus,
+              airYears: formatAirYears(startYear, endYear, airStatus),
+              episodes: getAniListAiredCount(a),
+              minutes: a.duration || null,
+              genres: Array.isArray(a.genres) ? a.genres : [],
+              network: "AniList",
+              officialRating: a.averageScore ? +(a.averageScore / 10).toFixed(1) : null
+            };
+          }))
+          .catch(() => [])
+      );
+    }
+
+    try {
+      const groups = await Promise.all(tasks);
+      const combined = groups.flat().filter((r) => {
+        if (filter === "tv") return r.category === "tv";
+        if (filter === "anime") return r.category === "anime";
+        return true;
+      });
+      lastAddSearchResults = combined;
+
+      if (!combined.length) {
+        statusEl.textContent = `No online matches for "${query}". Try another spelling or add it manually below.`;
+        return;
+      }
+
+      statusEl.textContent = `Found ${combined.length} matches. Click + Add to save directly to your library.`;
+      box.innerHTML = combined.map((r, idx) => {
+        const existing = findExistingItemForCandidate(r);
+        const meta = [];
+        if (r.airYears) meta.push(escapeHtml(r.airYears));
+        if (r.episodes) meta.push(`${r.episodes} eps`);
+        if (r.minutes) meta.push(`${r.minutes} min`);
+        if (r.officialRating != null) meta.push(`★ ${r.officialRating}`);
+        const initials = r.title.split(/\s+/).slice(0, 2).map((w) => w[0] || "").join("").toUpperCase();
+        return `
+          <article class="add-result-card">
+            ${r.thumb
+              ? `<img class="add-result-thumb" src="${escapeHtml(r.thumb)}" alt="" loading="lazy">`
+              : `<div class="add-result-fallback">${escapeHtml(initials)}</div>`}
+            <div class="add-result-body">
+              <div class="add-result-title">${escapeHtml(r.title)}</div>
+              <div class="add-result-meta">
+                <span class="badge ${r.category}">${CAT_LABELS[r.category] || r.category}</span>
+                <span class="air-pill air-${escapeHtml(r.airStatus)}" style="margin-left:0">${escapeHtml(AIR_LABELS[r.airStatus] || "Unknown")}</span>
+                <span>${meta.join(" · ")}</span>
+              </div>
+              ${r.summary ? `<p class="add-result-desc">${escapeHtml(r.summary)}</p>` : ""}
+            </div>
+            ${existing
+              ? `<button class="btn btn-sm btn-ghost" type="button" data-open-id="${escapeHtml(existing.id)}" onclick="document.getElementById('btnCloseAddModal').click()">In library</button>`
+              : `<button class="btn btn-sm btn-primary" type="button" data-add-idx="${idx}">+ Add</button>`}
+          </article>
+        `;
+      }).join("");
+    } catch (err) {
+      statusEl.textContent = `Search error: ${err?.message || "network error"}.`;
+      statusEl.classList.add("error");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Search";
+    }
+  }
+
+  async function addTitleFromSearch(idx, btnEl) {
+    const r = lastAddSearchResults[idx];
+    if (!r) return;
+
+    btnEl.disabled = true;
+    btnEl.textContent = "Adding...";
+
+    const newItem = {
+      id: `${r.category}-${r.source}-${r.externalId}`,
+      title: r.title,
+      category: r.category,
+      franchise: "",
+      seasons: 1,
+      seasonEpisodes: [],
+      totalEpisodes: r.episodes || 1,
+      watchedEpisodes: 0,
+      minutesPerEpisode: r.minutes || null,
+      runtimeSource: r.minutes ? r.source : "manual",
+      status: "pending",
+      airStatus: r.airStatus || "",
+      airYears: r.airYears || "",
+      posterUrl: r.posterUrl || "",
+      summary: r.summary || "",
+      genres: r.genres || [],
+      network: r.network || "",
+      officialRating: r.officialRating ?? null,
+      externalSource: r.source,
+      externalId: r.externalId,
+      tvMazeId: r.source === "tvmaze" ? r.externalId : null,
+      backupHdd: false,
+      rating: 0,
+      lastEpisode: "",
+      notes: "",
+      watchedEpIds: [],
+      lastSyncedAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    };
+
+    try {
+      if (r.source === "tvmaze") {
+        const res = await fetch(`https://api.tvmaze.com/shows/${r.externalId}?embed=episodes`);
+        if (res.ok) {
+          const detail = await res.json();
+          const rawEps = detail._embedded?.episodes || [];
+          const breakdown = computeTvMazeAiredBreakdown(rawEps);
+          if (breakdown.total > 0) {
+            newItem.totalEpisodes = breakdown.total;
+            newItem.seasons = breakdown.seasons;
+            newItem.seasonEpisodes = breakdown.seasonEpisodes;
+          }
+          const avgRuntime = computeOfficialAvgRuntime(rawEps, detail.averageRuntime, detail.runtime);
+          if (avgRuntime) {
+            newItem.minutesPerEpisode = avgRuntime;
+            newItem.runtimeSource = "tvmaze";
+          }
+          newItem.network = detail.network?.name || detail.webChannel?.name || newItem.network;
+          newItem.officialRating = detail.rating?.average ?? newItem.officialRating;
+          if (Array.isArray(detail.genres) && detail.genres.length) newItem.genres = detail.genres;
+        }
+      }
+
+      if (!items.some((i) => i.id === newItem.id)) {
+        items.unshift(newItem);
+      }
+      saveItems("Changes saved");
+      syncItemToCloud(newItem);
+      updateNavBadges();
+      renderCurrentView();
+
+      btnEl.textContent = "Added";
+      btnEl.className = "btn btn-sm btn-ghost";
+      showToast(`Added "${newItem.title}" (${newItem.totalEpisodes} eps).`);
+    } catch (err) {
+      btnEl.disabled = false;
+      btnEl.textContent = "+ Add";
+      showToast(`Could not add "${r.title}". Try again.`);
     }
   }
 
