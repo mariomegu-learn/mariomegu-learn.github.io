@@ -80,23 +80,7 @@
     "tv-marvel-jessica-jones:S1": { targetId: "tv-marvel-defenders", season: 1, ep: 1, note: "Continues in crossover" },
     "tv-marvel-luke-cage:S1": { targetId: "tv-marvel-defenders", season: 1, ep: 1, note: "Continues in crossover" },
     "tv-marvel-iron-fist:S1": { targetId: "tv-marvel-defenders", season: 1, ep: 1, note: "Continues in crossover" },
-    "tv-marvel-defenders": { targetId: "tv-marvel-daredevil", season: 3, ep: 1, note: "Main follow-up in" },
-    // Gundam UC main watch chain
-    "gd-msg-1979": { targetId: "gd-origin", season: 1, ep: 1, note: "Recommended next (prequel):" },
-    "gd-origin": { targetId: "gd-08th-ms", season: 1, ep: 1, note: "One Year War side story:" },
-    "gd-08th-ms": { targetId: "gd-0080", season: 1, ep: 1, note: "Next essential:" },
-    "gd-0080": { targetId: "gd-0083", season: 1, ep: 1, note: "Phase 2 begins in" },
-    "gd-0083": { targetId: "gd-zeta", season: 1, ep: 1, note: "Direct follow-up:" },
-    "gd-zeta": { targetId: "gd-zz", season: 1, ep: 1, note: "Direct sequel:" },
-    "gd-zz": { targetId: "gd-cca", season: 1, ep: 1, note: "Climax movie:" },
-    "gd-unicorn": { targetId: "gd-narrative", season: 1, ep: 1, note: "Direct sequel:" },
-    "gd-thunderbolt-1": { targetId: "gd-thunderbolt-2", season: 1, ep: 1, note: "Direct sequel:" },
-    // Gundam Alternative Universes
-    "gd-wing": { targetId: "gd-wing-ew", season: 1, ep: 1, note: "Direct sequel:" },
-    "gd-seed": { targetId: "gd-seed-destiny", season: 1, ep: 1, note: "Direct sequel:" },
-    "gd-seed-destiny": { targetId: "gd-seed-freedom", season: 1, ep: 1, note: "Direct sequel movie:" },
-    "gd-00": { targetId: "gd-00-movie", season: 1, ep: 1, note: "Direct sequel movie:" },
-    "gd-wfm-prologue": { targetId: "gd-wfm", season: 1, ep: 1, note: "Main series starts in" }
+    "tv-marvel-defenders": { targetId: "tv-marvel-daredevil", season: 3, ep: 1, note: "Main follow-up in" }
   };
   const viewScrollPositions = new Map();
   const VIEW_HASH_MAP = {
@@ -326,13 +310,9 @@
     if (tsubasaAdded.length > 0) {
       tsubasaAdded.forEach((it) => { if (!localNewer.includes(it)) localNewer.push(it); });
     }
-    const gundamAdded = mergeGundamSeedIfMissing();
-    if (gundamAdded.length > 0) {
-      gundamAdded.forEach((it) => { if (!localNewer.includes(it)) localNewer.push(it); });
-    }
-    const digimonAdded = mergeDigimonSeedIfMissing();
-    if (digimonAdded.length > 0) {
-      digimonAdded.forEach((it) => { if (!localNewer.includes(it)) localNewer.push(it); });
+    const postRemoved = cleanupPostDc47bb5Titles({ deleteFromCloud: Boolean(meta.isServerConfirmed) });
+    if (postRemoved.length > 0 && window.FollowSeriesDB && useIndexedDB) {
+      postRemoved.forEach((rid) => window.FollowSeriesDB.deleteGuide?.(rid)?.catch?.(() => {}));
     }
     const nfAdded = mergeNetflixSeedIfMissing();
     if (nfAdded.length > 0) {
@@ -568,10 +548,9 @@
           const cleaned = applyCleanSeedTitles();
           const pkMerge = consolidatePokemonSeries();
           const tsubasaSplit = ensureCaptainTsubasaSplit();
-          const gundamAdded = mergeGundamSeedIfMissing();
-          const digimonAdded = mergeDigimonSeedIfMissing();
+          const postRemoved = cleanupPostDc47bb5Titles({ deleteFromCloud: false });
           const nfAdded = mergeNetflixSeedIfMissing();
-          if (cleaned || pkMerge.changed || tsubasaSplit.length > 0 || gundamAdded.length > 0 || digimonAdded.length > 0 || nfAdded.length > 0) {
+          if (cleaned || pkMerge.changed || tsubasaSplit.length > 0 || postRemoved.length > 0 || nfAdded.length > 0) {
             await db.replaceAllItems(items);
           }
           return;
@@ -1600,83 +1579,30 @@
     return (item && TVMAZE_SEASON_SCOPES[item.id]) || null;
   }
 
-  function mergeDigimonSeedIfMissing() {
-    const seed = window.DIGIMON_IMPORT_SEED;
-    if (!Array.isArray(seed) || seed.length === 0) return [];
-    const flagKey = "followseries_digimon_seed_v1";
-    try {
-      if (localStorage.getItem(flagKey) === "true") return [];
-      localStorage.setItem(flagKey, "true");
-    } catch (_) {
-      return [];
-    }
-    const existingIds = new Set(items.map((i) => i.id));
-    const existingTitles = new Set(items.map((i) => String(i.title || "").trim().toLowerCase()));
-    const now = new Date().toISOString();
-    const added = [];
-    seed.forEach((entry) => {
-      const key = String(entry.title || "").trim().toLowerCase();
-      if (existingIds.has(entry.id) || existingTitles.has(key)) return;
-      const copy = { ...entry, updatedAt: now };
-      items.push(copy);
-      existingIds.add(copy.id);
-      existingTitles.add(key);
-      added.push(copy);
+  // One-time cleanup: remove Gundam (gd-*) and extra Digimon (dm-*) titles added after commit dc47bb5
+  function cleanupPostDc47bb5Titles({ deleteFromCloud = false } = {}) {
+    const flagKey = "followseries_cleanup_post_dc47bb5_v1";
+    const removedIds = [];
+    const before = items.length;
+    items = items.filter((it) => {
+      const id = String(it?.id || "");
+      if (/^(gd|dm)-/.test(id)) {
+        removedIds.push(id);
+        episodeGuideCache.delete(id);
+        return false;
+      }
+      return true;
     });
-    return added;
-  }
-
-  function mergeGundamSeedIfMissing() {
-    const seed = window.GUNDAM_IMPORT_SEED;
-    if (!Array.isArray(seed) || seed.length === 0) return [];
-    const flagKey = "followseries_gundam_seed_v1";
-    const fixKey = "followseries_gundam_fix_1979_v1";
-    const existingIds = new Set(items.map((i) => i.id));
-    const existingTitles = new Set(items.map((i) => String(i.title || "").trim().toLowerCase()));
-    const now = new Date().toISOString();
-    const added = [];
-
-    let fullRun = false;
-    try {
-      if (localStorage.getItem(flagKey) !== "true") {
-        localStorage.setItem(flagKey, "true");
-        fullRun = true;
+    if (deleteFromCloud) {
+      try { localStorage.setItem(flagKey, "true"); } catch (_) {}
+      if (removedIds.length > 0 && window.FollowSeriesCloud && window.FollowSeriesCloud.isConnected()) {
+        removedIds.forEach((rid) => window.FollowSeriesCloud.deleteItem(rid).catch(() => {}));
       }
-    } catch (_) {}
-
-    if (fullRun) {
-      seed.forEach((entry) => {
-        const key = String(entry.title || "").trim().toLowerCase();
-        if (existingIds.has(entry.id) || existingTitles.has(key)) return;
-        const copy = { ...entry, updatedAt: now };
-        items.push(copy);
-        existingIds.add(copy.id);
-        existingTitles.add(key);
-        added.push(copy);
-      });
     }
-
-    // One-time repair: ensure Mobile Suit Gundam (1979, TVMaze 5242) exists & is linked
-    try {
-      if (localStorage.getItem(fixKey) !== "true") {
-        localStorage.setItem(fixKey, "true");
-        const msgSeed = seed.find((e) => e.id === "gd-msg-1979");
-        const existing1979 = items.find((i) => i.id === "gd-msg-1979");
-        if (!existing1979 && msgSeed) {
-          const copy = { ...msgSeed, updatedAt: now };
-          items.push(copy);
-          added.push(copy);
-        } else if (existing1979 && !existing1979.tvMazeId) {
-          existing1979.tvMazeId = 5242;
-          existing1979.externalSource = "tvmaze";
-          existing1979.externalId = 5242;
-          existing1979.updatedAt = now;
-          added.push(existing1979);
-        }
-      }
-    } catch (_) {}
-
-    return added;
+    if (before !== items.length) {
+      console.log("Removed post-dc47bb5 titles:", removedIds.length);
+    }
+    return removedIds;
   }
 
   function ensureCaptainTsubasaSplit() {
