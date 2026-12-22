@@ -671,6 +671,36 @@ button, input, select, textarea {
   gap: 16px;
 }
 
+.cat-row-btn {
+  display: block;
+  width: 100%;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  padding: 6px 8px;
+  margin: -6px -8px;
+  width: calc(100% + 16px);
+  text-align: left;
+  cursor: pointer;
+  transition: background 140ms var(--ease), border-color 140ms var(--ease);
+}
+
+.cat-row-btn:hover {
+  background: var(--surface-raised);
+  border-color: var(--border);
+}
+
+.legend-card.clickable {
+  cursor: pointer;
+  text-align: left;
+  transition: background 140ms var(--ease), border-color 140ms var(--ease);
+}
+
+.legend-card.clickable:hover {
+  background: var(--surface-raised);
+  border-color: var(--border-strong);
+}
+
 .cat-row-head {
   display: flex;
   justify-content: space-between;

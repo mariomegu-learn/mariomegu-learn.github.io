@@ -721,26 +721,26 @@
         <div class="stack-seg movie" style="width:${pctMovie.toFixed(2)}%" title="Movies: ${fmtNum(pctMovie, 1)}%"></div>
       </div>
       <div class="legend-grid">
-        <div class="legend-card">
+        <button class="legend-card clickable" type="button" data-filter-category="anime">
           <div class="legend-top"><span class="dot anime"></span>Anime</div>
           <strong class="legend-val">${fmtHours(s.byCat.anime.watchedMin)}</strong>
           <span class="legend-pct">${fmtNum(pctAnime, 1)}% · ${s.byCat.anime.count} titles</span>
-        </div>
-        <div class="legend-card">
+        </button>
+        <button class="legend-card clickable" type="button" data-filter-category="tv">
           <div class="legend-top"><span class="dot tv"></span>TV Series</div>
           <strong class="legend-val">${fmtHours(s.byCat.tv.watchedMin)}</strong>
           <span class="legend-pct">${fmtNum(pctTv, 1)}% · ${s.byCat.tv.count} titles</span>
-        </div>
-        <div class="legend-card">
+        </button>
+        <button class="legend-card clickable" type="button" data-filter-category="doc">
           <div class="legend-top"><span class="dot doc"></span>Docs</div>
           <strong class="legend-val">${fmtHours(s.byCat.doc.watchedMin)}</strong>
           <span class="legend-pct">${fmtNum(pctDoc, 1)}% · ${s.byCat.doc.count} titles</span>
-        </div>
-        <div class="legend-card">
+        </button>
+        <button class="legend-card clickable" type="button" data-filter-category="movie">
           <div class="legend-top"><span class="dot movie"></span>Movies</div>
           <strong class="legend-val">${fmtHours(s.byCat.movie.watchedMin)}</strong>
           <span class="legend-pct">${fmtNum(pctMovie, 1)}% · ${s.byCat.movie.count} titles</span>
-        </div>
+        </button>
       </div>
     `;
 
@@ -764,7 +764,7 @@
     $("categoryBars").innerHTML = cats.map(({ key, label, data }) => {
       const epPct = data.totalEps > 0 ? (data.watchedEps / data.totalEps) * 100 : 0;
       return `
-        <div>
+        <button class="cat-row-btn" type="button" data-filter-category="${key}">
           <div class="cat-row-head">
             <span class="cat-row-title"><span class="dot ${key}"></span>${label}</span>
             <span class="cat-row-stats">${fmtNum(data.watchedEps)} / ${fmtNum(data.totalEps)} eps · ${fmtNum(epPct, 1)}% · ${fmtHours(data.remainingMin)} left</span>
@@ -772,7 +772,7 @@
           <div class="progress-track">
             <div class="progress-fill ${key}" style="width:${epPct.toFixed(1)}%"></div>
           </div>
-        </div>
+        </button>
       `;
     }).join("");
 
@@ -2211,6 +2211,15 @@
       if (gotoBtn) {
         if (gotoBtn.dataset.sort) $("sortSelect").value = gotoBtn.dataset.sort;
         switchView(gotoBtn.dataset.goto);
+        return;
+      }
+      const catBtn = e.target.closest("[data-filter-category]");
+      if (catBtn) {
+        $("searchInput").value = "";
+        $("filterCategory").value = catBtn.dataset.filterCategory;
+        $("filterStatus").value = "all";
+        $("filterFranchise").value = "all";
+        switchView("catalog");
         return;
       }
       const franBtn = e.target.closest("[data-filter-franchise]");
