@@ -2181,12 +2181,43 @@
       );
     }
 
+    if (filter === "all" || filter === "movie") {
+      tasks.push(
+        fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(query)}&entity=movie&limit=6`)
+          .then((r) => (r.ok ? r.json() : null))
+          .then((json) => (json?.results || []).map((m) => {
+            const year = m.releaseDate ? m.releaseDate.slice(0, 4) : "";
+            const runtime = m.trackTimeMillis ? Math.round(m.trackTimeMillis / 60000) : null;
+            const thumb = (m.artworkUrl100 || "").replace("100x100bb", "200x200bb");
+            const posterUrl = (m.artworkUrl100 || "").replace("100x100bb", "600x600bb");
+            return {
+              source: "itunes",
+              externalId: m.trackId,
+              category: "movie",
+              title: m.trackName || "Untitled",
+              thumb,
+              posterUrl,
+              summary: m.longDescription || m.shortDescription || "",
+              airStatus: "ended",
+              airYears: year,
+              episodes: 1,
+              minutes: runtime,
+              genres: m.primaryGenreName ? [m.primaryGenreName] : [],
+              network: m.artistName || "Movie",
+              officialRating: null
+            };
+          }))
+          .catch(() => [])
+      );
+    }
+
     try {
       const groups = await Promise.all(tasks);
       if (reqId !== addSearchRequestSeq) return;
       const combined = groups.flat().filter((r) => {
         if (filter === "tv") return r.category === "tv";
         if (filter === "anime") return r.category === "anime";
+        if (filter === "movie") return r.category === "movie";
         return true;
       });
       lastAddSearchResults = combined;
