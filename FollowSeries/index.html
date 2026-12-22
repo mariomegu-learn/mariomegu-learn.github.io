@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="FollowSeries: personal tracker for TV series, anime, and movies with watch-time analytics, franchises, episode guides, and local backups.">
+  <title>FollowSeries — Personal TV, Anime & Movie Archive</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Sidebar -->
+    <aside class="sidebar" aria-label="Primary navigation">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="4" width="20" height="16" rx="2.5"></rect>
+            <path d="M10 9l5 3-5 3V9z" fill="currentColor" stroke="none"></path>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <span class="brand-name">FollowSeries</span>
+          <span class="brand-sub">Personal archive</span>
+        </div>
+      </div>
+
+      <nav class="nav-list" id="mainNav">
+        <button class="nav-item active" data-view="dashboard" type="button">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="3" width="7" height="9" rx="1.5"></rect>
+            <rect x="14" y="3" width="7" height="5" rx="1.5"></rect>
+            <rect x="14" y="12" width="7" height="9" rx="1.5"></rect>
+            <rect x="3" y="16" width="7" height="5" rx="1.5"></rect>
+          </svg>
+          <span>Overview</span>
+        </button>
+
+        <button class="nav-item" data-view="catalog" type="button">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 6h16M4 12h16M4 18h10"></path>
+          </svg>
+          <span>Library</span>
+          <span class="nav-badge" id="navTotalCount">0</span>
+        </button>
+
+        <button class="nav-item" data-view="queue" type="button">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9"></circle>
+            <path d="M12 7v5l3 2"></path>
+          </svg>
+          <span>Up next</span>
+          <span class="nav-badge warn" id="navPendingCount">0</span>
+        </button>
+
+        <button class="nav-item" data-view="franchises" type="button">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 2L2 7l10 5 10-5-10-5z"></path>
+            <path d="M2 17l10 5 10-5"></path>
+            <path d="M2 12l10 5 10-5"></path>
+          </svg>
+          <span>Franchises</span>
+        </button>
+
+        <button class="nav-item" data-view="data" type="button">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <ellipse cx="12" cy="5" rx="9" ry="3"></ellipse>
+            <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path>
+            <path d="M3 12c0 1.66 4 3 9 3s9-1.34 9-3"></path>
+          </svg>
+          <span>Data</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <button class="btn btn-primary btn-block" id="btnAddTitle" type="button">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 5v14M5 12h14"></path>
+          </svg>
+          <span>Add title</span>
+        </button>
+        <p class="save-indicator" id="saveIndicator">Auto-saved locally</p>
+        <p class="cloud-pill" id="cloudStatusPill"><span class="cloud-dot"></span><span id="cloudStatusText">Local only</span></p>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="main-content" id="mainContent">
+      <!-- Top Mobile Bar -->
+      <header class="mobile-header">
+        <span class="brand-name">FollowSeries</span>
+        <button class="btn btn-primary btn-sm" id="btnAddTitleMobile" type="button">+ Add</button>
+      </header>
+
+      <!-- VIEW: DASHBOARD -->
+      <section class="view active" id="view-dashboard" aria-labelledby="dashHeading">
+        <div class="page-header">
+          <div>
+            <h1 id="dashHeading">Watch overview</h1>
+            <p class="page-subtitle">Total time invested and progress across TV series, anime, and movies.</p>
+          </div>
+          <div class="header-actions">
+            <button class="btn btn-ghost" id="btnQuickExport" type="button">Export backup</button>
+          </div>
+        </div>
+
+        <!-- Audit alert -->
+        <div class="audit-banner" id="auditBanner" hidden>
+          <div class="audit-body">
+            <strong>Missing runtime on <span id="auditCount">0</span> titles.</strong>
+            <span id="auditDetail">Without minutes per episode, these titles add 0 h to your total.</span>
+          </div>
+          <div class="audit-actions">
+            <button class="btn btn-sm btn-warning" id="btnFixMissingDurations" type="button">Fill suggested</button>
+            <button class="btn btn-sm btn-ghost" id="btnReviewMissing" type="button">Review in library</button>
+          </div>
+        </div>
+
+        <!-- Hero Time Ledger -->
+        <div class="hero-ledger">
+          <div class="hero-primary">
+            <span class="hero-label">Total watch time</span>
+            <div class="hero-figure">
+              <span id="statTotalHours">0</span>
+              <span class="hero-unit">hours</span>
+            </div>
+            <p class="hero-equiv" id="statTotalEquiv">0 days · 0 months · 0 years continuous</p>
+          </div>
+          <div class="hero-breakdown" id="heroBreakdown"></div>
+        </div>
+
+        <!-- Compact KPI Row -->
+        <div class="kpi-strip">
+          <article class="kpi-item">
+            <span class="kpi-label">Tracked titles</span>
+            <strong class="kpi-value" id="kpiTotalTitles">0</strong>
+            <span class="kpi-note" id="kpiSplitTitles">0 TV · 0 Anime · 0 Movies</span>
+          </article>
+          <article class="kpi-item">
+            <span class="kpi-label">Completed</span>
+            <strong class="kpi-value" id="kpiCompletedTitles">0</strong>
+            <span class="kpi-note" id="kpiCompletedPct">0% of library</span>
+          </article>
+          <article class="kpi-item">
+            <span class="kpi-label">Episodes watched</span>
+            <strong class="kpi-value" id="kpiWatchedEps">0</strong>
+            <span class="kpi-note" id="kpiTotalEps">of 0 tracked</span>
+          </article>
+          <article class="kpi-item">
+            <span class="kpi-label">Time remaining</span>
+            <strong class="kpi-value" id="kpiRemainingHours">0 h</strong>
+            <span class="kpi-note" id="kpiRemainingDays">0 days left</span>
+          </article>
+        </div>
+
+        <!-- Analytics Grid -->
+        <div class="dashboard-grid">
+          <section class="panel">
+            <div class="panel-header">
+              <h2>Progress by category</h2>
+              <span class="panel-meta">Watched vs remaining</span>
+            </div>
+            <div class="category-bars" id="categoryBars"></div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-header">
+              <h2>Biggest time investments</h2>
+              <button class="link-btn" type="button" data-goto="catalog" data-sort="hours-desc">View library</button>
+            </div>
+            <div class="top-list" id="topTitlesList"></div>
+          </section>
+
+          <section class="panel span-2">
+            <div class="panel-header">
+              <h2>Top franchises</h2>
+              <button class="link-btn" type="button" data-goto="franchises">Explore all</button>
+            </div>
+            <div class="franchise-mini-grid" id="franchiseMiniGrid"></div>
+          </section>
+        </div>
+      </section>
+
+      <!-- VIEW: CATALOG -->
+      <section class="view" id="view-catalog" aria-labelledby="catalogHeading">
+        <div class="page-header">
+          <div>
+            <h1 id="catalogHeading">Library</h1>
+            <p class="page-subtitle" id="catalogSubtitle">Browse your archive and update episodes in one click.</p>
+          </div>
+          <div class="header-actions">
+            <button class="btn btn-ghost btn-sm" id="btnSyncAllMetadata" type="button">Sync status & runtime</button>
+            <div class="view-toggle" role="group" aria-label="View layout">
+              <button class="toggle-btn active" data-layout="table" type="button" title="Table view">Table</button>
+              <button class="toggle-btn" data-layout="grid" type="button" title="Card view">Cards</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="filter-bar">
+          <div class="search-wrap">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"></circle>
+              <path d="M21 21l-4.35-4.35"></path>
+            </svg>
+            <input type="search" id="searchInput" placeholder="Search title, franchise, or notes... (/)" aria-label="Search titles">
+          </div>
+
+          <div class="filter-controls">
+            <select id="filterCategory" aria-label="Filter by category">
+              <option value="all">All categories</option>
+              <option value="tv">TV Series</option>
+              <option value="anime">Anime</option>
+              <option value="movie">Movies</option>
+            </select>
+
+            <select id="filterStatus" aria-label="Filter by status">
+              <option value="all">All statuses</option>
+              <option value="watching">Watching</option>
+              <option value="completed">Completed</option>
+              <option value="pending">Pending</option>
+              <option value="paused">Paused</option>
+              <option value="missing-duration">Missing runtime</option>
+            </select>
+
+            <select id="filterFranchise" aria-label="Filter by franchise">
+              <option value="all">All franchises</option>
+            </select>
+
+            <select id="sortSelect" aria-label="Sort by">
+              <option value="hours-desc">Most hours watched</option>
+              <option value="progress-desc">Highest progress %</option>
+              <option value="remaining-desc">Most hours left</option>
+              <option value="remaining-asc">Closest to finishing</option>
+              <option value="title-asc">Name (A–Z)</option>
+              <option value="updated-desc">Recently updated</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="catalog-summary-line" id="catalogSummaryLine"></div>
+
+        <!-- Table View -->
+        <div class="table-wrap" id="catalogTableWrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Title</th>
+                <th>Category</th>
+                <th>Status</th>
+                <th>Progress</th>
+                <th class="num">Min/ep</th>
+                <th class="num">Watched</th>
+                <th class="num">Left</th>
+                <th class="actions-col">Adjust</th>
+              </tr>
+            </thead>
+            <tbody id="catalogTableBody"></tbody>
+          </table>
+        </div>
+
+        <!-- Grid View -->
+        <div class="card-grid" id="catalogGridWrap" hidden></div>
+
+        <div class="empty-state" id="catalogEmpty" hidden>
+          <h3>No results</h3>
+          <p>No titles match the current filters.</p>
+          <button class="btn btn-ghost" id="btnResetFilters" type="button">Clear filters</button>
+        </div>
+      </section>
+
+      <!-- VIEW: QUEUE -->
+      <section class="view" id="view-queue" aria-labelledby="queueHeading">
+        <div class="page-header">
+          <div>
+            <h1 id="queueHeading">Up next</h1>
+            <p class="page-subtitle">In-progress series sorted by completion proximity, plus titles not started yet.</p>
+          </div>
+          <div class="header-actions">
+            <button class="btn btn-ghost" id="btnSyncQueue" type="button">Sync aired episodes</button>
+          </div>
+        </div>
+
+        <div class="queue-section">
+          <div class="section-heading">
+            <h2>Almost done</h2>
+            <span class="panel-meta" id="queueAlmostMeta">0 titles</span>
+          </div>
+          <div class="queue-list" id="queueAlmostList"></div>
+        </div>
+
+        <div class="queue-section">
+          <div class="section-heading">
+            <h2>In progress</h2>
+            <span class="panel-meta" id="queueActiveMeta">0 titles</span>
+          </div>
+          <div class="queue-list" id="queueActiveList"></div>
+        </div>
+
+        <div class="queue-section">
+          <div class="section-heading">
+            <h2>Not started</h2>
+            <span class="panel-meta" id="queuePendingMeta">0 titles</span>
+          </div>
+          <div class="queue-list" id="queuePendingList"></div>
+        </div>
+      </section>
+
+      <!-- VIEW: FRANCHISES -->
+      <section class="view" id="view-franchises" aria-labelledby="franchisesHeading">
+        <div class="page-header">
+          <div>
+            <h1 id="franchisesHeading">Franchises & universes</h1>
+            <p class="page-subtitle">Automatic grouping of shared universes across your watch history.</p>
+          </div>
+        </div>
+        <div class="franchise-grid" id="franchiseFullGrid"></div>
+      </section>
+
+      <!-- VIEW: TITLE DETAIL PAGE -->
+      <section class="view" id="view-detail" aria-labelledby="detailTitle">
+        <div class="detail-topbar">
+          <button class="btn btn-ghost btn-sm" id="btnBackFromDetail" type="button">← Back</button>
+          <div class="header-actions">
+            <button class="btn btn-ghost btn-sm" id="btnSyncDetail" type="button">Refresh episodes</button>
+            <button class="btn btn-ghost btn-sm" id="btnEditFromDetail" type="button">Edit details</button>
+          </div>
+        </div>
+
+        <div class="detail-hero" id="detailHero"></div>
+
+        <div class="detail-guide-status" id="detailGuideStatus" hidden></div>
+
+        <div class="detail-section-head">
+          <h2>Seasons</h2>
+          <span class="panel-meta" id="detailSeasonsMeta"></span>
+        </div>
+        <div class="season-cards-grid" id="seasonCardsGrid"></div>
+
+        <div class="season-episodes-panel" id="seasonEpisodesPanel" hidden>
+          <div class="season-panel-head">
+            <div>
+              <h2 id="activeSeasonTitle">Season</h2>
+              <p class="panel-meta" id="activeSeasonMeta"></p>
+            </div>
+            <div class="header-actions">
+              <button class="btn btn-sm btn-ghost" id="btnMarkSeasonWatched" type="button">Mark season watched</button>
+              <button class="btn btn-sm btn-ghost" id="btnUnmarkSeasonWatched" type="button">Unmark</button>
+            </div>
+          </div>
+          <div class="episode-list" id="episodeList"></div>
+        </div>
+      </section>
+
+      <!-- VIEW: DATA -->
+      <section class="view" id="view-data" aria-labelledby="dataHeading">
+        <div class="page-header">
+          <div>
+            <h1 id="dataHeading">Data & backups</h1>
+            <p class="page-subtitle">All data is stored locally in your browser (GitHub Pages friendly, no backend needed).</p>
+          </div>
+        </div>
+
+        <div class="data-grid">
+          <section class="panel span-2" id="cloudSyncPanel">
+            <div class="panel-header">
+              <h2>Real-time cloud sync (Firebase Firestore)</h2>
+              <span class="badge status-pending" id="cloudStateBadge">Local only</span>
+            </div>
+            <p class="panel-copy" id="cloudSummaryText">Sync every episode toggle, edit, and note in real time across browsers and devices (PC & mobile) while keeping IndexedDB as a fast offline cache.</p>
+
+            <div class="form-group" style="margin-bottom:12px">
+              <label for="firebaseConfigInput">Firebase Web Config JSON <span class="label-hint">(stored only in your browser)</span></label>
+              <textarea id="firebaseConfigInput" rows="4" placeholder='{"apiKey":"...","authDomain":"...","projectId":"...","appId":"..."}'></textarea>
+            </div>
+
+            <div class="btn-row" style="margin-bottom:14px">
+              <button class="btn btn-primary" id="btnSaveFirebaseConfig" type="button">Save & connect</button>
+              <button class="btn btn-ghost" id="btnCloudSignIn" type="button">Sign in with Google</button>
+              <button class="btn btn-ghost" id="btnCloudPushAll" type="button" hidden>Push local to cloud</button>
+              <button class="btn btn-ghost" id="btnCloudSignOut" type="button" hidden>Sign out</button>
+              <button class="btn btn-danger-ghost" id="btnClearFirebaseConfig" type="button" hidden>Disconnect</button>
+            </div>
+
+            <details class="rules-details">
+              <summary>Firestore security rules (paste in Firebase Console → Firestore → Rules)</summary>
+              <pre class="rules-code">rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{userId}/{document=**} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+  }
+}</pre>
+            </details>
+          </section>
+
+          <section class="panel">
+            <h2>Local database (IndexedDB)</h2>
+            <p class="panel-copy" id="dbStatsText">Checking local database status...</p>
+            <div class="btn-row">
+              <button class="btn btn-ghost" id="btnClearGuideCache" type="button">Clear episode cache</button>
+            </div>
+          </section>
+
+          <section class="panel">
+            <h2>Export library</h2>
+            <p class="panel-copy">Download a full JSON backup (to restore later) or a CSV file (compatible with Excel and Google Sheets).</p>
+            <div class="btn-row">
+              <button class="btn btn-primary" id="btnExportJSON" type="button">Download JSON</button>
+              <button class="btn btn-ghost" id="btnExportCSV" type="button">Download CSV</button>
+            </div>
+          </section>
+
+          <section class="panel">
+            <h2>Import JSON backup</h2>
+            <p class="panel-copy">Restore a file previously exported from FollowSeries. Replace your entire library or merge by title.</p>
+            <div class="import-box">
+              <input type="file" id="importFileInput" accept=".json,application/json" aria-label="Choose JSON file">
+              <div class="btn-row">
+                <button class="btn btn-ghost" id="btnImportReplace" type="button">Import & replace</button>
+                <button class="btn btn-ghost" id="btnImportMerge" type="button">Import & merge</button>
+              </div>
+            </div>
+          </section>
+
+          <section class="panel">
+            <h2>Automatic episode sync</h2>
+            <p class="panel-copy" id="syncSummaryText">Automatically updates aired episode counts for titles linked with TVMaze or AniList.</p>
+            <div class="form-group" style="margin-bottom:12px">
+              <label class="checkbox-label">
+                <input type="checkbox" id="toggleAutoSync" checked>
+                <span>Auto-sync on app startup (linked airing titles)</span>
+              </label>
+            </div>
+            <div class="btn-row">
+              <button class="btn btn-primary" id="btnSyncAllLinked" type="button">Sync aired episodes now</button>
+            </div>
+          </section>
+
+          <section class="panel">
+            <h2>Data quality</h2>
+            <p class="panel-copy">Fill the 5 missing runtimes from the original spreadsheet: Chicago PD (43 min), Chicago Fire (43 min), Chernobyl (60 min), Thor: Ragnarok (130 min), and Avengers: Infinity War (149 min).</p>
+            <div class="btn-row">
+              <button class="btn btn-warning" id="btnFixMissingDataView" type="button">Apply suggested runtimes</button>
+            </div>
+          </section>
+
+          <section class="panel danger-panel">
+            <h2>Restore original spreadsheet</h2>
+            <p class="panel-copy">Discard local edits and reload the exact 180 records imported from your original Excel file.</p>
+            <div class="btn-row">
+              <button class="btn btn-danger" id="btnResetOriginal" type="button">Restore original data</button>
+            </div>
+          </section>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Slide-over Editor Drawer -->
+  <div class="drawer-backdrop" id="drawerBackdrop" hidden></div>
+  <aside class="drawer" id="editorDrawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle" hidden>
+    <div class="drawer-header">
+      <div>
+        <h2 id="drawerTitle">Edit title</h2>
+        <p class="drawer-sub" id="drawerSubtitle"></p>
+      </div>
+      <button class="icon-btn" id="btnCloseDrawer" type="button" aria-label="Close panel">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M18 6L6 18M6 6l12 12"></path>
+        </svg>
+      </button>
+    </div>
+
+    <form id="editorForm" class="drawer-body">
+      <input type="hidden" id="fieldId">
+
+      <div class="form-group">
+        <label for="fieldTitle">Title</label>
+        <input type="text" id="fieldTitle" required placeholder="e.g. Breaking Bad">
+      </div>
+
+      <!-- Online metadata lookup (TVMaze + AniList) -->
+      <div class="lookup-box" id="lookupBox">
+        <div class="lookup-head">
+          <span class="lookup-title">Search online</span>
+          <span class="lookup-hint" id="lookupSourceHint">TVMaze (TV) · AniList (Anime)</span>
+        </div>
+        <div class="lookup-controls">
+          <input type="text" id="lookupQuery" placeholder="Search name (e.g. Game of Thrones)" aria-label="Online search query">
+          <select id="lookupSource" aria-label="Data source">
+            <option value="auto">Auto</option>
+            <option value="tvmaze">TVMaze</option>
+            <option value="anilist">AniList</option>
+          </select>
+          <button class="btn btn-sm btn-ghost" id="btnRunLookup" type="button">Search</button>
+        </div>
+        <div class="lookup-status" id="lookupStatus" hidden></div>
+        <div class="lookup-results" id="lookupResults" hidden></div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label for="fieldCategory">Category</label>
+          <select id="fieldCategory" required>
+            <option value="tv">TV Series</option>
+            <option value="anime">Anime</option>
+            <option value="movie">Movie</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="fieldStatus">Status</label>
+          <select id="fieldStatus" required>
+            <option value="watching">Watching</option>
+            <option value="completed">Completed</option>
+            <option value="pending">Pending</option>
+            <option value="paused">Paused</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label for="fieldAirStatus">Airing status</label>
+          <select id="fieldAirStatus">
+            <option value="">Unverified</option>
+            <option value="ended">Ended</option>
+            <option value="airing">Airing</option>
+            <option value="upcoming">Upcoming</option>
+            <option value="tbd">On hiatus / TBC</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="fieldAirYears">Years aired</label>
+          <input type="text" id="fieldAirYears" placeholder="e.g. 2008–2013">
+        </div>
+      </div>
+
+      <div class="form-row three">
+        <div class="form-group">
+          <label for="fieldTotal">Total eps</label>
+          <input type="number" id="fieldTotal" min="1" step="1" required>
+        </div>
+        <div class="form-group">
+          <label for="fieldWatched">Watched</label>
+          <input type="number" id="fieldWatched" min="0" step="1" required>
+        </div>
+        <div class="form-group">
+          <label for="fieldMinutes">Min / ep</label>
+          <input type="number" id="fieldMinutes" min="1" max="600" step="1" placeholder="e.g. 43">
+        </div>
+      </div>
+
+      <div class="calc-preview" id="drawerCalcPreview"></div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label for="fieldSeasons">Seasons</label>
+          <input type="number" id="fieldSeasons" min="0" step="1" placeholder="1">
+        </div>
+        <div class="form-group">
+          <label for="fieldFranchise">Franchise</label>
+          <input type="text" id="fieldFranchise" list="franchiseSuggestions" placeholder="e.g. Marvel, DC, Pokémon">
+          <datalist id="franchiseSuggestions"></datalist>
+        </div>
+      </div>
+
+      <div class="form-group" id="seasonEpisodesGroup">
+        <label for="fieldSeasonEpisodes">Episodes per season <span class="label-hint">(comma-separated)</span></label>
+        <input type="text" id="fieldSeasonEpisodes" placeholder="e.g. 13, 13, 13">
+        <button class="link-btn small-link" id="btnSyncTotalFromSeasons" type="button">Calculate total from seasons</button>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label for="fieldRating">Rating (0–5)</label>
+          <select id="fieldRating">
+            <option value="0">Unrated</option>
+            <option value="5">5 — Masterpiece</option>
+            <option value="4">4 — Great</option>
+            <option value="3">3 — Good</option>
+            <option value="2">2 — Fair</option>
+            <option value="1">1 — Poor</option>
+          </select>
+        </div>
+        <div class="form-group checkbox-group">
+          <label class="checkbox-label">
+            <input type="checkbox" id="fieldBackupHdd">
+            <span>External HDD backup</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label for="fieldLastEpisode">Last episode watched / marker</label>
+        <input type="text" id="fieldLastEpisode" placeholder="e.g. S03E04 or 45 min mark">
+      </div>
+
+      <div class="form-group">
+        <label for="fieldNotes">Personal notes</label>
+        <textarea id="fieldNotes" rows="3" placeholder="Thoughts, where you left off, who you watch with..."></textarea>
+      </div>
+
+      <div class="drawer-footer">
+        <button class="btn btn-danger-ghost" id="btnDeleteTitle" type="button">Delete</button>
+        <div class="footer-right">
+          <button class="btn btn-ghost" id="btnCancelDrawer" type="button">Cancel</button>
+          <button class="btn btn-primary" type="submit">Save changes</button>
+        </div>
+      </div>
+    </form>
+  </aside>
+
+  <!-- Toast Container -->
+  <div class="toast-region" id="toastRegion" aria-live="polite" aria-atomic="true"></div>
+
+  <script src="data.js"></script>
+  <script src="db.js"></script>
+  <script src="cloud.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

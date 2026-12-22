@@ -1,0 +1,254 @@
+/* FollowSeries — Firebase Firestore Real-Time Cloud Sync (Hybrid with IndexedDB)
+ * Zero build step: dynamically loads Firebase v10 compat SDK from gstatic CDN
+ * only when the user configures their Firebase project in Data → Cloud sync.
+ * Schema: users/{uid}/items/{itemId}
+ */
+(function () {
+  "use strict";
+
+  const CONFIG_KEY = "followseries_firebase_config";
+  const SDK_VERSION = "10.12.5";
+  const SDK_URLS = [
+    `https://www.gstatic.com/firebasejs/${SDK_VERSION}/firebase-app-compat.js`,
+    `https://www.gstatic.com/firebasejs/${SDK_VERSION}/firebase-auth-compat.js`,
+    `https://www.gstatic.com/firebasejs/${SDK_VERSION}/firebase-firestore-compat.js`
+  ];
+
+  let sdkLoadedPromise = null;
+  let auth = null;
+  let db = null;
+  let currentUser = null;
+  let unsubscribeItems = null;
+  let statusCallback = null;
+  let remoteChangeCallback = null;
+
+  function getSavedConfig() {
+    try {
+      const raw = localStorage.getItem(CONFIG_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      return parsed && parsed.apiKey && parsed.projectId ? parsed : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function saveConfig(rawText) {
+    // Accepts raw JSON or a JS object snippet copied from Firebase console
+    const cleaned = String(rawText || "").trim();
+    if (!cleaned) throw new Error("Paste your Firebase web config JSON.");
+
+    let obj = null;
+    try {
+      obj = JSON.parse(cleaned);
+    } catch (_) {
+      // Allow unquoted JS keys copied directly from Firebase snippet
+      const jsonLike = cleaned
+        .replace(/^\s*\/\/.*$/gm, "")
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .trim()
+        .replace(/^(?:const|let|var)\s+\w+\s*=\s*/, "")
+        .replace(/;+\s*$/, "")
+        .replace(/([{,]\s*)([a-zA-Z0-9_]+)\s*:/g, '$1"$2":')
+        .replace(/'/g, '"');
+      obj = JSON.parse(jsonLike);
+    }
+
+    if (!obj || !obj.apiKey || !obj.projectId || !obj.authDomain) {
+      throw new Error("Config must include apiKey, authDomain, and projectId.");
+    }
+    localStorage.setItem(CONFIG_KEY, JSON.stringify(obj));
+    return obj;
+  }
+
+  function clearConfig() {
+    localStorage.removeItem(CONFIG_KEY);
+  }
+
+  function loadScript(src) {
+    return new Promise((resolve, reject) => {
+      if (document.querySelector(`script[src="${src}"]`)) {
+        resolve();
+        return;
+      }
+      const s = document.createElement("script");
+      s.src = src;
+      s.async = true;
+      s.onload = () => resolve();
+      s.onerror = () => reject(new Error(`Failed to load ${src}`));
+      document.head.appendChild(s);
+    });
+  }
+
+  function loadFirebaseSDK() {
+    if (sdkLoadedPromise) return sdkLoadedPromise;
+    sdkLoadedPromise = SDK_URLS.reduce(
+      (chain, url) => chain.then(() => loadScript(url)),
+      Promise.resolve()
+    );
+    return sdkLoadedPromise;
+  }
+
+  function emitStatus(state, message) {
+    if (typeof statusCallback === "function") {
+      statusCallback({ state, message, user: currentUser });
+    }
+  }
+
+  function sanitizeForFirestore(item) {
+    // Firestore rejects undefined values
+    return JSON.parse(JSON.stringify(item));
+  }
+
+  async function init({ onStatus, onRemoteItems } = {}) {
+    statusCallback = onStatus || null;
+    remoteChangeCallback = onRemoteItems || null;
+
+    const cfg = getSavedConfig();
+    if (!cfg) {
+      emitStatus("unconfigured", "Local only (not connected)");
+      return false;
+    }
+
+    try {
+      emitStatus("connecting", "Connecting to Firebase...");
+      await loadFirebaseSDK();
+
+      if (!window.firebase.apps.length) {
+        window.firebase.initializeApp(cfg);
+      }
+      auth = window.firebase.auth();
+      db = window.firebase.firestore();
+
+      // Enable Firestore offline persistence when supported
+      try {
+        await db.enablePersistence({ synchronizeTabs: true });
+      } catch (_) {}
+
+      auth.onAuthStateChanged((user) => {
+        currentUser = user || null;
+        if (unsubscribeItems) {
+          unsubscribeItems();
+          unsubscribeItems = null;
+        }
+        if (currentUser) {
+          startRealtimeListener(currentUser.uid);
+        } else {
+          emitStatus("signed-out", "Firebase ready · Sign in to sync");
+        }
+      });
+
+      return true;
+    } catch (err) {
+      emitStatus("error", `Cloud error: ${err?.message || "unknown"}`);
+      return false;
+    }
+  }
+
+  function startRealtimeListener(uid) {
+    const colRef = db.collection("users").doc(uid).collection("items");
+    emitStatus("syncing", "Subscribing to real-time updates...");
+
+    unsubscribeItems = colRef.onSnapshot(
+      (snapshot) => {
+        const docs = [];
+        snapshot.forEach((doc) => {
+          const data = doc.data();
+          if (data && data.id) docs.push(data);
+        });
+        const isFirst = snapshot.metadata.fromCache === false;
+        emitStatus("connected", `Live sync · ${currentUser?.email || "signed in"}`);
+        if (typeof remoteChangeCallback === "function") {
+          remoteChangeCallback(docs, {
+            empty: snapshot.empty,
+            hasPendingWrites: snapshot.metadata.hasPendingWrites,
+            fromCache: snapshot.metadata.fromCache,
+            isServerConfirmed: isFirst
+          });
+        }
+      },
+      (err) => {
+        emitStatus("error", `Firestore error: ${err?.message || "permission denied"}`);
+      }
+    );
+  }
+
+  async function signInWithGoogle() {
+    if (!auth) {
+      const ok = await init({ onStatus: statusCallback, onRemoteItems: remoteChangeCallback });
+      if (!ok) throw new Error("Save your Firebase config first.");
+    }
+    const provider = new window.firebase.auth.GoogleAuthProvider();
+    return auth.signInWithPopup(provider);
+  }
+
+  async function signOut() {
+    if (unsubscribeItems) {
+      unsubscribeItems();
+      unsubscribeItems = null;
+    }
+    if (auth) await auth.signOut();
+    currentUser = null;
+    emitStatus("signed-out", "Signed out · Local mode");
+  }
+
+  function isConnected() {
+    return Boolean(db && currentUser);
+  }
+
+  async function pushItem(item) {
+    if (!isConnected() || !item || !item.id) return false;
+    try {
+      await db.collection("users").doc(currentUser.uid).collection("items").doc(item.id)
+        .set(sanitizeForFirestore(item), { merge: true });
+      return true;
+    } catch (err) {
+      emitStatus("error", `Sync write failed: ${err?.message || "unknown"}`);
+      return false;
+    }
+  }
+
+  async function deleteItem(id) {
+    if (!isConnected() || !id) return false;
+    try {
+      await db.collection("users").doc(currentUser.uid).collection("items").doc(id).delete();
+      return true;
+    } catch (err) {
+      emitStatus("error", `Sync delete failed: ${err?.message || "unknown"}`);
+      return false;
+    }
+  }
+
+  async function pushAllItems(items) {
+    if (!isConnected() || !Array.isArray(items)) return false;
+    const colRef = db.collection("users").doc(currentUser.uid).collection("items");
+    // Firestore batch limit is 500 writes
+    const chunkSize = 400;
+    for (let i = 0; i < items.length; i += chunkSize) {
+      const batch = db.batch();
+      const slice = items.slice(i, i + chunkSize);
+      slice.forEach((item) => {
+        if (item && item.id) {
+          batch.set(colRef.doc(item.id), sanitizeForFirestore(item), { merge: true });
+        }
+      });
+      await batch.commit();
+    }
+    emitStatus("connected", `Live sync · ${currentUser?.email || "signed in"}`);
+    return true;
+  }
+
+  window.FollowSeriesCloud = {
+    getSavedConfig,
+    saveConfig,
+    clearConfig,
+    init,
+    signInWithGoogle,
+    signOut,
+    isConnected,
+    pushItem,
+    deleteItem,
+    pushAllItems,
+    getUser: () => currentUser
+  };
+})();

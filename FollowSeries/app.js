@@ -1,0 +1,2227 @@
+/* FollowSeries — Application Logic */
+(function () {
+  "use strict";
+
+  const STORAGE_KEY = "followseries_v2_items";
+  const AUTO_SYNC_KEY = "followseries_auto_sync";
+  const SYNC_INTERVAL_MS = 24 * 60 * 60 * 1000;
+  const CAT_LABELS = { tv: "TV Series", anime: "Anime", movie: "Movie" };
+  const STATUS_LABELS = {
+    watching: "Watching",
+    completed: "Completed",
+    pending: "Pending",
+    paused: "Paused"
+  };
+  const AIR_LABELS = {
+    ended: "Ended",
+    airing: "Airing",
+    upcoming: "Upcoming",
+    tbd: "On hiatus / TBC"
+  };
+  let lastLookupResults = [];
+
+  let items = cloneSeed();
+  let useIndexedDB = false;
+  let currentView = "dashboard";
+  let catalogLayout = "table";
+  let editingId = null;
+  let pendingExternal = null;
+  let isSyncingBatch = false;
+  let detailItemId = null;
+  let previousView = "catalog";
+  let activeSeasonNum = null;
+  const episodeGuideCache = new Map();
+
+  // Helpers
+  const $ = (id) => document.getElementById(id);
+
+  function fmtNum(n, decimals = 0) {
+    return Number(n || 0).toLocaleString("en-US", {
+      minimumFractionDigits: decimals,
+      maximumFractionDigits: decimals
+    });
+  }
+
+  function fmtHours(minutes) {
+    const h = (minutes || 0) / 60;
+    return `${fmtNum(h, h >= 100 ? 1 : 1)} h`;
+  }
+
+  function escapeHtml(str) {
+    return String(str ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function computeMetrics(item) {
+    const total = Math.max(0, Number(item.totalEpisodes) || 0);
+    const watched = Math.min(total, Math.max(0, Number(item.watchedEpisodes) || 0));
+    const remaining = Math.max(0, total - watched);
+    const pct = total > 0 ? (watched / total) * 100 : 0;
+    const min = item.minutesPerEpisode === null || item.minutesPerEpisode === "" || Number.isNaN(Number(item.minutesPerEpisode))
+      ? null
+      : Math.max(0, Number(item.minutesPerEpisode));
+    const watchedMin = min !== null ? watched * min : 0;
+    const remainingMin = min !== null ? remaining * min : 0;
+    return { total, watched, remaining, pct, min, watchedMin, remainingMin };
+  }
+
+  function inferStatus(item) {
+    const { total, watched } = computeMetrics(item);
+    if (total > 0 && watched >= total) return "completed";
+    if (watched === 0) return item.status === "paused" ? "paused" : "pending";
+    return item.status === "paused" ? "paused" : "watching";
+  }
+
+  function cloneSeed() {
+    return (window.FOLLOW_SERIES_SEED || []).map((item) => ({
+      ...item,
+      seasonEpisodes: Array.isArray(item.seasonEpisodes) ? [...item.seasonEpisodes] : [],
+      updatedAt: item.updatedAt || "2026-01-01T00:00:00.000Z"
+    }));
+  }
+
+  function loadItems() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch (err) {
+      console.warn("No se pudo leer localStorage:", err);
+    }
+    return cloneSeed();
+  }
+
+  let cloudAutoSeeded = false;
+
+  function syncItemToCloud(item) {
+    if (window.FollowSeriesCloud && window.FollowSeriesCloud.isConnected() && item) {
+      window.FollowSeriesCloud.pushItem(item).catch(() => {});
+    }
+  }
+
+  function deleteItemFromCloud(id) {
+    if (window.FollowSeriesCloud && window.FollowSeriesCloud.isConnected() && id) {
+      window.FollowSeriesCloud.deleteItem(id).catch(() => {});
+    }
+  }
+
+  function updateCloudUI({ state, message, user } = {}) {
+    const pill = $("cloudStatusPill");
+    const text = $("cloudStatusText");
+    const badge = $("cloudStateBadge");
+    const btnSignIn = $("btnCloudSignIn");
+    const btnSignOut = $("btnCloudSignOut");
+    const btnPush = $("btnCloudPushAll");
+    const btnClear = $("btnClearFirebaseConfig");
+    const cfg = window.FollowSeriesCloud?.getSavedConfig();
+
+    if (pill) {
+      pill.className = `cloud-pill ${state || ""}`;
+    }
+    if (text) text.textContent = message || "Local only";
+    if (badge) {
+      badge.textContent = state === "connected" ? "Live sync" : (state === "error" ? "Error" : (state === "syncing" || state === "connecting" ? "Syncing" : "Local only"));
+      badge.className = `badge ${state === "connected" ? "status-completed" : (state === "error" ? "missing" : (state === "syncing" || state === "connecting" ? "status-watching" : "status-pending"))}`;
+    }
+    if (btnSignIn) btnSignIn.hidden = Boolean(user) || !cfg;
+    if (btnSignOut) btnSignOut.hidden = !user;
+    if (btnPush) btnPush.hidden = !user;
+    if (btnClear) btnClear.hidden = !cfg;
+
+    const input = $("firebaseConfigInput");
+    if (input && cfg && !input.value) {
+      input.value = JSON.stringify(cfg, null, 2);
+    }
+  }
+
+  function handleRemoteCloudItems(remoteDocs, meta) {
+    if (meta.empty && meta.isServerConfirmed && !cloudAutoSeeded && items.length > 0) {
+      cloudAutoSeeded = true;
+      window.FollowSeriesCloud.pushAllItems(items).then(() => {
+        showToast(`Cloud initialized with ${items.length} titles.`);
+      }).catch(() => {});
+      return;
+    }
+    if (meta.hasPendingWrites || !Array.isArray(remoteDocs) || !remoteDocs.length) return;
+
+    items = remoteDocs;
+    if (useIndexedDB && window.FollowSeriesDB) {
+      window.FollowSeriesDB.replaceAllItems(items).catch(() => {});
+    } else {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(items)); } catch (_) {}
+    }
+    updateSyncSummary();
+    renderCurrentView();
+  }
+
+  function initCloudSync() {
+    if (!window.FollowSeriesCloud) return;
+    window.FollowSeriesCloud.init({
+      onStatus: updateCloudUI,
+      onRemoteItems: handleRemoteCloudItems
+    });
+  }
+
+  function saveItems(note = "Saved locally (IndexedDB)") {
+    try {
+      if (useIndexedDB && window.FollowSeriesDB) {
+        window.FollowSeriesDB.replaceAllItems(items).catch(() => {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+        });
+      } else {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+      }
+      const el = $("saveIndicator");
+      if (el) el.textContent = note;
+    } catch (err) {
+      showToast("Could not save to browser storage.");
+    }
+  }
+
+  function applyCleanSeedTitles() {
+    const seedById = new Map((window.FOLLOW_SERIES_SEED || []).map((s) => [s.id, s]));
+    let changed = false;
+    items.forEach((item) => {
+      const seed = seedById.get(item.id);
+      if (!seed) return;
+      // Only migrate if the item still has an old numbered Excel prefix
+      if (/^(Marvel|DC)\s+[\d.]+\s*:|^(Dragon Ball|Digimon|Slayers)\s+0?\d+\s|^Pokémon\s+\d+/.test(item.title || "") && item.title !== seed.title) {
+        if (!item.originalTitle) item.originalTitle = item.title;
+        item.title = seed.title;
+        changed = true;
+      }
+      if (typeof item.airYears === "string" && item.airYears.includes("presente")) {
+        item.airYears = item.airYears.replace(/presente/gi, "present");
+        changed = true;
+      }
+      // Fix accidental spin-off link for Marvel Agents of S.H.I.E.L.D.
+      if (item.id === "tv-marvel-shield" && [16280, 23460, 16281].includes(Number(item.tvMazeId || item.externalId))) {
+        item.tvMazeId = 31;
+        item.externalSource = "tvmaze";
+        item.externalId = 31;
+        changed = true;
+      }
+    });
+    return changed;
+  }
+
+  async function hydrateFromStorage() {
+    const db = window.FollowSeriesDB;
+    if (db && db.isSupported()) {
+      try {
+        await db.openDB();
+        useIndexedDB = true;
+        const dbItems = await db.getAllItems();
+        if (Array.isArray(dbItems) && dbItems.length > 0) {
+          items = dbItems;
+          if (applyCleanSeedTitles()) {
+            await db.replaceAllItems(items);
+          }
+          return;
+        }
+        // Auto-migrate from legacy localStorage if present
+        const legacy = loadItems();
+        items = legacy;
+        applyCleanSeedTitles();
+        await db.replaceAllItems(items);
+        await db.setMeta("migratedFromLocalStorageAt", new Date().toISOString());
+        return;
+      } catch (err) {
+        console.warn("IndexedDB unavailable, falling back to localStorage:", err);
+        useIndexedDB = false;
+      }
+    }
+    items = loadItems();
+    applyCleanSeedTitles();
+  }
+
+  async function updateDbStats() {
+    const el = $("dbStatsText");
+    if (!el) return;
+    const db = window.FollowSeriesDB;
+    if (!useIndexedDB || !db) {
+      el.textContent = `Fallback storage (localStorage): ${fmtNum(items.length)} titles stored.`;
+      return;
+    }
+    try {
+      const s = await db.getStats();
+      const usageMB = s.usageBytes != null ? `${fmtNum(s.usageBytes / (1024 * 1024), 2)} MB used` : "";
+      const quotaMB = s.quotaBytes != null ? ` / ${fmtNum(s.quotaBytes / (1024 * 1024), 0)} MB quota` : "";
+      el.textContent = `Engine: IndexedDB · ${fmtNum(s.itemsCount)} titles · ${fmtNum(s.guidesCount)} offline episode guides (${fmtNum(s.cachedEpisodes)} episodes cached)${usageMB ? ` · ${usageMB}${quotaMB}` : ""}.`;
+    } catch (_) {
+      el.textContent = `Engine: IndexedDB · ${fmtNum(items.length)} titles stored.`;
+    }
+  }
+
+  function showToast(message) {
+    const region = $("toastRegion");
+    const toast = document.createElement("div");
+    toast.className = "toast";
+    toast.textContent = message;
+    region.appendChild(toast);
+    setTimeout(() => {
+      toast.remove();
+    }, 3000);
+  }
+
+  function getStats() {
+    const byCat = {
+      tv: { count: 0, completed: 0, totalEps: 0, watchedEps: 0, watchedMin: 0, remainingMin: 0 },
+      anime: { count: 0, completed: 0, totalEps: 0, watchedEps: 0, watchedMin: 0, remainingMin: 0 },
+      movie: { count: 0, completed: 0, totalEps: 0, watchedEps: 0, watchedMin: 0, remainingMin: 0 }
+    };
+    let missingDuration = 0;
+
+    items.forEach((item) => {
+      const cat = byCat[item.category] ? item.category : "tv";
+      const m = computeMetrics(item);
+      byCat[cat].count += 1;
+      if (m.remaining === 0 && m.total > 0) byCat[cat].completed += 1;
+      byCat[cat].totalEps += m.total;
+      byCat[cat].watchedEps += m.watched;
+      byCat[cat].watchedMin += m.watchedMin;
+      byCat[cat].remainingMin += m.remainingMin;
+      if (m.min === null) missingDuration += 1;
+    });
+
+    const totalTitles = items.length;
+    const totalCompleted = byCat.tv.completed + byCat.anime.completed + byCat.movie.completed;
+    const totalEps = byCat.tv.totalEps + byCat.anime.totalEps + byCat.movie.totalEps;
+    const watchedEps = byCat.tv.watchedEps + byCat.anime.watchedEps + byCat.movie.watchedEps;
+    const watchedMin = byCat.tv.watchedMin + byCat.anime.watchedMin + byCat.movie.watchedMin;
+    const remainingMin = byCat.tv.remainingMin + byCat.anime.remainingMin + byCat.movie.remainingMin;
+
+    return {
+      byCat,
+      totalTitles,
+      totalCompleted,
+      totalEps,
+      watchedEps,
+      watchedMin,
+      remainingMin,
+      missingDuration
+    };
+  }
+
+  function getFranchises() {
+    const map = new Map();
+    items.forEach((item) => {
+      const name = (item.franchise || "").trim();
+      if (!name) return;
+      if (!map.has(name)) {
+        map.set(name, { name, items: [], watchedMin: 0, remainingMin: 0, completed: 0, total: 0 });
+      }
+      const group = map.get(name);
+      const m = computeMetrics(item);
+      group.items.push(item);
+      group.watchedMin += m.watchedMin;
+      group.remainingMin += m.remainingMin;
+      group.total += 1;
+      if (m.remaining === 0 && m.total > 0) group.completed += 1;
+    });
+    return Array.from(map.values()).sort((a, b) => b.watchedMin - a.watchedMin || b.total - a.total);
+  }
+
+  // Navigation
+  function switchView(view) {
+    currentView = view;
+    document.querySelectorAll(".view").forEach((v) => v.classList.remove("active"));
+    const target = $(`view-${view}`);
+    if (target) target.classList.add("active");
+
+    document.querySelectorAll(".nav-item").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.view === view);
+    });
+
+    renderCurrentView();
+    window.scrollTo({ top: 0, behavior: "auto" });
+  }
+
+  function renderCurrentView() {
+    updateNavBadges();
+    if (currentView === "dashboard") renderDashboard();
+    else if (currentView === "catalog") renderCatalog();
+    else if (currentView === "queue") renderQueue();
+    else if (currentView === "franchises") renderFranchises();
+    else if (currentView === "detail") renderDetailView();
+    else if (currentView === "data") updateSyncSummary();
+  }
+
+  function updateNavBadges() {
+    $("navTotalCount").textContent = fmtNum(items.length);
+    const pendingCount = items.filter((i) => computeMetrics(i).remaining > 0).length;
+    $("navPendingCount").textContent = fmtNum(pendingCount);
+  }
+
+  // Dashboard
+  function renderDashboard() {
+    const s = getStats();
+    const totalHours = s.watchedMin / 60;
+    const totalDays = totalHours / 24;
+    const totalMonths = totalDays / 30;
+    const totalYears = totalMonths / 12;
+
+    $("statTotalHours").textContent = fmtNum(totalHours, 1);
+    $("statTotalEquiv").textContent =
+      `${fmtNum(totalDays, 1)} days · ${fmtNum(totalMonths, 2)} months · ${fmtNum(totalYears, 2)} years continuous`;
+
+    // Audit banner
+    const banner = $("auditBanner");
+    if (s.missingDuration > 0) {
+      banner.hidden = false;
+      $("auditCount").textContent = s.missingDuration;
+      const missingNames = items
+        .filter((i) => computeMetrics(i).min === null)
+        .map((i) => i.title)
+        .slice(0, 6)
+        .join(", ");
+      $("auditDetail").textContent = `Titles missing runtime: ${missingNames}.`;
+    } else {
+      banner.hidden = true;
+    }
+
+    // Hero breakdown
+    const safeTotal = s.watchedMin || 1;
+    const pctAnime = (s.byCat.anime.watchedMin / safeTotal) * 100;
+    const pctTv = (s.byCat.tv.watchedMin / safeTotal) * 100;
+    const pctMovie = (s.byCat.movie.watchedMin / safeTotal) * 100;
+
+    $("heroBreakdown").innerHTML = `
+      <div class="stack-bar" role="img" aria-label="Watch time breakdown by category">
+        <div class="stack-seg anime" style="width:${pctAnime.toFixed(2)}%" title="Anime: ${fmtNum(pctAnime, 1)}%"></div>
+        <div class="stack-seg tv" style="width:${pctTv.toFixed(2)}%" title="TV Series: ${fmtNum(pctTv, 1)}%"></div>
+        <div class="stack-seg movie" style="width:${pctMovie.toFixed(2)}%" title="Movies: ${fmtNum(pctMovie, 1)}%"></div>
+      </div>
+      <div class="legend-grid">
+        <div class="legend-card">
+          <div class="legend-top"><span class="dot anime"></span>Anime</div>
+          <strong class="legend-val">${fmtHours(s.byCat.anime.watchedMin)}</strong>
+          <span class="legend-pct">${fmtNum(pctAnime, 1)}% · ${s.byCat.anime.count} titles</span>
+        </div>
+        <div class="legend-card">
+          <div class="legend-top"><span class="dot tv"></span>TV Series</div>
+          <strong class="legend-val">${fmtHours(s.byCat.tv.watchedMin)}</strong>
+          <span class="legend-pct">${fmtNum(pctTv, 1)}% · ${s.byCat.tv.count} titles</span>
+        </div>
+        <div class="legend-card">
+          <div class="legend-top"><span class="dot movie"></span>Movies</div>
+          <strong class="legend-val">${fmtHours(s.byCat.movie.watchedMin)}</strong>
+          <span class="legend-pct">${fmtNum(pctMovie, 1)}% · ${s.byCat.movie.count} titles</span>
+        </div>
+      </div>
+    `;
+
+    // KPIs
+    $("kpiTotalTitles").textContent = fmtNum(s.totalTitles);
+    $("kpiSplitTitles").textContent = `${s.byCat.tv.count} TV · ${s.byCat.anime.count} Anime · ${s.byCat.movie.count} Movies`;
+    $("kpiCompletedTitles").textContent = fmtNum(s.totalCompleted);
+    $("kpiCompletedPct").textContent = `${fmtNum((s.totalCompleted / Math.max(1, s.totalTitles)) * 100, 1)}% of library`;
+    $("kpiWatchedEps").textContent = fmtNum(s.watchedEps);
+    $("kpiTotalEps").textContent = `of ${fmtNum(s.totalEps)} tracked`;
+    $("kpiRemainingHours").textContent = fmtHours(s.remainingMin);
+    $("kpiRemainingDays").textContent = `${fmtNum(s.remainingMin / 60 / 24, 1)} days left`;
+
+    // Category bars
+    const cats = [
+      { key: "anime", label: "Anime", data: s.byCat.anime },
+      { key: "tv", label: "TV Series", data: s.byCat.tv },
+      { key: "movie", label: "Movies", data: s.byCat.movie }
+    ];
+    $("categoryBars").innerHTML = cats.map(({ key, label, data }) => {
+      const epPct = data.totalEps > 0 ? (data.watchedEps / data.totalEps) * 100 : 0;
+      return `
+        <div>
+          <div class="cat-row-head">
+            <span class="cat-row-title"><span class="dot ${key}"></span>${label}</span>
+            <span class="cat-row-stats">${fmtNum(data.watchedEps)} / ${fmtNum(data.totalEps)} eps · ${fmtNum(epPct, 1)}% · ${fmtHours(data.remainingMin)} left</span>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill ${key}" style="width:${epPct.toFixed(1)}%"></div>
+          </div>
+        </div>
+      `;
+    }).join("");
+
+    // Top 8 titles by hours watched
+    const top = [...items]
+      .map((item) => ({ item, m: computeMetrics(item) }))
+      .sort((a, b) => b.m.watchedMin - a.m.watchedMin)
+      .slice(0, 8);
+    const maxMin = top[0]?.m.watchedMin || 1;
+
+    $("topTitlesList").innerHTML = top.map(({ item, m }) => {
+      const w = (m.watchedMin / maxMin) * 100;
+      return `
+        <button class="top-item" type="button" data-open-id="${escapeHtml(item.id)}">
+          <div>
+            <div class="top-name">${escapeHtml(item.title)}</div>
+            <div class="top-meta-bar">
+              <div class="top-mini-track">
+                <div class="top-mini-fill" style="width:${w.toFixed(1)}%; background: var(--${item.category})"></div>
+              </div>
+              <span class="title-sub">${fmtNum(m.watched)} eps</span>
+            </div>
+          </div>
+          <div class="top-hours">
+            ${fmtHours(m.watchedMin)}
+            <small>${fmtNum(m.pct, 0)}%</small>
+          </div>
+        </button>
+      `;
+    }).join("");
+
+    // Mini franchises
+    const franchises = getFranchises().slice(0, 6);
+    $("franchiseMiniGrid").innerHTML = franchises.map((f) => {
+      const pct = f.total > 0 ? (f.completed / f.total) * 100 : 0;
+      return `
+        <button class="franchise-card" type="button" data-filter-franchise="${escapeHtml(f.name)}">
+          <div class="franchise-head">
+            <span class="franchise-name">${escapeHtml(f.name)}</span>
+          </div>
+          <div class="franchise-sub">${f.completed}/${f.total} completed · ${fmtHours(f.watchedMin)}</div>
+          <div class="progress-track" style="margin-top:10px">
+            <div class="progress-fill ok" style="width:${pct.toFixed(1)}%"></div>
+          </div>
+        </button>
+      `;
+    }).join("");
+  }
+
+  // Catalog
+  function populateFranchiseFilters() {
+    const names = Array.from(new Set(items.map((i) => (i.franchise || "").trim()).filter(Boolean)))
+      .sort((a, b) => a.localeCompare(b, "en"));
+
+    const sel = $("filterFranchise");
+    const prev = sel.value || "all";
+    sel.innerHTML = `<option value="all">All franchises</option>` +
+      names.map((n) => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join("");
+    if (names.includes(prev) || prev === "all") sel.value = prev;
+
+    const dl = $("franchiseSuggestions");
+    dl.innerHTML = names.map((n) => `<option value="${escapeHtml(n)}"></option>`).join("");
+  }
+
+  function getFilteredItems() {
+    const q = ($("searchInput").value || "").trim().toLowerCase();
+    const cat = $("filterCategory").value;
+    const status = $("filterStatus").value;
+    const franchise = $("filterFranchise").value;
+    const sort = $("sortSelect").value;
+
+    let list = items.filter((item) => {
+      if (cat !== "all" && item.category !== cat) return false;
+      if (franchise !== "all" && (item.franchise || "") !== franchise) return false;
+      const m = computeMetrics(item);
+      if (status === "missing-duration") {
+        if (m.min !== null) return false;
+      } else if (status !== "all" && item.status !== status) {
+        return false;
+      }
+      if (q) {
+        const hay = `${item.title} ${item.originalTitle || ""} ${item.franchise || ""} ${item.notes || ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    list.sort((a, b) => {
+      const ma = computeMetrics(a);
+      const mb = computeMetrics(b);
+      switch (sort) {
+        case "hours-desc": return mb.watchedMin - ma.watchedMin || mb.watched - ma.watched;
+        case "progress-desc": return mb.pct - ma.pct || a.title.localeCompare(b.title, "es");
+        case "remaining-desc": return mb.remainingMin - ma.remainingMin || mb.remaining - ma.remaining;
+        case "remaining-asc":
+          if (ma.remaining === 0 && mb.remaining > 0) return 1;
+          if (mb.remaining === 0 && ma.remaining > 0) return -1;
+          return ma.remaining - mb.remaining;
+        case "updated-desc":
+          return String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""));
+        case "title-asc":
+        default:
+          return a.title.localeCompare(b.title, "es");
+      }
+    });
+
+    return list;
+  }
+
+  function renderCatalog() {
+    populateFranchiseFilters();
+    const list = getFilteredItems();
+
+    const sumWatchedMin = list.reduce((acc, i) => acc + computeMetrics(i).watchedMin, 0);
+    const sumRemMin = list.reduce((acc, i) => acc + computeMetrics(i).remainingMin, 0);
+    $("catalogSummaryLine").textContent =
+      `Showing ${fmtNum(list.length)} titles · ${fmtHours(sumWatchedMin)} watched · ${fmtHours(sumRemMin)} left`;
+
+    const isEmpty = list.length === 0;
+    $("catalogEmpty").hidden = !isEmpty;
+    $("catalogTableWrap").hidden = isEmpty || catalogLayout !== "table";
+    $("catalogGridWrap").hidden = isEmpty || catalogLayout !== "grid";
+
+    if (isEmpty) return;
+
+    if (catalogLayout === "table") {
+      $("catalogTableBody").innerHTML = list.map((item) => {
+        const m = computeMetrics(item);
+        const subParts = [];
+        if (item.franchise) subParts.push(item.franchise);
+        if (item.seasons > 0) subParts.push(`${item.seasons} ${item.seasons === 1 ? "season" : "seasons"}`);
+        if (item.airYears) subParts.push(item.airYears);
+        const airBadge = item.airStatus && AIR_LABELS[item.airStatus]
+          ? `<span class="air-pill air-${escapeHtml(item.airStatus)}">${escapeHtml(AIR_LABELS[item.airStatus])}</span>`
+          : "";
+        return `
+          <tr>
+            <td>
+              <div class="title-cell">
+                <div>
+                  <button class="title-link" type="button" data-open-id="${escapeHtml(item.id)}">${escapeHtml(item.title)}</button>${airBadge}
+                </div>
+                ${subParts.length ? `<span class="title-sub">${escapeHtml(subParts.join(" · "))}</span>` : ""}
+              </div>
+            </td>
+            <td><span class="badge ${item.category}">${CAT_LABELS[item.category] || item.category}</span></td>
+            <td>
+              <span class="badge status-${item.status}">${STATUS_LABELS[item.status] || item.status}</span>
+              ${m.min === null ? `<span class="badge missing" title="Missing runtime per episode">No min</span>` : ""}
+            </td>
+            <td class="progress-cell">
+              <div class="progress-meta">
+                <span>${fmtNum(m.watched)}/${fmtNum(m.total)}</span>
+                <span>${fmtNum(m.pct, 0)}%</span>
+              </div>
+              <div class="progress-track">
+                <div class="progress-fill ${m.remaining === 0 && m.total > 0 ? "ok" : item.category}" style="width:${m.pct.toFixed(1)}%"></div>
+              </div>
+            </td>
+            <td class="num">${m.min === null ? "—" : `${fmtNum(m.min)} m`}</td>
+            <td class="num">${fmtHours(m.watchedMin)}</td>
+            <td class="num">${m.remaining === 0 ? "—" : fmtHours(m.remainingMin)}</td>
+            <td class="actions-col">
+              <div class="stepper">
+                <button class="step-btn" type="button" data-step-id="${escapeHtml(item.id)}" data-delta="-1" ${m.watched <= 0 ? "disabled" : ""} aria-label="Remove 1 episode">−</button>
+                <button class="step-btn" type="button" data-step-id="${escapeHtml(item.id)}" data-delta="1" ${m.watched >= m.total ? "disabled" : ""} aria-label="Add 1 episode">+</button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join("");
+    } else {
+      $("catalogGridWrap").innerHTML = list.map((item) => {
+        const m = computeMetrics(item);
+        return `
+          <article class="media-card">
+            <div class="media-card-top">
+              <span class="badge ${item.category}">${CAT_LABELS[item.category] || item.category}</span>
+              <span class="badge status-${item.status}">${STATUS_LABELS[item.status] || item.status}</span>
+            </div>
+            <button class="media-card-title" type="button" data-open-id="${escapeHtml(item.id)}">${escapeHtml(item.title)}</button>
+            <div class="media-card-stats">
+              <span>${fmtNum(m.watched)} / ${fmtNum(m.total)} eps</span>
+              <span>${fmtNum(m.pct, 0)}%</span>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill ${m.remaining === 0 && m.total > 0 ? "ok" : item.category}" style="width:${m.pct.toFixed(1)}%"></div>
+            </div>
+            <div class="media-card-foot">
+              <span class="title-sub">${fmtHours(m.watchedMin)}${m.min === null ? " · No runtime" : ""}</span>
+              <div class="stepper">
+                <button class="step-btn" type="button" data-step-id="${escapeHtml(item.id)}" data-delta="-1" ${m.watched <= 0 ? "disabled" : ""} aria-label="Remove 1 episode">−</button>
+                <button class="step-btn" type="button" data-step-id="${escapeHtml(item.id)}" data-delta="1" ${m.watched >= m.total ? "disabled" : ""} aria-label="Add 1 episode">+</button>
+              </div>
+            </div>
+          </article>
+        `;
+      }).join("");
+    }
+  }
+
+  // Queue view
+  function renderQueueCard(item) {
+    const m = computeMetrics(item);
+    return `
+      <article class="queue-card">
+        <div class="media-card-top">
+          <span class="badge ${item.category}">${CAT_LABELS[item.category] || item.category}</span>
+          <span class="title-sub">${fmtNum(m.remaining)} ${m.remaining === 1 ? "ep" : "eps"} left · ${m.min === null ? "no runtime" : fmtHours(m.remainingMin)}</span>
+        </div>
+        <button class="media-card-title" type="button" data-open-id="${escapeHtml(item.id)}">${escapeHtml(item.title)}</button>
+        <div>
+          <div class="progress-meta">
+            <span>${fmtNum(m.watched)} / ${fmtNum(m.total)} watched</span>
+            <span>${fmtNum(m.pct, 1)}%</span>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill ${item.category}" style="width:${m.pct.toFixed(1)}%"></div>
+          </div>
+        </div>
+        <div class="media-card-foot">
+          <button class="btn btn-sm btn-ghost" type="button" data-open-id="${escapeHtml(item.id)}">Episodes</button>
+          <button class="btn btn-sm btn-primary" type="button" data-step-id="${escapeHtml(item.id)}" data-delta="1">+1 episode</button>
+        </div>
+      </article>
+    `;
+  }
+
+  function renderQueue() {
+    const incomplete = items
+      .map((item) => ({ item, m: computeMetrics(item) }))
+      .filter(({ m }) => m.remaining > 0);
+
+    const almost = incomplete
+      .filter(({ m }) => m.watched > 0 && m.pct >= 75)
+      .sort((a, b) => b.m.pct - a.m.pct);
+
+    const active = incomplete
+      .filter(({ m }) => m.watched > 0 && m.pct < 75)
+      .sort((a, b) => b.m.pct - a.m.pct);
+
+    const pending = incomplete
+      .filter(({ m }) => m.watched === 0)
+      .sort((a, b) => a.m.total - b.m.total);
+
+    $("queueAlmostMeta").textContent = `${almost.length} titles`;
+    $("queueActiveMeta").textContent = `${active.length} titles`;
+    $("queuePendingMeta").textContent = `${pending.length} titles`;
+
+    $("queueAlmostList").innerHTML = almost.length
+      ? almost.map(({ item }) => renderQueueCard(item)).join("")
+      : `<p class="panel-meta">No titles above 75% waiting to finish.</p>`;
+    $("queueActiveList").innerHTML = active.length
+      ? active.map(({ item }) => renderQueueCard(item)).join("")
+      : `<p class="panel-meta">No titles currently in mid-progress.</p>`;
+    $("queuePendingList").innerHTML = pending.length
+      ? pending.map(({ item }) => renderQueueCard(item)).join("")
+      : `<p class="panel-meta">No pending titles waiting to start.</p>`;
+  }
+
+  // Franchises view
+  function renderFranchises() {
+    const franchises = getFranchises();
+    $("franchiseFullGrid").innerHTML = franchises.map((f) => {
+      const pct = f.total > 0 ? (f.completed / f.total) * 100 : 0;
+      const previewTags = f.items.slice(0, 5).map((i) =>
+        `<button class="chip clickable" type="button" data-open-id="${escapeHtml(i.id)}">${escapeHtml(i.title)}</button>`
+      ).join("");
+      const more = f.items.length > 5
+        ? `<button class="chip clickable" type="button" data-filter-franchise="${escapeHtml(f.name)}">+${f.items.length - 5} more</button>`
+        : "";
+      return `
+        <article class="franchise-full-card">
+          <div class="franchise-head">
+            <h2 class="franchise-name">${escapeHtml(f.name)}</h2>
+            <span class="franchise-hours">${fmtHours(f.watchedMin)}</span>
+          </div>
+          <div class="franchise-sub">${f.completed} of ${f.total} completed (${fmtNum(pct, 0)}%) · ${fmtHours(f.remainingMin)} left</div>
+          <div class="progress-track">
+            <div class="progress-fill ok" style="width:${pct.toFixed(1)}%"></div>
+          </div>
+          <div class="franchise-tags">${previewTags}${more}</div>
+        </article>
+      `;
+    }).join("");
+  }
+
+  // Quick +1 / -1 episode update
+  function stepEpisode(id, delta) {
+    const item = items.find((i) => i.id === id);
+    if (!item) return;
+    const total = Math.max(0, Number(item.totalEpisodes) || 0);
+    const next = Math.min(total, Math.max(0, (Number(item.watchedEpisodes) || 0) + delta));
+    if (next === item.watchedEpisodes) return;
+    item.watchedEpisodes = next;
+    item.status = inferStatus(item);
+    item.updatedAt = new Date().toISOString();
+    saveItems("Changes saved");
+    syncItemToCloud(item);
+    renderCurrentView();
+    if (item.status === "completed") {
+      showToast(`Completed "${item.title}".`);
+    } else {
+      showToast(`${item.title}: ${next}/${total} episodes.`);
+    }
+  }
+
+  // Drawer Editor
+  function openDrawer(id = null) {
+    editingId = id;
+    populateFranchiseFilters();
+    const isNew = !id;
+    const item = isNew
+      ? {
+          id: "",
+          title: "",
+          category: "tv",
+          status: "watching",
+          totalEpisodes: 10,
+          watchedEpisodes: 0,
+          minutesPerEpisode: 43,
+          seasons: 1,
+          seasonEpisodes: [],
+          franchise: "",
+          rating: 0,
+          backupHdd: false,
+          lastEpisode: "",
+          notes: ""
+        }
+      : items.find((i) => i.id === id);
+
+    if (!item) return;
+
+    $("drawerTitle").textContent = isNew ? "Add title" : "Edit title";
+    $("drawerSubtitle").textContent = item.originalTitle ? `Original Excel title: ${item.originalTitle}` : "";
+    $("fieldId").value = item.id || "";
+    $("fieldTitle").value = item.title || "";
+    $("fieldCategory").value = item.category || "tv";
+    $("fieldStatus").value = item.status || "watching";
+    $("fieldAirStatus").value = item.airStatus || "";
+    $("fieldAirYears").value = item.airYears || "";
+    $("fieldTotal").value = item.totalEpisodes ?? 1;
+    $("fieldWatched").value = item.watchedEpisodes ?? 0;
+    $("fieldMinutes").value = item.minutesPerEpisode ?? "";
+    $("fieldSeasons").value = item.seasons ?? 0;
+    $("fieldFranchise").value = item.franchise || "";
+    $("fieldSeasonEpisodes").value = Array.isArray(item.seasonEpisodes) ? item.seasonEpisodes.join(", ") : "";
+    $("fieldRating").value = item.rating || 0;
+    $("fieldBackupHdd").checked = Boolean(item.backupHdd);
+    $("fieldLastEpisode").value = item.lastEpisode || "";
+    $("fieldNotes").value = item.notes || "";
+    $("btnDeleteTitle").hidden = isNew;
+
+    // Reset lookup panel
+    $("lookupQuery").value = item.title ? getCleanSearchQuery(item) : "";
+    $("lookupSource").value = "auto";
+    $("lookupStatus").hidden = true;
+    $("lookupStatus").classList.remove("error");
+    $("lookupResults").hidden = true;
+    $("lookupResults").innerHTML = "";
+    lastLookupResults = [];
+    pendingExternal = item.externalSource && item.externalId
+      ? { externalSource: item.externalSource, externalId: item.externalId, lastSyncedAt: item.lastSyncedAt || null }
+      : null;
+
+    updateDrawerCategoryUI();
+    updateDrawerCalc();
+
+    $("drawerBackdrop").hidden = false;
+    $("editorDrawer").hidden = false;
+    $("fieldTitle").focus();
+  }
+
+  function closeDrawer() {
+    $("drawerBackdrop").hidden = true;
+    $("editorDrawer").hidden = true;
+    editingId = null;
+  }
+
+  function updateDrawerCategoryUI() {
+    const cat = $("fieldCategory").value;
+    const isMovie = cat === "movie";
+    $("seasonEpisodesGroup").hidden = isMovie;
+    $("lookupBox").hidden = isMovie;
+    if (isMovie && !editingId) {
+      $("fieldTotal").value = 1;
+      $("fieldMinutes").value = 120;
+      $("fieldSeasons").value = 0;
+    }
+  }
+
+  // === ONLINE LOOKUP: TVMaze (TV) & Jikan / MyAnimeList (Anime) ===
+  function mapTvMazeStatus(status) {
+    const s = String(status || "").toLowerCase();
+    if (s === "ended") return "ended";
+    if (s === "running") return "airing";
+    if (s === "in development") return "upcoming";
+    return "tbd";
+  }
+
+  function mapAniListStatus(status) {
+    const s = String(status || "").toUpperCase();
+    if (s === "FINISHED") return "ended";
+    if (s === "RELEASING") return "airing";
+    if (s === "NOT_YET_RELEASED") return "upcoming";
+    return "tbd";
+  }
+
+  function formatAirYears(startYear, endYear, airStatus) {
+    if (!startYear && !endYear) return "";
+    if (startYear && endYear) {
+      return startYear === endYear ? String(startYear) : `${startYear}–${endYear}`;
+    }
+    if (startYear && airStatus === "airing") return `${startYear}–present`;
+    return String(startYear || endYear);
+  }
+
+  function setLookupStatus(msg, isError = false) {
+    const el = $("lookupStatus");
+    el.textContent = msg;
+    el.hidden = !msg;
+    el.classList.toggle("error", isError);
+  }
+
+  async function runOnlineLookup() {
+    const query = ($("lookupQuery").value || $("fieldTitle").value || "").trim();
+    if (!query) {
+      setLookupStatus("Enter a title to search.", true);
+      return;
+    }
+
+    const chosen = $("lookupSource").value;
+    const cat = $("fieldCategory").value;
+    const source = chosen === "auto" ? (cat === "anime" ? "anilist" : "tvmaze") : chosen;
+
+    const btn = $("btnRunLookup");
+    btn.disabled = true;
+    btn.textContent = "Searching...";
+    $("lookupResults").hidden = true;
+    setLookupStatus(`Searching ${source === "anilist" ? "AniList" : "TVMaze"}...`);
+
+    try {
+      let results = [];
+      if (source === "tvmaze") {
+        const res = await fetch(`https://api.tvmaze.com/search/shows?q=${encodeURIComponent(query)}`);
+        if (!res.ok) throw new Error(`TVMaze HTTP ${res.status}`);
+        const data = await res.json();
+        results = data.slice(0, 6).map(({ show }) => {
+          const airStatus = mapTvMazeStatus(show.status);
+          const startYear = show.premiered ? show.premiered.slice(0, 4) : "";
+          const endYear = show.ended ? show.ended.slice(0, 4) : "";
+          return {
+            source: "tvmaze",
+            externalId: show.id,
+            title: show.name,
+            thumb: show.image?.medium || "",
+            airStatus,
+            airYears: formatAirYears(startYear, endYear, airStatus),
+            episodes: null,
+            minutes: show.averageRuntime || show.runtime || null
+          };
+        });
+      } else {
+        const gql = `query ($search: String) {
+          Page(page: 1, perPage: 6) {
+            media(search: $search, type: ANIME, sort: POPULARITY_DESC) {
+              id
+              title { romaji english }
+              status
+              episodes
+              nextAiringEpisode { episode }
+              duration
+              startDate { year }
+              endDate { year }
+              coverImage { medium }
+            }
+          }
+        }`;
+        const res = await fetch("https://graphql.anilist.co", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Accept": "application/json" },
+          body: JSON.stringify({ query: gql, variables: { search: query } })
+        });
+        if (!res.ok) throw new Error(`AniList HTTP ${res.status}`);
+        const json = await res.json();
+        if (json.errors?.length) throw new Error(json.errors[0].message);
+        const list = json.data?.Page?.media || [];
+        results = list.map((a) => {
+          const airStatus = mapAniListStatus(a.status);
+          const startYear = a.startDate?.year || "";
+          const endYear = a.endDate?.year || "";
+          const airedEpisodes = getAniListAiredCount(a);
+          return {
+            source: "anilist",
+            externalId: a.id,
+            title: a.title?.english || a.title?.romaji || "Untitled",
+            thumb: a.coverImage?.medium || "",
+            airStatus,
+            airYears: formatAirYears(startYear, endYear, airStatus),
+            episodes: airedEpisodes,
+            minutes: a.duration || null
+          };
+        });
+      }
+
+      lastLookupResults = results;
+      if (!results.length) {
+        setLookupStatus("No results found. Try the original English title.");
+        return;
+      }
+
+      setLookupStatus(`Select the matching result (${results.length}):`);
+      const box = $("lookupResults");
+      box.hidden = false;
+      box.innerHTML = results.map((r, idx) => {
+        const meta = [];
+        if (r.airYears) meta.push(escapeHtml(r.airYears));
+        if (r.episodes) meta.push(`${r.episodes} eps`);
+        if (r.minutes) meta.push(`${r.minutes} min`);
+        const airLabel = AIR_LABELS[r.airStatus] || "Unknown";
+        return `
+          <button class="lookup-result" type="button" data-lookup-idx="${idx}">
+            ${r.thumb
+              ? `<img class="lookup-thumb" src="${escapeHtml(r.thumb)}" alt="" loading="lazy">`
+              : `<div class="lookup-thumb-placeholder">No img</div>`}
+            <div class="lookup-res-body">
+              <div class="lookup-res-title">${escapeHtml(r.title)}</div>
+              <div class="lookup-res-meta">
+                <span class="air-pill air-${escapeHtml(r.airStatus)}" style="margin-left:0">${escapeHtml(airLabel)}</span>
+                <span>${meta.join(" · ") || "View details"}</span>
+              </div>
+            </div>
+            <span class="lookup-apply-tag">Apply</span>
+          </button>
+        `;
+      }).join("");
+    } catch (err) {
+      setLookupStatus(`Error querying ${source === "anilist" ? "AniList" : "TVMaze"}: ${err?.message || "network error"}.`, true);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Search";
+    }
+  }
+
+  function getAniListAiredCount(media) {
+    if (!media) return null;
+    if (media.status === "RELEASING" && media.nextAiringEpisode?.episode > 1) {
+      return media.nextAiringEpisode.episode - 1;
+    }
+    return media.episodes || null;
+  }
+
+  function computeTvMazeAiredBreakdown(eps) {
+    const nowMs = Date.now();
+    const seasonCounts = new Map();
+    let upcoming = 0;
+
+    (eps || []).forEach((ep) => {
+      if (!(ep.season >= 1 && ep.number != null)) return;
+      const airTime = ep.airstamp
+        ? Date.parse(ep.airstamp)
+        : (ep.airdate ? Date.parse(`${ep.airdate}T23:59:59Z`) : NaN);
+      const isAired = Number.isNaN(airTime) ? true : airTime <= nowMs;
+      if (isAired) {
+        seasonCounts.set(ep.season, (seasonCounts.get(ep.season) || 0) + 1);
+      } else {
+        upcoming += 1;
+      }
+    });
+
+    const sortedSeasons = Array.from(seasonCounts.entries()).sort((a, b) => a[0] - b[0]);
+    const seasonEpisodes = sortedSeasons.map(([, count]) => count);
+    const total = seasonEpisodes.reduce((a, b) => a + b, 0);
+    return { seasonEpisodes, seasons: seasonEpisodes.length, total, upcoming };
+  }
+
+  function persistLookupToCurrentItem() {
+    if (!editingId) return false;
+    const item = items.find((i) => i.id === editingId);
+    if (!item) return false;
+
+    const total = Math.max(1, parseInt($("fieldTotal").value, 10) || item.totalEpisodes || 1);
+    const watched = Math.min(total, Math.max(0, parseInt($("fieldWatched").value, 10) || 0));
+    const minRaw = $("fieldMinutes").value.trim();
+    const min = minRaw === "" ? item.minutesPerEpisode : Math.max(1, parseInt(minRaw, 10));
+    const seasonEpisodes = $("fieldSeasonEpisodes").value
+      .split(",")
+      .map((s) => parseInt(s.trim(), 10))
+      .filter((n) => Number.isFinite(n) && n > 0);
+
+    item.totalEpisodes = total;
+    item.watchedEpisodes = watched;
+    item.minutesPerEpisode = min;
+    item.airStatus = $("fieldAirStatus").value || "";
+    item.airYears = $("fieldAirYears").value.trim();
+    if (seasonEpisodes.length > 0) {
+      item.seasonEpisodes = seasonEpisodes;
+      item.seasons = seasonEpisodes.length;
+    } else if (parseInt($("fieldSeasons").value, 10) > 0) {
+      item.seasons = parseInt($("fieldSeasons").value, 10);
+    }
+    if (watched < total && item.status === "completed") {
+      item.status = "watching";
+      $("fieldStatus").value = "watching";
+    } else if (watched >= total) {
+      item.status = "completed";
+      $("fieldStatus").value = "completed";
+    }
+    if (pendingExternal) {
+      item.externalSource = pendingExternal.externalSource;
+      item.externalId = pendingExternal.externalId;
+      item.lastSyncedAt = pendingExternal.lastSyncedAt;
+    }
+    item.updatedAt = new Date().toISOString();
+    saveItems("Changes saved");
+    syncItemToCloud(item);
+    renderCurrentView();
+    return true;
+  }
+
+  function markAppliedLookupCard(idx) {
+    document.querySelectorAll(".lookup-result").forEach((el) => {
+      const isSelected = Number(el.dataset.lookupIdx) === idx;
+      el.classList.toggle("applied", isSelected);
+      const tag = el.querySelector(".lookup-apply-tag");
+      if (tag) tag.textContent = isSelected ? "Applied" : "Apply";
+    });
+  }
+
+  async function applyLookupResult(idx) {
+    const r = lastLookupResults[idx];
+    if (!r) return;
+
+    $("fieldAirStatus").value = r.airStatus || "";
+    $("fieldAirYears").value = r.airYears || "";
+    pendingExternal = {
+      externalSource: r.source,
+      externalId: r.externalId,
+      lastSyncedAt: new Date().toISOString()
+    };
+
+    if (r.source === "tvmaze") {
+      setLookupStatus(`Loading aired episodes for "${r.title}"...`);
+      try {
+        const res = await fetch(`https://api.tvmaze.com/shows/${r.externalId}?embed=episodes`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const detail = await res.json();
+        const breakdown = computeTvMazeAiredBreakdown(detail._embedded?.episodes || []);
+        const min = detail.averageRuntime || detail.runtime || r.minutes;
+
+        if (breakdown.seasonEpisodes.length > 0) {
+          $("fieldSeasonEpisodes").value = breakdown.seasonEpisodes.join(", ");
+          $("fieldSeasons").value = breakdown.seasons;
+        }
+        if (breakdown.total > 0) $("fieldTotal").value = breakdown.total;
+        if (min) $("fieldMinutes").value = min;
+
+        const startYear = detail.premiered ? detail.premiered.slice(0, 4) : "";
+        const endYear = detail.ended ? detail.ended.slice(0, 4) : "";
+        const airStatus = mapTvMazeStatus(detail.status);
+        $("fieldAirStatus").value = airStatus;
+        $("fieldAirYears").value = formatAirYears(startYear, endYear, airStatus);
+
+        updateDrawerCalc();
+        const saved = persistLookupToCurrentItem();
+        markAppliedLookupCard(idx);
+        const extra = breakdown.upcoming > 0 ? ` (${breakdown.upcoming} upcoming excluded)` : "";
+        setLookupStatus(`${saved ? "Saved" : "Applied"}: ${breakdown.total} aired across ${breakdown.seasons} seasons${extra} · ${AIR_LABELS[airStatus]}.`);
+        showToast(`${saved ? "Updated" : "Loaded"} from TVMaze: ${breakdown.total} aired eps.`);
+      } catch (err) {
+        setLookupStatus(`Error loading episodes from TVMaze: ${err?.message || "unknown"}.`, true);
+      }
+    } else {
+      if (r.episodes) $("fieldTotal").value = r.episodes;
+      if (r.minutes) $("fieldMinutes").value = r.minutes;
+      updateDrawerCalc();
+      const saved = persistLookupToCurrentItem();
+      markAppliedLookupCard(idx);
+      setLookupStatus(`${saved ? "Saved" : "Applied"} from AniList: ${r.episodes || "?"} aired eps · ${AIR_LABELS[r.airStatus]}.`);
+      showToast(`${saved ? "Updated" : "Loaded"} from AniList: ${r.episodes || "?"} aired eps.`);
+    }
+  }
+
+  function computeOfficialAvgRuntime(rawEps, fallbackAvg, fallbackRuntime) {
+    const valid = (rawEps || [])
+      .map((ep) => Number(ep.runtime))
+      .filter((n) => Number.isFinite(n) && n > 0);
+    if (valid.length > 0) {
+      const sum = valid.reduce((a, b) => a + b, 0);
+      return Math.round(sum / valid.length);
+    }
+    const avg = Number(fallbackAvg || fallbackRuntime);
+    return Number.isFinite(avg) && avg > 0 ? Math.round(avg) : null;
+  }
+
+  async function fetchItemUpdate(item) {
+    if (!item.externalSource || !item.externalId) return null;
+
+    if (item.externalSource === "tvmaze") {
+      const res = await fetch(`https://api.tvmaze.com/shows/${item.externalId}?embed=episodes`);
+      if (!res.ok) throw new Error(`TVMaze HTTP ${res.status}`);
+      const detail = await res.json();
+      const rawEps = detail._embedded?.episodes || [];
+      const breakdown = computeTvMazeAiredBreakdown(rawEps);
+      const airStatus = mapTvMazeStatus(detail.status);
+      const startYear = detail.premiered ? detail.premiered.slice(0, 4) : "";
+      const endYear = detail.ended ? detail.ended.slice(0, 4) : "";
+      const officialRuntime = computeOfficialAvgRuntime(rawEps, detail.averageRuntime, detail.runtime);
+      return {
+        totalEpisodes: breakdown.total > 0 ? breakdown.total : item.totalEpisodes,
+        seasons: breakdown.seasons > 0 ? breakdown.seasons : item.seasons,
+        seasonEpisodes: breakdown.seasonEpisodes.length > 0 ? breakdown.seasonEpisodes : item.seasonEpisodes,
+        minutesPerEpisode: officialRuntime || item.minutesPerEpisode || null,
+        runtimeSource: officialRuntime ? "tvmaze" : (item.runtimeSource || "manual"),
+        airStatus,
+        airYears: formatAirYears(startYear, endYear, airStatus)
+      };
+    }
+
+    if (item.externalSource === "anilist") {
+      const gql = `query ($id: Int) {
+        Media(id: $id, type: ANIME) {
+          id
+          status
+          episodes
+          nextAiringEpisode { episode }
+          duration
+          startDate { year }
+          endDate { year }
+        }
+      }`;
+      const res = await fetch("https://graphql.anilist.co", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Accept": "application/json" },
+        body: JSON.stringify({ query: gql, variables: { id: Number(item.externalId) } })
+      });
+      if (!res.ok) throw new Error(`AniList HTTP ${res.status}`);
+      const json = await res.json();
+      const media = json.data?.Media;
+      if (!media) return null;
+      const airStatus = mapAniListStatus(media.status);
+      const aired = getAniListAiredCount(media);
+      const startYear = media.startDate?.year || "";
+      const endYear = media.endDate?.year || "";
+      const officialRuntime = media.duration > 0 ? Math.round(media.duration) : null;
+      return {
+        totalEpisodes: aired || item.totalEpisodes,
+        minutesPerEpisode: officialRuntime || item.minutesPerEpisode || null,
+        runtimeSource: officialRuntime ? "anilist" : (item.runtimeSource || "manual"),
+        airStatus,
+        airYears: formatAirYears(startYear, endYear, airStatus)
+      };
+    }
+
+    return null;
+  }
+
+  async function syncAllMetadataLibrary() {
+    if (isSyncingBatch) return;
+    const candidates = items.filter((i) => i.category !== "movie" && (!i.airStatus || i.runtimeSource !== "tvmaze" && i.runtimeSource !== "anilist"));
+    if (!candidates.length) {
+      showToast("All TV and anime titles already have official status & runtime.");
+      return;
+    }
+
+    isSyncingBatch = true;
+    const btn = $("btnSyncAllMetadata");
+    if (btn) { btn.disabled = true; btn.textContent = `Syncing (0/${candidates.length})...`; }
+
+    let updated = 0;
+    let failed = 0;
+
+    for (let i = 0; i < candidates.length; i++) {
+      const item = candidates[i];
+      if (btn) btn.textContent = `Syncing (${i + 1}/${candidates.length})...`;
+      try {
+        if (!item.externalSource || !item.externalId) {
+          const showId = await resolveTvMazeIdForItem(item);
+          if (showId) {
+            item.tvMazeId = showId;
+            item.externalSource = "tvmaze";
+            item.externalId = showId;
+          }
+        }
+        if (item.externalSource && item.externalId) {
+          const patch = await fetchItemUpdate(item);
+          if (patch) {
+            Object.assign(item, patch, { lastSyncedAt: new Date().toISOString() });
+            updated += 1;
+          }
+        } else {
+          failed += 1;
+        }
+      } catch (_) {
+        failed += 1;
+      }
+      if (i % 6 === 0) {
+        saveItems("Syncing library...");
+        renderCurrentView();
+      }
+      await new Promise((res) => setTimeout(res, 150));
+    }
+
+    isSyncingBatch = false;
+    if (btn) { btn.disabled = false; btn.textContent = "Sync status & runtime"; }
+    saveItems("Saved locally (IndexedDB)");
+    updateSyncSummary();
+    renderCurrentView();
+    showToast(`Synced ${updated} titles with official status & runtime${failed ? ` (${failed} skipped)` : ""}.`);
+  }
+
+  function updateSyncSummary() {
+    const linked = items.filter((i) => i.externalSource && i.externalId);
+    const airing = linked.filter((i) => i.airStatus === "airing" || i.airStatus === "tbd");
+    const el = $("syncSummaryText");
+    if (el) {
+      el.textContent = `${linked.length} linked titles (${airing.length} airing or on hiatus). Future unaired episodes are automatically excluded.`;
+    }
+    const toggle = $("toggleAutoSync");
+    if (toggle) toggle.checked = localStorage.getItem(AUTO_SYNC_KEY) !== "false";
+    updateDbStats();
+  }
+
+  async function syncAllLinked({ onlyDue = false, silent = false } = {}) {
+    if (isSyncingBatch) return;
+    const now = Date.now();
+    const candidates = items.filter((i) => {
+      if (!i.externalSource || !i.externalId) return false;
+      if (!onlyDue) return true;
+      if (i.airStatus === "ended") return false;
+      const last = i.lastSyncedAt ? Date.parse(i.lastSyncedAt) : 0;
+      return !last || (now - last) >= SYNC_INTERVAL_MS;
+    });
+
+    if (!candidates.length) {
+      if (!silent) showToast("No linked titles waiting to sync.");
+      return;
+    }
+
+    isSyncingBatch = true;
+    const btns = [$("btnSyncQueue"), $("btnSyncAllLinked")].filter(Boolean);
+    btns.forEach((b) => { b.disabled = true; b.textContent = `Syncing (0/${candidates.length})...`; });
+
+    let changed = 0;
+    let newEpsTotal = 0;
+    let errors = 0;
+
+    for (let i = 0; i < candidates.length; i++) {
+      const item = candidates[i];
+      btns.forEach((b) => { b.textContent = `Syncing (${i + 1}/${candidates.length})...`; });
+      try {
+        const update = await fetchItemUpdate(item);
+        if (update) {
+          const prevTotal = item.totalEpisodes || 0;
+          const prevAir = item.airStatus || "";
+          Object.assign(item, update, { lastSyncedAt: new Date().toISOString() });
+          if (update.totalEpisodes > prevTotal) {
+            newEpsTotal += (update.totalEpisodes - prevTotal);
+            if (item.watchedEpisodes < item.totalEpisodes && item.status === "completed") {
+              item.status = "watching";
+            }
+            item.updatedAt = new Date().toISOString();
+            changed += 1;
+          } else if (update.airStatus !== prevAir) {
+            changed += 1;
+          }
+        }
+      } catch (err) {
+        errors += 1;
+      }
+      if (i < candidates.length - 1) {
+        await new Promise((res) => setTimeout(res, 180));
+      }
+    }
+
+    isSyncingBatch = false;
+    btns.forEach((b) => {
+      b.disabled = false;
+      b.textContent = b.id === "btnSyncQueue" ? "Sync aired episodes" : "Sync aired episodes now";
+    });
+
+    saveItems("Episodes synced");
+    updateSyncSummary();
+    renderCurrentView();
+
+    if (changed > 0 || !silent) {
+      const msg = changed > 0
+        ? `Updated ${changed} titles (+${newEpsTotal} new aired episodes).`
+        : `All up to date (${candidates.length} checked${errors ? `, ${errors} failed` : ""}).`;
+      showToast(msg);
+    }
+  }
+
+  function updateDrawerCalc() {
+    const total = Math.max(0, Number($("fieldTotal").value) || 0);
+    const watched = Math.min(total, Math.max(0, Number($("fieldWatched").value) || 0));
+    const minRaw = $("fieldMinutes").value;
+    const min = minRaw === "" ? null : Math.max(0, Number(minRaw) || 0);
+    const rem = Math.max(0, total - watched);
+    const pct = total > 0 ? (watched / total) * 100 : 0;
+    const seenMin = min !== null ? watched * min : 0;
+    const remMin = min !== null ? rem * min : 0;
+
+    $("drawerCalcPreview").innerHTML = `
+      <span>Progress: <strong>${fmtNum(pct, 1)}%</strong> (${rem} left)</span>
+      <span>Watched: <strong>${fmtHours(seenMin)}</strong></span>
+      <span>Left: <strong>${min === null ? "no runtime" : fmtHours(remMin)}</strong></span>
+    `;
+  }
+
+  function handleEditorSubmit(e) {
+    e.preventDefault();
+    const title = $("fieldTitle").value.trim();
+    if (!title) return;
+
+    const total = Math.max(1, parseInt($("fieldTotal").value, 10) || 1);
+    const watched = Math.min(total, Math.max(0, parseInt($("fieldWatched").value, 10) || 0));
+    const minRaw = $("fieldMinutes").value.trim();
+    const minutesPerEpisode = minRaw === "" ? null : Math.max(1, parseInt(minRaw, 10));
+    const seasonEpisodes = $("fieldSeasonEpisodes").value
+      .split(",")
+      .map((s) => parseInt(s.trim(), 10))
+      .filter((n) => Number.isFinite(n) && n > 0);
+
+    const payload = {
+      title,
+      category: $("fieldCategory").value,
+      status: $("fieldStatus").value,
+      airStatus: $("fieldAirStatus").value || "",
+      airYears: $("fieldAirYears").value.trim(),
+      totalEpisodes: total,
+      watchedEpisodes: watched,
+      minutesPerEpisode,
+      seasons: Math.max(0, parseInt($("fieldSeasons").value, 10) || seasonEpisodes.length || 0),
+      seasonEpisodes,
+      franchise: $("fieldFranchise").value.trim(),
+      rating: parseInt($("fieldRating").value, 10) || 0,
+      backupHdd: $("fieldBackupHdd").checked,
+      lastEpisode: $("fieldLastEpisode").value.trim(),
+      notes: $("fieldNotes").value.trim(),
+      updatedAt: new Date().toISOString()
+    };
+
+    if (pendingExternal) {
+      payload.externalSource = pendingExternal.externalSource;
+      payload.externalId = pendingExternal.externalId;
+      payload.lastSyncedAt = pendingExternal.lastSyncedAt;
+    }
+
+    if (watched >= total) payload.status = "completed";
+
+    if (editingId) {
+      const idx = items.findIndex((i) => i.id === editingId);
+      if (idx >= 0) {
+        items[idx] = { ...items[idx], ...payload };
+        syncItemToCloud(items[idx]);
+        showToast(`Updated "${title}".`);
+      }
+    } else {
+      const newId = `usr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      const created = { id: newId, ...payload };
+      items.unshift(created);
+      syncItemToCloud(created);
+      showToast(`Added "${title}".`);
+    }
+
+    saveItems("Changes saved");
+    closeDrawer();
+    renderCurrentView();
+  }
+
+  function handleDeleteTitle() {
+    if (!editingId) return;
+    const item = items.find((i) => i.id === editingId);
+    if (!item) return;
+    if (!confirm(`Delete "${item.title}" from your archive?`)) return;
+    items = items.filter((i) => i.id !== editingId);
+    saveItems("Changes saved");
+    deleteItemFromCloud(editingId);
+    closeDrawer();
+    renderCurrentView();
+    showToast(`Deleted "${item.title}".`);
+  }
+
+  // Missing durations fix
+  function applySuggestedDurations() {
+    const suggestions = window.FOLLOW_SERIES_SUGGESTED_DURATIONS || {};
+    let updated = 0;
+    items.forEach((item) => {
+      if ((item.minutesPerEpisode === null || item.minutesPerEpisode === "") && suggestions[item.id]) {
+        item.minutesPerEpisode = suggestions[item.id];
+        item.updatedAt = new Date().toISOString();
+        updated += 1;
+      }
+    });
+    if (updated === 0) {
+      showToast("No suggested runtimes left to apply.");
+      return;
+    }
+    saveItems("Runtimes updated");
+    renderCurrentView();
+    showToast(`Filled ${updated} missing runtimes.`);
+  }
+
+  // Export & Import
+  function downloadFile(content, filename, mime) {
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  async function exportJSON() {
+    const stamp = new Date().toISOString().slice(0, 10);
+    let guides = [];
+    if (useIndexedDB && window.FollowSeriesDB) {
+      try {
+        guides = await window.FollowSeriesDB.getAllGuides();
+      } catch (_) {}
+    }
+    const payload = {
+      app: "FollowSeries",
+      version: 3,
+      storage: useIndexedDB ? "IndexedDB" : "localStorage",
+      exportedAt: new Date().toISOString(),
+      count: items.length,
+      guidesCount: guides.length,
+      items,
+      guides
+    };
+    downloadFile(JSON.stringify(payload, null, 2), `followseries-backup-${stamp}.json`, "application/json");
+    showToast(`JSON backup downloaded (${items.length} titles, ${guides.length} cached guides).`);
+  }
+
+  function exportCSV() {
+    const stamp = new Date().toISOString().slice(0, 10);
+    const headers = ["id", "title", "category", "status", "airing_status", "years_aired", "franchise", "seasons", "total_episodes", "watched", "remaining", "percent", "min_per_ep", "hours_watched", "hours_remaining", "hdd_backup", "rating", "last_episode", "notes"];
+    const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const rows = items.map((item) => {
+      const m = computeMetrics(item);
+      return [
+        item.id, item.title, item.category, item.status, AIR_LABELS[item.airStatus] || "", item.airYears || "", item.franchise || "", item.seasons || 0,
+        m.total, m.watched, m.remaining, m.pct.toFixed(2), m.min ?? "",
+        (m.watchedMin / 60).toFixed(2), (m.remainingMin / 60).toFixed(2),
+        item.backupHdd ? "Yes" : "No", item.rating || 0, item.lastEpisode || "", item.notes || ""
+      ].map(q).join(",");
+    });
+    downloadFile("\uFEFF" + [headers.join(","), ...rows].join("\n"), `followseries-${stamp}.csv`, "text/csv;charset=utf-8");
+    showToast("CSV file downloaded.");
+  }
+
+  async function importJSON(mode) {
+    const file = $("importFileInput").files?.[0];
+    if (!file) {
+      showToast("Select a JSON file first.");
+      return;
+    }
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      const imported = Array.isArray(parsed) ? parsed : parsed.items;
+      if (!Array.isArray(imported)) {
+        throw new Error("Invalid format");
+      }
+      if (mode === "replace") {
+        items = imported;
+        if (useIndexedDB && window.FollowSeriesDB && Array.isArray(parsed.guides)) {
+          await window.FollowSeriesDB.replaceAllGuides(parsed.guides);
+          episodeGuideCache.clear();
+          parsed.guides.forEach((g) => { if (g && g.id) episodeGuideCache.set(g.id, g); });
+        }
+        showToast(`Imported ${imported.length} titles (replaced).`);
+      } else {
+        const byTitle = new Map(items.map((i) => [i.title.toLowerCase(), i]));
+        let added = 0;
+        let updated = 0;
+        imported.forEach((entry) => {
+          const key = String(entry.title || "").toLowerCase();
+          if (!key) return;
+          if (byTitle.has(key)) {
+            const target = byTitle.get(key);
+            Object.assign(target, entry, { id: target.id });
+            updated += 1;
+          } else {
+            items.push(entry);
+            added += 1;
+          }
+        });
+        showToast(`Merged: ${added} added, ${updated} updated.`);
+      }
+      saveItems("Import saved");
+      renderCurrentView();
+      $("importFileInput").value = "";
+    } catch (err) {
+      showToast("Could not read JSON file. Check its format.");
+    }
+  }
+
+  function resetOriginal() {
+    if (!confirm("Restore the original 180 spreadsheet records? Unsaved local edits will be lost.")) return;
+    items = cloneSeed();
+    saveItems("Original data restored");
+    renderCurrentView();
+    showToast("Original archive restored (180 titles).");
+  }
+
+  // Event Binding
+  async function init() {
+    await hydrateFromStorage();
+    // Sidebar nav
+    document.querySelectorAll(".nav-item").forEach((btn) => {
+      btn.addEventListener("click", () => switchView(btn.dataset.view));
+    });
+
+    // Global delegated clicks
+    document.addEventListener("click", (e) => {
+      const lookupBtn = e.target.closest("[data-lookup-idx]");
+      if (lookupBtn) {
+        applyLookupResult(Number(lookupBtn.dataset.lookupIdx));
+        return;
+      }
+      const openBtn = e.target.closest("[data-open-id]");
+      if (openBtn) {
+        openDetailPage(openBtn.dataset.openId);
+        return;
+      }
+      const seasonBtn = e.target.closest("[data-season-num]");
+      if (seasonBtn) {
+        activeSeasonNum = Number(seasonBtn.dataset.seasonNum);
+        renderDetailView();
+        $("seasonEpisodesPanel").scrollIntoView({ behavior: "smooth", block: "start" });
+        return;
+      }
+      const stepBtn = e.target.closest("[data-step-id]");
+      if (stepBtn) {
+        stepEpisode(stepBtn.dataset.stepId, Number(stepBtn.dataset.delta));
+        return;
+      }
+      const gotoBtn = e.target.closest("[data-goto]");
+      if (gotoBtn) {
+        if (gotoBtn.dataset.sort) $("sortSelect").value = gotoBtn.dataset.sort;
+        switchView(gotoBtn.dataset.goto);
+        return;
+      }
+      const franBtn = e.target.closest("[data-filter-franchise]");
+      if (franBtn) {
+        populateFranchiseFilters();
+        $("filterFranchise").value = franBtn.dataset.filterFranchise;
+        $("filterCategory").value = "all";
+        $("filterStatus").value = "all";
+        switchView("catalog");
+      }
+    });
+
+    // Add title buttons
+    $("btnAddTitle").addEventListener("click", () => openDrawer(null));
+    $("btnAddTitleMobile").addEventListener("click", () => openDrawer(null));
+
+    // Audit banner buttons
+    $("btnFixMissingDurations").addEventListener("click", applySuggestedDurations);
+    $("btnFixMissingDataView").addEventListener("click", applySuggestedDurations);
+    $("btnReviewMissing").addEventListener("click", () => {
+      $("filterStatus").value = "missing-duration";
+      $("filterCategory").value = "all";
+      $("filterFranchise").value = "all";
+      switchView("catalog");
+    });
+
+    // Quick export
+    $("btnQuickExport").addEventListener("click", exportJSON);
+    $("btnSaveFirebaseConfig").addEventListener("click", async () => {
+      try {
+        window.FollowSeriesCloud.saveConfig($("firebaseConfigInput").value);
+        showToast("Firebase config saved. Connecting...");
+        const ok = await window.FollowSeriesCloud.init({
+          onStatus: updateCloudUI,
+          onRemoteItems: handleRemoteCloudItems
+        });
+        if (ok) updateCloudUI({ state: "signed-out", message: "Firebase ready · Sign in to sync" });
+      } catch (err) {
+        showToast(err?.message || "Invalid Firebase config JSON.");
+      }
+    });
+    $("btnCloudSignIn").addEventListener("click", async () => {
+      try {
+        await window.FollowSeriesCloud.signInWithGoogle();
+        showToast("Signed in with Google. Live sync active.");
+      } catch (err) {
+        showToast(`Sign-in failed: ${err?.message || "cancelled"}`);
+      }
+    });
+    $("btnCloudPushAll").addEventListener("click", async () => {
+      try {
+        await window.FollowSeriesCloud.pushAllItems(items);
+        showToast(`Pushed ${items.length} titles to Firestore.`);
+      } catch (err) {
+        showToast(`Push failed: ${err?.message || "unknown error"}`);
+      }
+    });
+    $("btnCloudSignOut").addEventListener("click", async () => {
+      await window.FollowSeriesCloud.signOut();
+      showToast("Signed out. Switched to local mode.");
+    });
+    $("btnClearFirebaseConfig").addEventListener("click", async () => {
+      if (!confirm("Disconnect Firebase from this browser? Your local data stays safe.")) return;
+      await window.FollowSeriesCloud.signOut();
+      window.FollowSeriesCloud.clearConfig();
+      $("firebaseConfigInput").value = "";
+      updateCloudUI({ state: "unconfigured", message: "Local only" });
+      showToast("Firebase disconnected.");
+    });
+
+    $("btnExportJSON").addEventListener("click", exportJSON);
+    $("btnExportCSV").addEventListener("click", exportCSV);
+    $("btnClearGuideCache").addEventListener("click", async () => {
+      if (!confirm("Clear all cached offline episode guides? Your watched progress will be kept.")) return;
+      episodeGuideCache.clear();
+      if (useIndexedDB && window.FollowSeriesDB) {
+        try { await window.FollowSeriesDB.clearGuides(); } catch (_) {}
+      }
+      updateDbStats();
+      showToast("Offline episode cache cleared.");
+    });
+    $("btnImportReplace").addEventListener("click", () => importJSON("replace"));
+    $("btnImportMerge").addEventListener("click", () => importJSON("merge"));
+    $("btnResetOriginal").addEventListener("click", resetOriginal);
+    $("btnSyncQueue").addEventListener("click", () => syncAllLinked({ onlyDue: false, silent: false }));
+    $("btnSyncAllLinked").addEventListener("click", () => syncAllLinked({ onlyDue: false, silent: false }));
+    $("btnSyncAllMetadata").addEventListener("click", syncAllMetadataLibrary);
+    $("btnBackFromDetail").addEventListener("click", () => {
+      history.replaceState(null, "", "#");
+      switchView(previousView || "catalog");
+    });
+    $("btnEditFromDetail").addEventListener("click", () => {
+      if (detailItemId) openDrawer(detailItemId);
+    });
+    $("btnSyncDetail").addEventListener("click", () => {
+      if (detailItemId) loadEpisodeGuide(detailItemId, { force: true });
+    });
+    $("btnMarkSeasonWatched").addEventListener("click", () => setSeasonWatchedState(true));
+    $("btnUnmarkSeasonWatched").addEventListener("click", () => setSeasonWatchedState(false));
+    document.addEventListener("change", (e) => {
+      const toggle = e.target.closest("[data-ep-toggle-id]");
+      if (toggle) {
+        toggleEpisodeWatched(Number(toggle.dataset.epToggleId), toggle.checked);
+      }
+    });
+    window.addEventListener("hashchange", handleHashRoute);
+    $("toggleAutoSync").addEventListener("change", (e) => {
+      localStorage.setItem(AUTO_SYNC_KEY, e.target.checked ? "true" : "false");
+      showToast(e.target.checked ? "Auto-sync enabled." : "Auto-sync disabled.");
+    });
+
+    // Filters
+    ["searchInput", "filterCategory", "filterStatus", "filterFranchise", "sortSelect"].forEach((id) => {
+      $(id).addEventListener("input", renderCatalog);
+      $(id).addEventListener("change", renderCatalog);
+    });
+
+    $("btnResetFilters").addEventListener("click", () => {
+      $("searchInput").value = "";
+      $("filterCategory").value = "all";
+      $("filterStatus").value = "all";
+      $("filterFranchise").value = "all";
+      renderCatalog();
+    });
+
+    // View toggle
+    document.querySelectorAll(".toggle-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        catalogLayout = btn.dataset.layout;
+        document.querySelectorAll(".toggle-btn").forEach((b) => b.classList.toggle("active", b === btn));
+        renderCatalog();
+      });
+    });
+
+    // Drawer events
+    $("btnCloseDrawer").addEventListener("click", closeDrawer);
+    $("btnCancelDrawer").addEventListener("click", closeDrawer);
+    $("drawerBackdrop").addEventListener("click", closeDrawer);
+    $("editorForm").addEventListener("submit", handleEditorSubmit);
+    $("btnDeleteTitle").addEventListener("click", handleDeleteTitle);
+    $("fieldCategory").addEventListener("change", updateDrawerCategoryUI);
+    $("btnRunLookup").addEventListener("click", runOnlineLookup);
+    $("lookupQuery").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        runOnlineLookup();
+      }
+    });
+    ["fieldTotal", "fieldWatched", "fieldMinutes"].forEach((id) => {
+      $(id).addEventListener("input", updateDrawerCalc);
+    });
+    $("btnSyncTotalFromSeasons").addEventListener("click", () => {
+      const nums = $("fieldSeasonEpisodes").value
+        .split(",")
+        .map((s) => parseInt(s.trim(), 10))
+        .filter((n) => Number.isFinite(n) && n > 0);
+      if (!nums.length) {
+        showToast("Enter episode counts per season separated by commas.");
+        return;
+      }
+      const sum = nums.reduce((a, b) => a + b, 0);
+      $("fieldTotal").value = sum;
+      $("fieldSeasons").value = nums.length;
+      updateDrawerCalc();
+      showToast(`Total updated to ${sum} episodes (${nums.length} seasons).`);
+    });
+
+    // Keyboard shortcuts
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !$("editorDrawer").hidden) {
+        closeDrawer();
+      } else if (e.key === "/" && document.activeElement.tagName !== "INPUT" && document.activeElement.tagName !== "TEXTAREA") {
+        e.preventDefault();
+        if (currentView !== "catalog") switchView("catalog");
+        $("searchInput").focus();
+      }
+    });
+
+    updateSyncSummary();
+    if (!handleHashRoute()) {
+      renderCurrentView();
+    }
+    initCloudSync();
+    if (localStorage.getItem(AUTO_SYNC_KEY) !== "false") {
+      setTimeout(() => syncAllLinked({ onlyDue: true, silent: true }), 800);
+    }
+  }
+
+  // === TITLE DETAIL PAGE (Hero + Season Cards + Episode Toggles) ===
+  function stripHtml(html) {
+    if (!html) return "";
+    const div = document.createElement("div");
+    div.innerHTML = String(html);
+    return (div.textContent || div.innerText || "").trim();
+  }
+
+  function handleHashRoute() {
+    const h = window.location.hash || "";
+    if (h.startsWith("#title/")) {
+      const id = decodeURIComponent(h.slice(7));
+      if (items.some((i) => i.id === id)) {
+        openDetailPage(id, { pushHash: false });
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function openDetailPage(id, { pushHash = true } = {}) {
+    if (!items.some((i) => i.id === id)) return;
+    if (currentView !== "detail") previousView = currentView;
+    detailItemId = id;
+    activeSeasonNum = null;
+    if (pushHash) {
+      window.location.hash = `#title/${encodeURIComponent(id)}`;
+    }
+    currentView = "detail";
+    document.querySelectorAll(".view").forEach((v) => v.classList.remove("active"));
+    $("view-detail").classList.add("active");
+    document.querySelectorAll(".nav-item").forEach((btn) => btn.classList.remove("active"));
+    updateNavBadges();
+    renderDetailView();
+    window.scrollTo({ top: 0, behavior: "auto" });
+
+    const item = items.find((i) => i.id === id);
+    if (item && item.category !== "movie") {
+      loadEpisodeGuide(id, { force: false });
+    }
+  }
+
+  function setDetailGuideStatus(msg, isError = false) {
+    const el = $("detailGuideStatus");
+    el.textContent = msg;
+    el.hidden = !msg;
+    el.classList.toggle("error", isError);
+  }
+
+  const SEARCH_QUERY_ALIASES = {
+    "tv-marvel-shield": "Agents of S.H.I.E.L.D.",
+    "tv-marvel-runaways": "Runaways",
+    "tv-marvel-inhumans": "Inhumans",
+    "an-db-1": "Dragon Ball",
+    "an-db-2": "Dragon Ball Z",
+    "an-db-3": "Dragon Ball GT",
+    "an-db-4": "Dragon Ball Super",
+    "an-conan": "Detective Conan",
+    "an-aot": "Attack on Titan",
+    "an-bnha": "My Hero Academia",
+    "an-samurai-x": "Rurouni Kenshin",
+    "an-super-campeones": "Captain Tsubasa",
+    "tv-got": "Game of Thrones",
+    "tv-casa-de-papel": "Money Heist",
+    "tv-vikings": "Vikings",
+    "tv-12-monkeys": "12 Monkeys",
+    "tv-sabrina": "Chilling Adventures of Sabrina"
+  };
+
+  function getCleanSearchQuery(item) {
+    if (SEARCH_QUERY_ALIASES[item.id]) return SEARCH_QUERY_ALIASES[item.id];
+    return String(item.title || "")
+      .replace(/^(Marvel|DC)\s+[\d.]+\s*:\s*/i, "")
+      .replace(/^Marvel\s+(?=[A-Z])/i, "")
+      .replace(/^(Dragon Ball|Digimon|Slayers)\s+0?\d+\s+/i, "$1 ")
+      .replace(/\s*\([^)]*\)\s*/g, " ")
+      .replace(/^El\s+/i, "")
+      .replace(/\s{2,}/g, " ")
+      .trim();
+  }
+
+  function pickBestTvMazeShow(list, item, cleanQuery) {
+    if (!list.length) return null;
+    const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    const targetNorm = norm(cleanQuery);
+    const isAnime = item.category === "anime";
+
+    let best = null;
+    let bestScore = -Infinity;
+
+    list.forEach((entry, idx) => {
+      const show = entry.show || {};
+      const showNorm = norm(show.name);
+      let score = 0;
+
+      // Prefer exact or clean core title matches (avoid spin-offs with subtitles like ": Double Agent")
+      if (showNorm === targetNorm) score += 100;
+      else if (showNorm.endsWith(targetNorm) && !show.name.includes(":")) score += 85;
+      else if (showNorm.includes(targetNorm)) score += 30;
+      if (show.name && show.name.includes(":") && !cleanQuery.includes(":")) score -= 25;
+
+      // Match type
+      const type = String(show.type || "").toLowerCase();
+      if (isAnime && type === "animation") score += 60;
+      if (!isAnime && type === "scripted") score += 20;
+
+      // Slight tie-breaker by API relevance & weight
+      score += (show.weight || 0) * 0.25;
+      score -= idx * 2;
+
+      if (score > bestScore) {
+        bestScore = score;
+        best = show;
+      }
+    });
+
+    return best ? best.id : list[0].show.id;
+  }
+
+  async function resolveTvMazeIdForItem(item, { ignoreSaved = false } = {}) {
+    if (!ignoreSaved) {
+      if (item.tvMazeId) return item.tvMazeId;
+      if (item.externalSource === "tvmaze" && item.externalId) return item.externalId;
+    }
+
+    const cleanQuery = getCleanSearchQuery(item);
+    const res = await fetch(`https://api.tvmaze.com/search/shows?q=${encodeURIComponent(cleanQuery)}`);
+    if (!res.ok) throw new Error(`TVMaze HTTP ${res.status}`);
+    const list = await res.json();
+    return pickBestTvMazeShow(list, item, cleanQuery);
+  }
+
+  async function loadEpisodeGuide(id, { force = false } = {}) {
+    const item = items.find((i) => i.id === id);
+    if (!item || item.category === "movie") {
+      setDetailGuideStatus("");
+      return;
+    }
+
+    if (!force && episodeGuideCache.has(id)) {
+      setDetailGuideStatus("");
+      ensureDefaultSeason(id);
+      renderDetailView();
+      return;
+    }
+
+    // Check persistent IndexedDB cache before fetching online
+    if (!force && useIndexedDB && window.FollowSeriesDB) {
+      try {
+        const cachedGuide = await window.FollowSeriesDB.getGuide(id);
+        if (cachedGuide && Array.isArray(cachedGuide.seasons) && cachedGuide.seasons.length > 0) {
+          episodeGuideCache.set(id, cachedGuide);
+          setDetailGuideStatus("");
+          if (detailItemId === id) {
+            ensureDefaultSeason(id);
+            renderDetailView();
+          }
+          return;
+        }
+      } catch (_) {}
+    }
+
+    setDetailGuideStatus(`Loading seasons and episode guide for "${item.title}"...`);
+    const btnSync = $("btnSyncDetail");
+    if (btnSync) { btnSync.disabled = true; btnSync.textContent = "Loading..."; }
+
+    try {
+      const showId = await resolveTvMazeIdForItem(item, { ignoreSaved: force });
+      if (!showId) {
+        setDetailGuideStatus("No episode guide found on TVMaze for this title. Use Edit details to search under another name.", true);
+        return;
+      }
+
+      const res = await fetch(`https://api.tvmaze.com/shows/${showId}?embed=episodes`);
+      if (!res.ok) throw new Error(`TVMaze HTTP ${res.status}`);
+      const detail = await res.json();
+      const rawEps = detail._embedded?.episodes || [];
+      const nowMs = Date.now();
+
+      const seasonsMap = new Map();
+      const airedOrdered = [];
+      let globalIdx = 0;
+
+      rawEps.forEach((ep) => {
+        if (!(ep.season >= 1 && ep.number != null)) return;
+        globalIdx += 1;
+        const airTime = ep.airstamp
+          ? Date.parse(ep.airstamp)
+          : (ep.airdate ? Date.parse(`${ep.airdate}T23:59:59Z`) : NaN);
+        const aired = Number.isNaN(airTime) ? true : airTime <= nowMs;
+        const parsedEp = {
+          id: ep.id,
+          season: ep.season,
+          number: ep.number,
+          globalNumber: globalIdx,
+          name: ep.name || `Episode ${ep.number}`,
+          summary: stripHtml(ep.summary) || "No description available.",
+          airdate: ep.airdate || "",
+          runtime: ep.runtime || detail.averageRuntime || item.minutesPerEpisode || null,
+          aired
+        };
+        if (!seasonsMap.has(ep.season)) seasonsMap.set(ep.season, []);
+        seasonsMap.get(ep.season).push(parsedEp);
+        if (aired) airedOrdered.push(parsedEp);
+      });
+
+      const seasons = Array.from(seasonsMap.entries())
+        .sort((a, b) => a[0] - b[0])
+        .map(([num, episodes]) => ({ number: num, episodes }));
+
+      const guide = {
+        showId,
+        posterUrl: detail.image?.original || detail.image?.medium || item.posterUrl || "",
+        summary: stripHtml(detail.summary) || "",
+        seasons,
+        airedTotal: airedOrdered.length,
+        airStatus: mapTvMazeStatus(detail.status),
+        airYears: formatAirYears(
+          detail.premiered ? detail.premiered.slice(0, 4) : "",
+          detail.ended ? detail.ended.slice(0, 4) : "",
+          mapTvMazeStatus(detail.status)
+        ),
+        avgRuntime: computeOfficialAvgRuntime(rawEps, detail.averageRuntime, detail.runtime)
+      };
+
+      episodeGuideCache.set(id, guide);
+      if (useIndexedDB && window.FollowSeriesDB) {
+        window.FollowSeriesDB.putGuide(id, guide).catch(() => {});
+      }
+
+      // Update item metadata & sync totals (always use official average runtime when available)
+      item.tvMazeId = showId;
+      if (guide.posterUrl) item.posterUrl = guide.posterUrl;
+      if (guide.summary) item.summary = guide.summary;
+      if (guide.airStatus) item.airStatus = guide.airStatus;
+      if (guide.airYears) item.airYears = guide.airYears;
+      if (guide.avgRuntime) {
+        item.minutesPerEpisode = guide.avgRuntime;
+        item.runtimeSource = "tvmaze";
+      }
+      if (airedOrdered.length > 0) {
+        item.totalEpisodes = airedOrdered.length;
+        item.seasonEpisodes = seasons.map((s) => s.episodes.filter((e) => e.aired).length);
+        item.seasons = seasons.length;
+      }
+      if (!item.externalSource) {
+        item.externalSource = "tvmaze";
+        item.externalId = showId;
+      }
+      item.lastSyncedAt = new Date().toISOString();
+
+      // Seed watchedEpIds from existing watchedEpisodes on first load
+      if (!Array.isArray(item.watchedEpIds)) {
+        const preCount = Math.min(airedOrdered.length, Math.max(0, Number(item.watchedEpisodes) || 0));
+        item.watchedEpIds = airedOrdered.slice(0, preCount).map((e) => e.id);
+      }
+
+      saveItems("Guide synced");
+      setDetailGuideStatus("");
+      if (detailItemId === id) {
+        ensureDefaultSeason(id);
+        renderDetailView();
+      }
+      if (force) showToast(`Guide updated: ${airedOrdered.length} aired episodes.`);
+    } catch (err) {
+      setDetailGuideStatus(`Could not load guide from TVMaze: ${err?.message || "network error"}.`, true);
+    } finally {
+      if (btnSync) { btnSync.disabled = false; btnSync.textContent = "Refresh episodes"; }
+    }
+  }
+
+  function ensureDefaultSeason(id) {
+    const guide = episodeGuideCache.get(id);
+    const item = items.find((i) => i.id === id);
+    if (!guide || !guide.seasons.length) return;
+    if (activeSeasonNum !== null && guide.seasons.some((s) => s.number === activeSeasonNum)) return;
+
+    const watchedSet = new Set(Array.isArray(item?.watchedEpIds) ? item.watchedEpIds : []);
+    // Open the first season that has unwatched aired episodes (so user resumes where they left off!)
+    const nextSeason = guide.seasons.find((s) => s.episodes.some((e) => e.aired && !watchedSet.has(e.id)));
+    activeSeasonNum = (nextSeason || guide.seasons[0]).number;
+  }
+
+  function toggleEpisodeWatched(epId, isWatched) {
+    const item = items.find((i) => i.id === detailItemId);
+    if (!item) return;
+    const set = new Set(Array.isArray(item.watchedEpIds) ? item.watchedEpIds : []);
+    if (isWatched) set.add(epId);
+    else set.delete(epId);
+
+    item.watchedEpIds = Array.from(set);
+    item.watchedEpisodes = Math.min(item.totalEpisodes, item.watchedEpIds.length);
+    item.status = inferStatus(item);
+    item.updatedAt = new Date().toISOString();
+    saveItems("Changes saved");
+    syncItemToCloud(item);
+    updateNavBadges();
+    renderDetailView();
+  }
+
+  function setSeasonWatchedState(markWatched) {
+    const item = items.find((i) => i.id === detailItemId);
+    const guide = episodeGuideCache.get(detailItemId);
+    if (!item || !guide || activeSeasonNum === null) return;
+    const season = guide.seasons.find((s) => s.number === activeSeasonNum);
+    if (!season) return;
+
+    const set = new Set(Array.isArray(item.watchedEpIds) ? item.watchedEpIds : []);
+    season.episodes.forEach((ep) => {
+      if (!ep.aired) return;
+      if (markWatched) set.add(ep.id);
+      else set.delete(ep.id);
+    });
+
+    item.watchedEpIds = Array.from(set);
+    item.watchedEpisodes = Math.min(item.totalEpisodes, item.watchedEpIds.length);
+    item.status = inferStatus(item);
+    item.updatedAt = new Date().toISOString();
+    saveItems("Changes saved");
+    syncItemToCloud(item);
+    updateNavBadges();
+    renderDetailView();
+    showToast(markWatched ? `Season ${season.number} marked as watched.` : `Season ${season.number} unmarked.`);
+  }
+
+  function renderDetailView() {
+    const item = items.find((i) => i.id === detailItemId);
+    if (!item) return;
+
+    const m = computeMetrics(item);
+    const guide = episodeGuideCache.get(item.id);
+    const posterUrl = guide?.posterUrl || item.posterUrl || "";
+    const initials = item.title.split(/\s+/).slice(0, 2).map((w) => w[0] || "").join("").toUpperCase();
+    const airBadge = item.airStatus && AIR_LABELS[item.airStatus]
+      ? `<span class="badge air-${escapeHtml(item.airStatus)}">${escapeHtml(AIR_LABELS[item.airStatus])}</span>`
+      : "";
+
+    $("detailHero").innerHTML = `
+      ${posterUrl
+        ? `<img class="detail-poster" src="${escapeHtml(posterUrl)}" alt="${escapeHtml(item.title)}">`
+        : `<div class="detail-poster-fallback">${escapeHtml(initials)}</div>`}
+      <div class="detail-info">
+        <div class="detail-badges">
+          <span class="badge ${item.category}">${CAT_LABELS[item.category] || item.category}</span>
+          <span class="badge status-${item.status}">${STATUS_LABELS[item.status] || item.status}</span>
+          ${airBadge}
+          ${item.airYears ? `<span class="title-sub">${escapeHtml(item.airYears)}</span>` : ""}
+          ${item.franchise ? `<span class="chip">${escapeHtml(item.franchise)}</span>` : ""}
+        </div>
+        <h1 class="detail-title" id="detailTitle">${escapeHtml(item.title)}</h1>
+        ${(guide?.summary || item.summary) ? `<p class="detail-summary">${escapeHtml(guide?.summary || item.summary)}</p>` : ""}
+        <div class="detail-progress-box">
+          <div class="progress-meta">
+            <span>${fmtNum(m.watched)} / ${fmtNum(m.total)} episodes watched</span>
+            <span>${fmtNum(m.pct, 1)}%</span>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill ${m.remaining === 0 && m.total > 0 ? "ok" : item.category}" style="width:${m.pct.toFixed(1)}%"></div>
+          </div>
+        </div>
+        <div class="detail-stats-row">
+          <span>Watched: <strong>${fmtHours(m.watchedMin)}</strong></span>
+          <span>Remaining: <strong>${m.min === null ? "no runtime" : fmtHours(m.remainingMin)}</strong></span>
+          <span>Runtime/ep: <strong>${m.min === null ? "—" : `${fmtNum(m.min)} min`}</strong></span>
+          <span>Seasons: <strong>${fmtNum(item.seasons || (guide?.seasons.length || 0))}</strong></span>
+        </div>
+      </div>
+    `;
+
+    // Seasons & episodes
+    const grid = $("seasonCardsGrid");
+    const panel = $("seasonEpisodesPanel");
+    if (!guide || !guide.seasons.length) {
+      $("detailSeasonsMeta").textContent = item.category === "movie" ? "Feature film" : "";
+      grid.innerHTML = "";
+      panel.hidden = true;
+      return;
+    }
+
+    const watchedSet = new Set(Array.isArray(item.watchedEpIds) ? item.watchedEpIds : []);
+    $("detailSeasonsMeta").textContent = `${guide.seasons.length} seasons · ${guide.airedTotal} aired episodes`;
+
+    grid.innerHTML = guide.seasons.map((s) => {
+      const airedEps = s.episodes.filter((e) => e.aired);
+      const seenCount = airedEps.filter((e) => watchedSet.has(e.id)).length;
+      const pct = airedEps.length > 0 ? (seenCount / airedEps.length) * 100 : 0;
+      const isComplete = airedEps.length > 0 && seenCount === airedEps.length;
+      const isActive = s.number === activeSeasonNum;
+      const label = `Season ${s.number}`;
+      return `
+        <button class="season-card ${isActive ? "active" : ""} ${isComplete ? "complete" : ""}" type="button" data-season-num="${s.number}">
+          <div class="season-card-head">
+            <span class="season-card-name">${label}</span>
+            <span class="season-card-count">${seenCount}/${airedEps.length}</span>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill ${isComplete ? "ok" : item.category}" style="width:${pct.toFixed(1)}%"></div>
+          </div>
+        </button>
+      `;
+    }).join("");
+
+    const activeSeason = guide.seasons.find((s) => s.number === activeSeasonNum);
+    if (!activeSeason) {
+      panel.hidden = true;
+      return;
+    }
+
+    panel.hidden = false;
+    const airedCount = activeSeason.episodes.filter((e) => e.aired).length;
+    const seenInSeason = activeSeason.episodes.filter((e) => e.aired && watchedSet.has(e.id)).length;
+    $("activeSeasonTitle").textContent = `Season ${activeSeason.number}`;
+    $("activeSeasonMeta").textContent = `${seenInSeason} of ${airedCount} aired episodes watched`;
+
+    $("episodeList").innerHTML = activeSeason.episodes.map((ep) => {
+      const checked = watchedSet.has(ep.id);
+      const meta = [];
+      if (ep.airdate) meta.push(ep.airdate);
+      if (ep.runtime) meta.push(`${ep.runtime} min`);
+      return `
+        <article class="episode-row ${checked ? "watched" : ""}">
+          <div class="episode-num">
+            E${String(ep.number).padStart(2, "0")}
+            <small>#${ep.globalNumber}</small>
+          </div>
+          <div class="episode-body">
+            <div class="episode-title-row">
+              <span class="episode-title">${escapeHtml(ep.name)}</span>
+              ${!ep.aired ? `<span class="air-pill air-upcoming">Upcoming</span>` : ""}
+              ${meta.length ? `<span class="episode-meta">${escapeHtml(meta.join(" · "))}</span>` : ""}
+            </div>
+            <p class="episode-desc">${escapeHtml(ep.summary)}</p>
+          </div>
+          <label class="ep-switch" title="${checked ? "Mark as unwatched" : "Mark as watched"}">
+            <input type="checkbox" data-ep-toggle-id="${ep.id}" ${checked ? "checked" : ""}>
+            <span class="ep-slider" aria-hidden="true"></span>
+            <span class="ep-switch-label">${checked ? "Watched" : "Pending"}</span>
+          </label>
+        </article>
+      `;
+    }).join("");
+  }
+
+  init();
+})();
