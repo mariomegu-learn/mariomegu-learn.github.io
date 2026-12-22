@@ -908,6 +908,14 @@
     populateFranchiseFilters();
     const list = getFilteredItems();
 
+    const hasActiveFilters =
+      Boolean($("searchInput").value.trim()) ||
+      $("filterCategory").value !== "all" ||
+      $("filterStatus").value !== "all" ||
+      $("filterFranchise").value !== "all";
+    const clearBarBtn = $("btnClearFiltersBar");
+    if (clearBarBtn) clearBarBtn.hidden = !hasActiveFilters;
+
     const sumWatchedMin = list.reduce((acc, i) => acc + computeMetrics(i).watchedMin, 0);
     const sumRemMin = list.reduce((acc, i) => acc + computeMetrics(i).remainingMin, 0);
     $("catalogSummaryLine").textContent =
@@ -2259,7 +2267,6 @@
 
     // Audit banner buttons
     $("btnFixMissingDurations").addEventListener("click", applySuggestedDurations);
-    $("btnFixMissingDataView").addEventListener("click", applySuggestedDurations);
     $("btnReviewMissing").addEventListener("click", () => {
       $("filterStatus").value = "missing-duration";
       $("filterCategory").value = "all";
@@ -2411,13 +2418,15 @@
       $(id).addEventListener("change", renderCatalog);
     });
 
-    $("btnResetFilters").addEventListener("click", () => {
+    const resetCatalogFilters = () => {
       $("searchInput").value = "";
       $("filterCategory").value = "all";
       $("filterStatus").value = "all";
       $("filterFranchise").value = "all";
       renderCatalog();
-    });
+    };
+    $("btnResetFilters").addEventListener("click", resetCatalogFilters);
+    $("btnClearFiltersBar").addEventListener("click", resetCatalogFilters);
 
     // View toggle
     document.querySelectorAll(".toggle-btn").forEach((btn) => {

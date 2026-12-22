@@ -238,6 +238,8 @@
               <option value="title-asc">Name (A–Z)</option>
               <option value="updated-desc">Recently updated</option>
             </select>
+
+            <button class="btn btn-ghost btn-sm" id="btnClearFiltersBar" type="button" hidden>Clear filters</button>
           </div>
         </div>
 
@@ -438,14 +440,6 @@ service cloud.firestore {
             </div>
             <div class="btn-row">
               <button class="btn btn-primary" id="btnSyncAllLinked" type="button">Sync aired episodes now</button>
-            </div>
-          </section>
-
-          <section class="panel">
-            <h2>Data quality</h2>
-            <p class="panel-copy">Fill the 5 missing runtimes from the original spreadsheet: Chicago PD (43 min), Chicago Fire (43 min), Chernobyl (60 min), Thor: Ragnarok (130 min), and Avengers: Infinity War (149 min).</p>
-            <div class="btn-row">
-              <button class="btn btn-warning" id="btnFixMissingDataView" type="button">Apply suggested runtimes</button>
             </div>
           </section>
 
