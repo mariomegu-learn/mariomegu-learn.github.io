@@ -294,7 +294,7 @@
     items = merged;
     if (applyCleanSeedTitles()) {
       items.forEach((it) => {
-        if ((it.runtimeSource === "tvmaze" || /^an-pk-\d+$/.test(it.id || "")) && it.updatedAt && !localNewer.includes(it)) {
+        if ((it.runtimeSource === "tvmaze" || /^an-pk-\d+$/.test(it.id || "") || /dragon ball super:\s*broly/i.test(it.title || "")) && it.updatedAt && !localNewer.includes(it)) {
           localNewer.push(it);
         }
       });
@@ -439,6 +439,28 @@
     items.forEach((item) => {
       const seed = seedById.get(item.id);
       if (!seed) return;
+      // Fix Dragon Ball Super: Broly accidentally matched to Super Dragon Ball Heroes (series)
+      if (/dragon ball super:\s*broly/i.test(item.title || "") && (item.category !== "movie" || item.totalEpisodes > 1)) {
+        item.category = "movie";
+        item.totalEpisodes = 1;
+        item.watchedEpisodes = Math.min(1, Number(item.watchedEpisodes) || 0);
+        item.seasons = 0;
+        item.seasonEpisodes = [];
+        item.watchedEpIds = [];
+        item.minutesPerEpisode = 100;
+        item.runtimeSource = "manual";
+        item.tvMazeId = null;
+        item.externalSource = "cinemeta";
+        item.externalId = "tt7961060";
+        item.posterUrl = "";
+        item.summary = "";
+        item.officialRating = null;
+        item.genres = [];
+        item.airYears = "2018";
+        item.updatedAt = new Date().toISOString();
+        episodeGuideCache.delete(item.id);
+        changed = true;
+      }
       // Fix Pokémon season entries (an-pk-01..an-pk-20) polluted with all 25 seasons / 1,220 eps from TVMaze 590
       const pkFix = String(item.id || "").match(/^an-pk-(\d+)$/);
       if (pkFix && (item.seasons > 1 || item.totalEpisodes > 200)) {
@@ -2681,12 +2703,13 @@
     btnEl.disabled = true;
     btnEl.textContent = "Adding...";
 
+    const isSingleMovie = r.category === "movie" || (r.source === "anilist" && r.episodes === 1 && (r.minutes || 0) >= 50);
     const newItem = {
-      id: `${r.category}-${r.source}-${r.externalId}`,
+      id: `${isSingleMovie ? "movie" : r.category}-${r.source}-${r.externalId}`,
       title: r.title,
-      category: r.category,
+      category: isSingleMovie ? "movie" : r.category,
       franchise: "",
-      seasons: 1,
+      seasons: isSingleMovie ? 0 : 1,
       seasonEpisodes: [],
       totalEpisodes: r.episodes || 1,
       watchedEpisodes: 0,
