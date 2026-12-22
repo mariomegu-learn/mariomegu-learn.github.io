@@ -1536,9 +1536,12 @@
 
   async function syncAllMetadataLibrary() {
     if (isSyncingBatch) return;
-    const candidates = items.filter((i) => i.category !== "movie" && (!i.airStatus || i.runtimeSource !== "tvmaze" && i.runtimeSource !== "anilist"));
+    const candidates = items.filter((i) => {
+      if (i.category === "movie") return !i.posterUrl || i.officialRating == null;
+      return !i.airStatus || !i.posterUrl || (i.runtimeSource !== "tvmaze" && i.runtimeSource !== "anilist");
+    });
     if (!candidates.length) {
-      showToast("All TV and anime titles already have official status & runtime.");
+      showToast("All titles already have official status, runtime & posters.");
       return;
     }
 
@@ -1554,38 +1557,48 @@
       const item = candidates[i];
       if (btn) btn.textContent = `Syncing (${i + 1}/${candidates.length})...`;
       updateSyncDock({
-        label: "Syncing TVMaze / AniList metadata",
+        label: "Syncing metadata & posters",
         current: i,
         total: candidates.length,
         detail: `Checking ${item.title}...`,
         state: "active"
       });
       try {
-        if (!item.externalSource || !item.externalId) {
-          const showId = await resolveTvMazeIdForItem(item);
-          if (showId) {
-            item.tvMazeId = showId;
-            item.externalSource = "tvmaze";
-            item.externalId = showId;
-          }
-        }
-        if (item.externalSource && item.externalId) {
-          const patch = await fetchItemUpdate(item);
-          if (patch) {
-            Object.assign(item, patch, {
-              lastSyncedAt: new Date().toISOString(),
-              updatedAt: new Date().toISOString()
-            });
+        if (item.category === "movie") {
+          const ok = await fetchMovieMetadataPatch(item);
+          if (ok) {
             changedItems.push(item);
             updated += 1;
+          } else {
+            failed += 1;
           }
         } else {
-          failed += 1;
+          if (!item.externalSource || !item.externalId) {
+            const showId = await resolveTvMazeIdForItem(item);
+            if (showId) {
+              item.tvMazeId = showId;
+              item.externalSource = "tvmaze";
+              item.externalId = showId;
+            }
+          }
+          if (item.externalSource && item.externalId) {
+            const patch = await fetchItemUpdate(item);
+            if (patch) {
+              Object.assign(item, patch, {
+                lastSyncedAt: new Date().toISOString(),
+                updatedAt: new Date().toISOString()
+              });
+              changedItems.push(item);
+              updated += 1;
+            }
+          } else {
+            failed += 1;
+          }
         }
       } catch (_) {
         failed += 1;
       }
-      if (i % 6 === 0) {
+      if (i % 5 === 0) {
         saveItems("Syncing library...");
         renderCurrentView();
       }
@@ -1606,14 +1619,113 @@
     updateSyncSummary();
     renderCurrentView();
     updateSyncDock({
-      label: "API metadata sync complete",
+      label: "Metadata & posters synced",
       current: candidates.length,
       total: candidates.length,
       detail: `${updated} updated & synced${failed ? ` · ${failed} skipped` : ""}`,
       state: "done",
       autoHideMs: 3200
     });
-    showToast(`Synced ${updated} titles with official status & runtime${failed ? ` (${failed} skipped)` : ""}.`);
+    showToast(`Synced ${updated} titles with official metadata & posters${failed ? ` (${failed} skipped)` : ""}.`);
+  }
+
+  async function fetchMovieMetadataPatch(item) {
+    let imdbId = item.externalSource === "cinemeta" && item.externalId ? item.externalId : null;
+    if (!imdbId) {
+      const cleanQuery = String(item.title || "")
+        .replace(/^(Pokémon the Movie:\s*|Pokémon:\s*)/i, "Pokemon ")
+        .replace(/[^\w\s:!-]/g, " ")
+        .replace(/\s{2,}/g, " ")
+        .trim();
+      const searchRes = await fetch(`https://v3-cinemeta.strem.io/catalog/movie/top/search=${encodeURIComponent(cleanQuery)}.json`);
+      if (!searchRes.ok) return false;
+      const searchJson = await searchRes.json();
+      const metas = searchJson?.metas || [];
+      if (!metas.length) return false;
+      const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+      const target = norm(item.title);
+      const exact = metas.find((m) => norm(m.name) === target || norm(m.name).includes(target));
+      imdbId = (exact || metas[0]).id;
+    }
+
+    const detailRes = await fetch(`https://v3-cinemeta.strem.io/meta/movie/${encodeURIComponent(imdbId)}.json`);
+    if (!detailRes.ok) return false;
+    const detailJson = await detailRes.json();
+    const meta = detailJson?.meta || {};
+
+    item.externalSource = "cinemeta";
+    item.externalId = imdbId;
+    if (meta.poster) item.posterUrl = meta.poster;
+    if (meta.description) item.summary = meta.description;
+    if (meta.releaseInfo) item.airYears = String(meta.releaseInfo);
+    if (Array.isArray(meta.genres) && meta.genres.length) item.genres = meta.genres;
+    if (meta.imdbRating) {
+      const r = parseFloat(meta.imdbRating);
+      if (Number.isFinite(r)) item.officialRating = r;
+    }
+    const rt = String(meta.runtime || "").match(/(\d+)/);
+    if (rt) {
+      item.minutesPerEpisode = parseInt(rt[1], 10);
+      item.runtimeSource = "cinemeta";
+    }
+    item.lastSyncedAt = new Date().toISOString();
+    item.updatedAt = new Date().toISOString();
+    return Boolean(item.posterUrl || item.officialRating != null);
+  }
+
+  let posterBackfillStarted = false;
+  async function autoBackfillMissingPosters() {
+    if (posterBackfillStarted || isSyncingBatch) return;
+    const missing = items.filter((i) => !i.posterUrl);
+    if (!missing.length) return;
+    posterBackfillStarted = true;
+
+    const batch = [];
+    for (let i = 0; i < missing.length; i++) {
+      if (isSyncingBatch) break;
+      const item = missing[i];
+      try {
+        let updated = false;
+        if (item.category === "movie") {
+          updated = await fetchMovieMetadataPatch(item);
+        } else {
+          const showId = await resolveTvMazeIdForItem(item);
+          if (showId) {
+            item.tvMazeId = showId;
+            if (!item.externalSource) {
+              item.externalSource = "tvmaze";
+              item.externalId = showId;
+            }
+            const patch = await fetchItemUpdate(item);
+            if (patch) {
+              Object.assign(item, patch, {
+                lastSyncedAt: new Date().toISOString(),
+                updatedAt: new Date().toISOString()
+              });
+              updated = Boolean(item.posterUrl);
+            }
+          }
+        }
+        if (updated) {
+          batch.push(item);
+          if (batch.length % 5 === 0) {
+            saveItems("Posters updated");
+            if (currentView === "catalog" || currentView === "queue" || currentView === "franchises" || currentView === "dashboard") {
+              renderCurrentView();
+            }
+          }
+        }
+      } catch (_) {}
+      await new Promise((res) => setTimeout(res, 220));
+    }
+
+    if (batch.length > 0) {
+      saveItems("Saved locally (IndexedDB)");
+      if (window.FollowSeriesCloud && window.FollowSeriesCloud.isConnected()) {
+        window.FollowSeriesCloud.pushAllItems(batch).catch(() => {});
+      }
+      renderCurrentView();
+    }
   }
 
   function updateSyncSummary() {
@@ -2255,6 +2367,7 @@
     if (localStorage.getItem(AUTO_SYNC_KEY) !== "false") {
       setTimeout(() => syncAllLinked({ onlyDue: true, silent: true }), 800);
     }
+    setTimeout(() => autoBackfillMissingPosters(), 1600);
   }
 
   // === ONLINE DISCOVERY MODAL (Add Title) ===
