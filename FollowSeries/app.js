@@ -2213,28 +2213,28 @@
 
     if (filter === "all" || filter === "movie") {
       tasks.push(
-        fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(query)}&entity=movie&limit=6`)
+        fetch(`https://v3-cinemeta.strem.io/catalog/movie/top/search=${encodeURIComponent(query)}.json`)
           .then((r) => (r.ok ? r.json() : null))
-          .then((json) => (json?.results || []).map((m) => {
-            const year = m.releaseDate ? m.releaseDate.slice(0, 4) : "";
-            const runtime = m.trackTimeMillis ? Math.round(m.trackTimeMillis / 60000) : null;
-            const thumb = (m.artworkUrl100 || "").replace("100x100bb", "200x200bb");
-            const posterUrl = (m.artworkUrl100 || "").replace("100x100bb", "600x600bb");
+          .then((json) => (json?.metas || []).slice(0, 8).map((m) => {
+            const year = String(m.releaseInfo || m.year || "").trim();
+            const runtimeMatch = String(m.runtime || "").match(/(\d+)/);
+            const runtime = runtimeMatch ? parseInt(runtimeMatch[1], 10) : null;
+            const ratingNum = m.imdbRating ? parseFloat(m.imdbRating) : null;
             return {
-              source: "itunes",
-              externalId: m.trackId,
+              source: "cinemeta",
+              externalId: m.id,
               category: "movie",
-              title: m.trackName || "Untitled",
-              thumb,
-              posterUrl,
-              summary: m.longDescription || m.shortDescription || "",
+              title: m.name || "Untitled",
+              thumb: m.poster || "",
+              posterUrl: m.poster || "",
+              summary: m.description || "",
               airStatus: "ended",
               airYears: year,
               episodes: 1,
               minutes: runtime,
-              genres: m.primaryGenreName ? [m.primaryGenreName] : [],
-              network: m.artistName || "Movie",
-              officialRating: null
+              genres: Array.isArray(m.genres) ? m.genres : [],
+              network: "IMDb",
+              officialRating: Number.isFinite(ratingNum) ? ratingNum : null
             };
           }))
           .catch(() => [])
@@ -2356,6 +2356,25 @@
           newItem.network = detail.network?.name || detail.webChannel?.name || newItem.network;
           newItem.officialRating = detail.rating?.average ?? newItem.officialRating;
           if (Array.isArray(detail.genres) && detail.genres.length) newItem.genres = detail.genres;
+        }
+      } else if (r.source === "cinemeta") {
+        const res = await fetch(`https://v3-cinemeta.strem.io/meta/movie/${encodeURIComponent(r.externalId)}.json`);
+        if (res.ok) {
+          const detail = await res.json();
+          const meta = detail?.meta || {};
+          const runtimeMatch = String(meta.runtime || "").match(/(\d+)/);
+          if (runtimeMatch) {
+            newItem.minutesPerEpisode = parseInt(runtimeMatch[1], 10);
+            newItem.runtimeSource = "cinemeta";
+          }
+          if (meta.poster) newItem.posterUrl = meta.poster;
+          if (meta.description) newItem.summary = meta.description;
+          if (meta.imdbRating) {
+            const parsed = parseFloat(meta.imdbRating);
+            if (Number.isFinite(parsed)) newItem.officialRating = parsed;
+          }
+          if (Array.isArray(meta.genres) && meta.genres.length) newItem.genres = meta.genres;
+          if (meta.releaseInfo) newItem.airYears = String(meta.releaseInfo);
         }
       }
 
