@@ -715,7 +715,7 @@ button, input, select, textarea {
 
 .top-item {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 78px;
+  grid-template-columns: minmax(0, 1fr) 118px;
   gap: 12px;
   align-items: center;
   padding: 8px 10px;

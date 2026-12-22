@@ -481,16 +481,19 @@
           <div class="legend-top"><span class="dot anime"></span>Anime</div>
           <strong class="legend-val">${fmtHours(s.byCat.anime.watchedMin)}</strong>
           <span class="legend-pct">${fmtNum(pctAnime, 1)}% · ${s.byCat.anime.count} titles</span>
+          <span class="legend-pct">${fmtHours(s.byCat.anime.remainingMin)} left</span>
         </div>
         <div class="legend-card">
           <div class="legend-top"><span class="dot tv"></span>TV Series</div>
           <strong class="legend-val">${fmtHours(s.byCat.tv.watchedMin)}</strong>
           <span class="legend-pct">${fmtNum(pctTv, 1)}% · ${s.byCat.tv.count} titles</span>
+          <span class="legend-pct">${fmtHours(s.byCat.tv.remainingMin)} left</span>
         </div>
         <div class="legend-card">
           <div class="legend-top"><span class="dot movie"></span>Movies</div>
           <strong class="legend-val">${fmtHours(s.byCat.movie.watchedMin)}</strong>
           <span class="legend-pct">${fmtNum(pctMovie, 1)}% · ${s.byCat.movie.count} titles</span>
+          <span class="legend-pct">${fmtHours(s.byCat.movie.remainingMin)} left</span>
         </div>
       </div>
     `;
@@ -535,6 +538,12 @@
 
     $("topTitlesList").innerHTML = top.map(({ item, m }) => {
       const w = (m.watchedMin / maxMin) * 100;
+      const metaText = m.remaining > 0
+        ? `${fmtNum(m.watched)}/${fmtNum(m.total)} eps · ${fmtNum(m.remaining)} left`
+        : `${fmtNum(m.watched)}/${fmtNum(m.total)} eps · Done`;
+      const rightSub = m.remaining > 0 && m.min !== null
+        ? `${fmtNum(m.pct, 0)}% · ${fmtHours(m.remainingMin)} left`
+        : `${fmtNum(m.pct, 0)}%`;
       return `
         <button class="top-item" type="button" data-open-id="${escapeHtml(item.id)}">
           <div>
@@ -543,12 +552,12 @@
               <div class="top-mini-track">
                 <div class="top-mini-fill" style="width:${w.toFixed(1)}%; background: var(--${item.category})"></div>
               </div>
-              <span class="title-sub">${fmtNum(m.watched)} eps</span>
+              <span class="title-sub">${metaText}</span>
             </div>
           </div>
           <div class="top-hours">
             ${fmtHours(m.watchedMin)}
-            <small>${fmtNum(m.pct, 0)}%</small>
+            <small>${rightSub}</small>
           </div>
         </button>
       `;
