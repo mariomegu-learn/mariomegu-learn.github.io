@@ -1576,6 +1576,9 @@
       return;
     }
     saveItems("Runtimes updated");
+    if (window.FollowSeriesCloud && window.FollowSeriesCloud.isConnected()) {
+      window.FollowSeriesCloud.pushAllItems(items).catch(() => {});
+    }
     renderCurrentView();
     showToast(`Filled ${updated} missing runtimes.`);
   }
@@ -1672,6 +1675,9 @@
         showToast(`Merged: ${added} added, ${updated} updated.`);
       }
       saveItems("Import saved");
+      if (window.FollowSeriesCloud && window.FollowSeriesCloud.isConnected()) {
+        window.FollowSeriesCloud.pushAllItems(items).catch(() => {});
+      }
       renderCurrentView();
       $("importFileInput").value = "";
     } catch (err) {
@@ -1683,6 +1689,9 @@
     if (!confirm("Restore the original 180 spreadsheet records? Unsaved local edits will be lost.")) return;
     items = cloneSeed();
     saveItems("Original data restored");
+    if (window.FollowSeriesCloud && window.FollowSeriesCloud.isConnected()) {
+      window.FollowSeriesCloud.pushAllItems(items).catch(() => {});
+    }
     renderCurrentView();
     showToast("Original archive restored (180 titles).");
   }
