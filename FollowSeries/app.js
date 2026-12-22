@@ -2932,7 +2932,7 @@
                 { id: "an-digimon-1", prio: "essential" },
                 { id: "dm-mov-our-war-game", prio: "essential" },
                 { id: "an-digimon-2", prio: "essential" },
-                { id: "dm-mov-diaboromon", prio: "complementary" },
+                { id: "dm-mov-diaboromon", prio: "essential" },
                 { id: "an-digimon-8", prio: "essential" },
                 { id: "dm-mov-kizuna", prio: "essential" },
                 { id: "dm-mov-beginning", prio: "essential" }
