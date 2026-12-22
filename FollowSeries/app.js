@@ -2353,6 +2353,27 @@
         if (detailItemId) openDrawer(detailItemId);
       });
     }
+    const btnDeleteDetail = $("btnDeleteFromDetail");
+    if (btnDeleteDetail) {
+      btnDeleteDetail.addEventListener("click", () => {
+        if (!detailItemId) return;
+        const target = items.find((i) => i.id === detailItemId);
+        if (!target) return;
+        if (!confirm(`Delete "${target.title}" from your library? This also removes it from Firebase.`)) return;
+        const removedId = target.id;
+        items = items.filter((i) => i.id !== removedId);
+        episodeGuideCache.delete(removedId);
+        saveItems("Title deleted");
+        deleteItemFromCloud(removedId);
+        detailItemId = null;
+        showToast(`Deleted "${target.title}".`);
+        if (window.history.length > 1) {
+          window.history.back();
+        } else {
+          switchView(previousView || "catalog", { restoreScroll: true });
+        }
+      });
+    }
     $("btnSyncDetail").addEventListener("click", () => {
       if (detailItemId) loadEpisodeGuide(detailItemId, { force: true });
     });
