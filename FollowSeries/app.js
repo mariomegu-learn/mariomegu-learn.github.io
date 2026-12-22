@@ -30,7 +30,58 @@
   let detailItemId = null;
   let previousView = "catalog";
   let activeSeasonNum = null;
+  let pendingJumpTarget = null;
   const episodeGuideCache = new Map();
+
+  // Curated episode-to-episode crossovers & franchise continuations
+  // Key format: "<itemId>:S<season>E<episode>"
+  const CROSSOVER_LINKS = {
+    // Arrowverse — Flash vs. Arrow (2014)
+    "tv-dc-flash:S1E8": { targetId: "tv-dc-arrow", season: 3, ep: 8, label: "Flash vs. Arrow" },
+    // Arrowverse — Heroes Join Forces (2015)
+    "tv-dc-flash:S2E8": { targetId: "tv-dc-arrow", season: 4, ep: 8, label: "Heroes Join Forces" },
+    // Arrowverse — Invasion! (2016)
+    "tv-dc-supergirl:S2E8": { targetId: "tv-dc-flash", season: 3, ep: 8, label: "Invasion!" },
+    "tv-dc-flash:S3E8": { targetId: "tv-dc-arrow", season: 5, ep: 8, label: "Invasion!" },
+    "tv-dc-arrow:S5E8": { targetId: "tv-dc-legends", season: 2, ep: 7, label: "Invasion!" },
+    // Arrowverse — Crisis on Earth-X (2017)
+    "tv-dc-supergirl:S3E8": { targetId: "tv-dc-arrow", season: 6, ep: 8, label: "Crisis on Earth-X" },
+    "tv-dc-arrow:S6E8": { targetId: "tv-dc-flash", season: 4, ep: 8, label: "Crisis on Earth-X" },
+    "tv-dc-flash:S4E8": { targetId: "tv-dc-legends", season: 3, ep: 8, label: "Crisis on Earth-X" },
+    // Arrowverse — Elseworlds (2018)
+    "tv-dc-flash:S5E9": { targetId: "tv-dc-arrow", season: 7, ep: 9, label: "Elseworlds" },
+    "tv-dc-arrow:S7E9": { targetId: "tv-dc-supergirl", season: 4, ep: 9, label: "Elseworlds" },
+    // Arrowverse — Crisis on Infinite Earths (2019–2020)
+    "tv-dc-supergirl:S5E9": { targetId: "tv-dc-flash", season: 6, ep: 9, label: "Crisis on Infinite Earths" },
+    "tv-dc-flash:S6E9": { targetId: "tv-dc-arrow", season: 8, ep: 8, label: "Crisis on Infinite Earths" },
+    "tv-dc-arrow:S8E8": { targetId: "tv-dc-legends", season: 5, ep: 1, label: "Crisis on Infinite Earths" }
+  };
+
+  // Sequential franchise continuations (shown at the end of a season / series)
+  // Key format: "<itemId>" or "<itemId>:S<season>"
+  const FRANCHISE_CONTINUATIONS = {
+    "an-db-1": { targetId: "an-db-2", season: 1, ep: 1, note: "Story continues in" },
+    "an-db-2": { targetId: "an-db-4", season: 1, ep: 1, note: "Canon sequel:" },
+    "an-naruto": { targetId: "an-naruto-shippuden", season: 1, ep: 1, note: "Story continues in" },
+    "an-naruto-shippuden": { targetId: "an-boruto", season: 1, ep: 1, note: "Next generation:" },
+    "an-inuyasha": { targetId: "an-inuyasha-k", season: 1, ep: 1, note: "Final arc continues in" },
+    "an-fairy-tail-1": { targetId: "an-fairy-tail-2", season: 1, ep: 1, note: "Story continues in" },
+    "an-slayers-1": { targetId: "an-slayers-2", season: 1, ep: 1, note: "Next season:" },
+    "an-slayers-2": { targetId: "an-slayers-3", season: 1, ep: 1, note: "Next season:" },
+    "an-slayers-3": { targetId: "an-slayers-4", season: 1, ep: 1, note: "Next season:" },
+    "an-slayers-4": { targetId: "an-slayers-5", season: 1, ep: 1, note: "Next season:" },
+    "an-ss-santuario": { targetId: "an-ss-asgard", season: 1, ep: 1, note: "Next saga:" },
+    "an-ss-asgard": { targetId: "an-ss-poseidon", season: 1, ep: 1, note: "Next saga:" },
+    "an-ss-poseidon": { targetId: "an-ss-hades", season: 1, ep: 1, note: "Next saga:" },
+    "an-digimon-1": { targetId: "an-digimon-2", season: 1, ep: 1, note: "Direct sequel:" },
+    "an-digimon-2": { targetId: "an-digimon-8", season: 1, ep: 1, note: "Continues later in" },
+    "an-digimon-6": { targetId: "an-digimon-7", season: 1, ep: 1, note: "Direct sequel:" },
+    "tv-marvel-daredevil:S2": { targetId: "tv-marvel-defenders", season: 1, ep: 1, note: "Continues in crossover" },
+    "tv-marvel-jessica-jones:S1": { targetId: "tv-marvel-defenders", season: 1, ep: 1, note: "Continues in crossover" },
+    "tv-marvel-luke-cage:S1": { targetId: "tv-marvel-defenders", season: 1, ep: 1, note: "Continues in crossover" },
+    "tv-marvel-iron-fist:S1": { targetId: "tv-marvel-defenders", season: 1, ep: 1, note: "Continues in crossover" },
+    "tv-marvel-defenders": { targetId: "tv-marvel-daredevil", season: 3, ep: 1, note: "Main follow-up in" }
+  };
   const viewScrollPositions = new Map();
   const VIEW_HASH_MAP = {
     dashboard: "overview",
@@ -1873,6 +1924,15 @@
         jumpToNextEpisode();
         return;
       }
+      const crossoverBtn = e.target.closest("[data-crossover-target]");
+      if (crossoverBtn) {
+        const targetId = crossoverBtn.dataset.crossoverTarget;
+        const season = Number(crossoverBtn.dataset.crossoverSeason) || 1;
+        const epNum = Number(crossoverBtn.dataset.crossoverEp) || 1;
+        pendingJumpTarget = { itemId: targetId, season, ep: epNum };
+        openDetailPage(targetId);
+        return;
+      }
       const movieToggleBtn = e.target.closest("#btnToggleMovieWatched");
       if (movieToggleBtn && detailItemId) {
         toggleMovieWatched();
@@ -2938,6 +2998,12 @@
     const guide = episodeGuideCache.get(id);
     const item = items.find((i) => i.id === id);
     if (!guide || !guide.seasons.length) return;
+    if (pendingJumpTarget && pendingJumpTarget.itemId === id) {
+      if (guide.seasons.some((s) => s.number === pendingJumpTarget.season)) {
+        activeSeasonNum = pendingJumpTarget.season;
+        return;
+      }
+    }
     if (activeSeasonNum !== null && guide.seasons.some((s) => s.number === activeSeasonNum)) return;
 
     const watchedSet = new Set(Array.isArray(item?.watchedEpIds) ? item.watchedEpIds : []);
@@ -3201,8 +3267,16 @@
       const meta = [];
       if (ep.airdate) meta.push(ep.airdate);
       if (ep.runtime) meta.push(`${ep.runtime} min`);
+      const xKey = `${item.id}:S${activeSeason.number}E${ep.number}`;
+      const xLink = CROSSOVER_LINKS[xKey];
+      const targetItem = xLink ? items.find((it) => it.id === xLink.targetId) : null;
+      const xBtnHtml = xLink && targetItem
+        ? `<button class="crossover-link-btn" type="button" data-crossover-target="${escapeHtml(xLink.targetId)}" data-crossover-season="${xLink.season}" data-crossover-ep="${xLink.ep}">
+            ↪ ${escapeHtml(xLink.label)}: continues in ${escapeHtml(targetItem.title)} S${String(xLink.season).padStart(2, "0")}E${String(xLink.ep).padStart(2, "0")}
+          </button>`
+        : "";
       return `
-        <article class="episode-row ${checked ? "watched" : ""}" data-ep-row-id="${ep.id}">
+        <article class="episode-row ${checked ? "watched" : ""}" data-ep-row-id="${ep.id}" data-ep-s="${activeSeason.number}" data-ep-n="${ep.number}">
           <div class="episode-num">
             E${String(ep.number).padStart(2, "0")}
             <small>#${ep.globalNumber}</small>
@@ -3214,6 +3288,7 @@
               ${meta.length ? `<span class="episode-meta">${escapeHtml(meta.join(" · "))}</span>` : ""}
             </div>
             <p class="episode-desc">${escapeHtml(ep.summary)}</p>
+            ${xBtnHtml}
           </div>
           <label class="ep-switch" title="${checked ? "Mark as unwatched" : "Mark as watched"}">
             <input type="checkbox" data-ep-toggle-id="${ep.id}" ${checked ? "checked" : ""}>
@@ -3222,7 +3297,34 @@
           </label>
         </article>
       `;
-    }).join("");
+    }).join("") + (() => {
+      const seasonCont = FRANCHISE_CONTINUATIONS[`${item.id}:S${activeSeason.number}`];
+      const isLastSeason = activeSeason.number === guide.seasons[guide.seasons.length - 1].number;
+      const cont = seasonCont || (isLastSeason ? FRANCHISE_CONTINUATIONS[item.id] : null);
+      if (!cont) return "";
+      const nextSeries = items.find((it) => it.id === cont.targetId);
+      if (!nextSeries) return "";
+      return `
+        <div class="series-continuation-bar">
+          <span class="series-continuation-text">${escapeHtml(cont.note)} <strong>${escapeHtml(nextSeries.title)}</strong> (S${String(cont.season).padStart(2, "0")}E${String(cont.ep).padStart(2, "0")})</span>
+          <button class="btn btn-sm btn-primary" type="button" data-crossover-target="${escapeHtml(cont.targetId)}" data-crossover-season="${cont.season}" data-crossover-ep="${cont.ep}">Open ${escapeHtml(nextSeries.title)}</button>
+        </div>
+      `;
+    })();
+
+    // Scroll & highlight crossover destination episode if navigated via link
+    if (pendingJumpTarget && pendingJumpTarget.itemId === item.id && pendingJumpTarget.season === activeSeason.number) {
+      const targetEpNum = pendingJumpTarget.ep;
+      pendingJumpTarget = null;
+      requestAnimationFrame(() => {
+        const row = document.querySelector(`[data-ep-s="${activeSeason.number}"][data-ep-n="${targetEpNum}"]`);
+        if (row) {
+          row.scrollIntoView({ behavior: "smooth", block: "center" });
+          row.classList.add("highlight-next");
+          setTimeout(() => row.classList.remove("highlight-next"), 2600);
+        }
+      });
+    }
   }
 
   init();

@@ -1423,6 +1423,50 @@ button, input, select, textarea {
   max-width: 78ch;
 }
 
+.crossover-link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.4);
+  color: #7dd3fc;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  align-self: flex-start;
+  transition: background 140ms var(--ease), border-color 140ms var(--ease);
+}
+
+.crossover-link-btn:hover {
+  background: rgba(56, 189, 248, 0.22);
+  border-color: var(--accent);
+}
+
+.series-continuation-bar {
+  margin-top: 14px;
+  padding: 13px 16px;
+  border-radius: var(--radius-md);
+  background: rgba(56, 189, 248, 0.08);
+  border: 1px solid rgba(56, 189, 248, 0.32);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.series-continuation-text {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.series-continuation-text strong {
+  color: var(--text);
+}
+
 /* Toggle Switch (Deslizador) */
 .ep-switch {
   position: relative;
