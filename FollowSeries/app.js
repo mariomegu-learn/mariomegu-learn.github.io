@@ -917,8 +917,28 @@
   function updateDrawerCategoryUI() {
     const cat = $("fieldCategory").value;
     const isMovie = cat === "movie";
+    const lockApiFields = Boolean(editingId) && !isMovie;
+
     $("seasonEpisodesGroup").hidden = isMovie;
     $("lookupBox").hidden = isMovie;
+    $("apiLockNote").hidden = !lockApiFields;
+    $("btnSyncTotalFromSeasons").hidden = lockApiFields;
+
+    // Lock official API-managed fields when editing existing TV/Anime titles
+    [
+      "fieldTitle",
+      "fieldCategory",
+      "fieldAirStatus",
+      "fieldAirYears",
+      "fieldTotal",
+      "fieldMinutes",
+      "fieldSeasons",
+      "fieldSeasonEpisodes"
+    ].forEach((fieldId) => {
+      const el = $(fieldId);
+      if (el) el.disabled = lockApiFields;
+    });
+
     if (isMovie && !editingId) {
       $("fieldTotal").value = 1;
       $("fieldMinutes").value = 120;

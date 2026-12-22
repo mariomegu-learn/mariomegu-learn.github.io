@@ -1973,11 +1973,47 @@ button, input, select, textarea {
 .form-group input[type="text"],
 .form-group input[type="number"],
 .form-group select,
+.form-group input:disabled,
+.form-group select:disabled,
+.form-group input[readonly] {
+  opacity: 0.65;
+  cursor: not-allowed;
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.api-lock-note {
+  padding: 9px 11px;
+  border-radius: var(--radius-sm);
+  background: rgba(56, 189, 248, 0.08);
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
 .form-group textarea {
   padding: 9px 11px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border);
   background: var(--bg);
+}
+
+.form-group input:disabled,
+.form-group select:disabled,
+.form-group input[readonly] {
+  opacity: 0.65;
+  cursor: not-allowed;
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.api-lock-note {
+  padding: 9px 11px;
+  border-radius: var(--radius-sm);
+  background: rgba(56, 189, 248, 0.08);
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.45;
 }
 
 .form-group textarea {
