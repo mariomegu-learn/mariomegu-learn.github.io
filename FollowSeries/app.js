@@ -294,7 +294,7 @@
     items = merged;
     if (applyCleanSeedTitles()) {
       items.forEach((it) => {
-        if ((it.runtimeSource === "tvmaze" || /^an-pk-\d+$/.test(it.id || "") || /dragon ball super:\s*broly/i.test(it.title || "")) && it.updatedAt && !localNewer.includes(it)) {
+        if ((it.runtimeSource === "tvmaze" || /^an-pk-\d+$/.test(it.id || "") || it.id === "an-super-campeones" || /dragon ball super:\s*broly/i.test(it.title || "")) && it.updatedAt && !localNewer.includes(it)) {
           localNewer.push(it);
         }
       });
@@ -305,6 +305,10 @@
       if (window.FollowSeriesCloud && window.FollowSeriesCloud.isConnected()) {
         pkMerge.removedIds.forEach((rid) => window.FollowSeriesCloud.deleteItem(rid).catch(() => {}));
       }
+    }
+    const tsubasaAdded = ensureCaptainTsubasaSplit();
+    if (tsubasaAdded.length > 0) {
+      tsubasaAdded.forEach((it) => { if (!localNewer.includes(it)) localNewer.push(it); });
     }
     const nfAdded = mergeNetflixSeedIfMissing();
     if (nfAdded.length > 0) {
@@ -492,6 +496,22 @@
         item.airYears = item.airYears.replace(/presente/gi, "present");
         changed = true;
       }
+      // Scope Super Campeones (1983–1986) to seasons 1–5 (128 eps) out of TVMaze 4223
+      if (item.id === "an-super-campeones" && (item.seasons > 5 || item.totalEpisodes > 128 || /2002/.test(item.airYears || ""))) {
+        item.seasons = 5;
+        item.totalEpisodes = 128;
+        item.seasonEpisodes = [26, 26, 27, 25, 24];
+        item.watchedEpisodes = Math.min(Number(item.watchedEpisodes) || 128, 128);
+        if (item.watchedEpisodes >= 128) item.status = "completed";
+        item.tvMazeId = 4223;
+        item.externalSource = "tvmaze";
+        item.externalId = 4223;
+        item.airStatus = "ended";
+        item.airYears = "1983–1986";
+        item.updatedAt = new Date().toISOString();
+        episodeGuideCache.delete(item.id);
+        changed = true;
+      }
       // Fix accidental spin-off link for Marvel Agents of S.H.I.E.L.D.
       if (item.id === "tv-marvel-shield" && [16280, 23460, 16281].includes(Number(item.tvMazeId || item.externalId))) {
         item.tvMazeId = 31;
@@ -523,8 +543,9 @@
           items = dbItems;
           const cleaned = applyCleanSeedTitles();
           const pkMerge = consolidatePokemonSeries();
+          const tsubasaSplit = ensureCaptainTsubasaSplit();
           const nfAdded = mergeNetflixSeedIfMissing();
-          if (cleaned || pkMerge.changed || nfAdded.length > 0) {
+          if (cleaned || pkMerge.changed || tsubasaSplit.length > 0 || nfAdded.length > 0) {
             await db.replaceAllItems(items);
           }
           return;
@@ -1543,6 +1564,39 @@
     return Number.isFinite(avg) && avg > 0 ? toNetRuntime(avg, category) : null;
   }
 
+  const TVMAZE_SEASON_SCOPES = {
+    "an-super-campeones": { tvMazeId: 4223, seasons: [1, 2, 3, 4, 5], airYears: "1983–1986" },
+    "an-captain-tsubasa-j": { tvMazeId: 4223, seasons: [6], airYears: "1994–1995" },
+    "an-captain-tsubasa-2002": { tvMazeId: 4223, seasons: [7, 8], airYears: "2001–2002" }
+  };
+
+  function getTvMazeSeasonScope(item) {
+    return (item && TVMAZE_SEASON_SCOPES[item.id]) || null;
+  }
+
+  function ensureCaptainTsubasaSplit() {
+    const flagKey = "followseries_tsubasa_split_v1";
+    try {
+      if (localStorage.getItem(flagKey) === "true") return [];
+      localStorage.setItem(flagKey, "true");
+    } catch (_) {
+      return [];
+    }
+    const existingIds = new Set(items.map((i) => i.id));
+    const seedById = new Map((window.FOLLOW_SERIES_SEED || []).map((s) => [s.id, s]));
+    const now = new Date().toISOString();
+    const added = [];
+    ["an-captain-tsubasa-j", "an-captain-tsubasa-2002"].forEach((newId) => {
+      if (existingIds.has(newId)) return;
+      const seed = seedById.get(newId);
+      if (!seed) return;
+      const copy = { ...seed, updatedAt: now };
+      items.push(copy);
+      added.push(copy);
+    });
+    return added;
+  }
+
   function getPokemonSeasonNumber() {
     return null;
   }
@@ -1556,9 +1610,12 @@
       const detail = await res.json();
       const allRawEps = detail._embedded?.episodes || [];
       const pkSeason = getPokemonSeasonNumber(item);
-      const rawEps = pkSeason ? allRawEps.filter((ep) => ep.season === pkSeason) : allRawEps;
+      const scope = getTvMazeSeasonScope(item);
+      const rawEps = scope
+        ? allRawEps.filter((ep) => scope.seasons.includes(ep.season))
+        : (pkSeason ? allRawEps.filter((ep) => ep.season === pkSeason) : allRawEps);
       const breakdown = computeTvMazeAiredBreakdown(rawEps);
-      const airStatus = mapTvMazeStatus(detail.status);
+      const airStatus = scope ? "ended" : mapTvMazeStatus(detail.status);
       const startYear = pkSeason && rawEps[0]?.airdate
         ? rawEps[0].airdate.slice(0, 4)
         : (detail.premiered ? detail.premiered.slice(0, 4) : "");
@@ -1572,7 +1629,7 @@
       const officialRating = detail.rating?.average ?? item.officialRating ?? null;
       return {
         totalEpisodes: breakdown.total > 0 ? breakdown.total : item.totalEpisodes,
-        seasons: pkSeason ? 1 : (breakdown.seasons > 0 ? breakdown.seasons : item.seasons),
+        seasons: scope ? scope.seasons.length : (pkSeason ? 1 : (breakdown.seasons > 0 ? breakdown.seasons : item.seasons)),
         seasonEpisodes: breakdown.seasonEpisodes.length > 0 ? breakdown.seasonEpisodes : item.seasonEpisodes,
         minutesPerEpisode: officialRuntime || item.minutesPerEpisode || null,
         runtimeSource: officialRuntime ? "tvmaze" : (item.runtimeSource || "manual"),
@@ -1581,7 +1638,7 @@
         genres,
         officialRating,
         airStatus,
-        airYears: formatAirYears(startYear, endYear, airStatus)
+        airYears: scope?.airYears || formatAirYears(startYear, endYear, airStatus)
       };
     }
 
@@ -3033,6 +3090,8 @@
     if (item.id === "an-pk-origin") return 5728;
     if (item.id === "an-pk-gen") return 21083;
     if (item.id === "an-pk-mega") return null; // Uses Cinemeta (IMDb) tt3657074 fallback
+    const scope = getTvMazeSeasonScope(item);
+    if (scope?.tvMazeId) return scope.tvMazeId;
 
     const cleanQuery = getCleanSearchQuery(item);
     const res = await fetch(`https://api.tvmaze.com/search/shows?q=${encodeURIComponent(cleanQuery)}`);
@@ -3116,7 +3175,12 @@
     }
 
     const pkSeasonFilter = getPokemonSeasonNumber(item);
+    const scope = getTvMazeSeasonScope(item);
     const guideMatchesSeason = (g) => {
+      if (scope) {
+        return Array.isArray(g?.seasons) && g.seasons.length === scope.seasons.length &&
+          g.seasons.every((s) => scope.seasons.includes(s.number));
+      }
       if (!pkSeasonFilter) return true;
       return Array.isArray(g?.seasons) && g.seasons.length === 1 && g.seasons[0].number === pkSeasonFilter;
     };
@@ -3195,7 +3259,9 @@
       if (!res.ok) throw new Error(`TVMaze HTTP ${res.status}`);
       const detail = await res.json();
       const allRawEps = detail._embedded?.episodes || [];
-      const rawEps = pkSeasonFilter ? allRawEps.filter((ep) => ep.season === pkSeasonFilter) : allRawEps;
+      const rawEps = scope
+        ? allRawEps.filter((ep) => scope.seasons.includes(ep.season))
+        : (pkSeasonFilter ? allRawEps.filter((ep) => ep.season === pkSeasonFilter) : allRawEps);
       const nowMs = Date.now();
 
       const seasonsMap = new Map();
@@ -3235,8 +3301,8 @@
         summary: stripHtml(detail.summary) || "",
         seasons,
         airedTotal: airedOrdered.length,
-        airStatus: mapTvMazeStatus(detail.status),
-        airYears: formatAirYears(
+        airStatus: scope ? "ended" : mapTvMazeStatus(detail.status),
+        airYears: scope?.airYears || formatAirYears(
           pkSeasonFilter && rawEps[0]?.airdate ? rawEps[0].airdate.slice(0, 4) : (detail.premiered ? detail.premiered.slice(0, 4) : ""),
           pkSeasonFilter && rawEps[rawEps.length - 1]?.airdate ? rawEps[rawEps.length - 1].airdate.slice(0, 4) : (detail.ended ? detail.ended.slice(0, 4) : ""),
           mapTvMazeStatus(detail.status)
