@@ -299,6 +299,13 @@
         }
       });
     }
+    const pkMerge = consolidatePokemonSeries();
+    if (pkMerge.changed) {
+      if (pkMerge.unified && !localNewer.includes(pkMerge.unified)) localNewer.push(pkMerge.unified);
+      if (window.FollowSeriesCloud && window.FollowSeriesCloud.isConnected()) {
+        pkMerge.removedIds.forEach((rid) => window.FollowSeriesCloud.deleteItem(rid).catch(() => {}));
+      }
+    }
     const nfAdded = mergeNetflixSeedIfMissing();
     if (nfAdded.length > 0) {
       nfAdded.forEach((it) => localNewer.push(it));
@@ -373,6 +380,59 @@
     return added;
   }
 
+  function consolidatePokemonSeries() {
+    const oldEntries = items.filter((i) => /^an-pk-\d+$/.test(i.id || ""));
+    if (!oldEntries.length) return { changed: false, removedIds: [], unified: null };
+
+    const totalWatched = oldEntries.reduce((sum, i) => sum + (Number(i.watchedEpisodes) || 0), 0);
+    const removedIds = oldEntries.map((i) => i.id);
+    const firstPoster = oldEntries.find((i) => i.posterUrl)?.posterUrl || "";
+    const firstRating = oldEntries.find((i) => i.officialRating != null)?.officialRating ?? null;
+    const firstSummary = oldEntries.find((i) => i.summary)?.summary || "";
+    const firstGenres = oldEntries.find((i) => Array.isArray(i.genres) && i.genres.length)?.genres || [];
+    const existingUnified = items.find((i) => i.id === "an-pk-series");
+
+    items = items.filter((i) => !/^an-pk-\d+$/.test(i.id || ""));
+
+    const unified = existingUnified || {
+      id: "an-pk-series",
+      title: "Pokémon",
+      category: "anime",
+      franchise: "Pokémon",
+      seasons: 25,
+      seasonEpisodes: [],
+      totalEpisodes: Math.max(1220, totalWatched),
+      watchedEpisodes: totalWatched,
+      minutesPerEpisode: 23,
+      runtimeSource: "tvmaze",
+      status: totalWatched >= 1220 ? "completed" : "watching",
+      airStatus: "ended",
+      airYears: "1997–2023",
+      tvMazeId: 590,
+      externalSource: "tvmaze",
+      externalId: 590,
+      posterUrl: firstPoster,
+      summary: firstSummary,
+      officialRating: firstRating,
+      genres: firstGenres,
+      backupHdd: false,
+      rating: 0,
+      lastEpisode: "Season 20",
+      notes: "Unified seasons 1–20 from original spreadsheet.",
+      updatedAt: new Date().toISOString()
+    };
+
+    if (!existingUnified) {
+      items.push(unified);
+    } else {
+      unified.watchedEpisodes = Math.max(unified.watchedEpisodes || 0, totalWatched);
+      unified.updatedAt = new Date().toISOString();
+    }
+
+    removedIds.forEach((rid) => episodeGuideCache.delete(rid));
+    return { changed: true, removedIds, unified };
+  }
+
   function applyCleanSeedTitles() {
     const seedById = new Map((window.FOLLOW_SERIES_SEED || []).map((s) => [s.id, s]));
     let changed = false;
@@ -438,8 +498,9 @@
         if (Array.isArray(dbItems) && dbItems.length > 0) {
           items = dbItems;
           const cleaned = applyCleanSeedTitles();
+          const pkMerge = consolidatePokemonSeries();
           const nfAdded = mergeNetflixSeedIfMissing();
-          if (cleaned || nfAdded.length > 0) {
+          if (cleaned || pkMerge.changed || nfAdded.length > 0) {
             await db.replaceAllItems(items);
           }
           return;
@@ -1450,9 +1511,8 @@
     return Number.isFinite(avg) && avg > 0 ? toNetRuntime(avg, category) : null;
   }
 
-  function getPokemonSeasonNumber(item) {
-    const m = String(item?.id || "").match(/^an-pk-(\d+)$/);
-    return m ? parseInt(m[1], 10) : null;
+  function getPokemonSeasonNumber() {
+    return null;
   }
 
   async function fetchItemUpdate(item) {
@@ -2916,7 +2976,7 @@
       if (item.tvMazeId) return item.tvMazeId;
       if (item.externalSource === "tvmaze" && item.externalId) return item.externalId;
     }
-    if (/^an-pk-\d+$/.test(item.id || "")) return 590;
+    if (item.id === "an-pk-series") return 590;
     if (item.id === "an-pk-origin") return 5728;
     if (item.id === "an-pk-gen") return 21083;
     if (item.id === "an-pk-mega") return null; // Uses Cinemeta (IMDb) tt3657074 fallback
