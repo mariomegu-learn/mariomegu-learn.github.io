@@ -715,7 +715,7 @@ button, input, select, textarea {
 
 .top-item {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 78px;
+  grid-template-columns: 34px minmax(0, 1fr) 78px;
   gap: 12px;
   align-items: center;
   padding: 8px 10px;
@@ -730,6 +730,56 @@ button, input, select, textarea {
 .top-item:hover {
   border-color: var(--border-strong);
   background: var(--surface-raised);
+}
+
+.top-thumb {
+  width: 34px;
+  height: 46px;
+  border-radius: 5px;
+  object-fit: cover;
+  display: block;
+  border: 1px solid var(--border);
+  background: var(--surface-raised);
+}
+
+.top-thumb-fallback {
+  width: 34px;
+  height: 46px;
+  border-radius: 5px;
+  display: grid;
+  place-items: center;
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-subtle);
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+}
+
+.top-body {
+  min-width: 0;
+}
+
+.top-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.top-air-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.top-years {
+  font-size: 11px;
+  color: var(--text-subtle);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .top-name {

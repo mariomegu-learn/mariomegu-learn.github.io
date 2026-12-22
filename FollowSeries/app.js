@@ -535,10 +535,22 @@
 
     $("topTitlesList").innerHTML = top.map(({ item, m }) => {
       const w = (m.watchedMin / maxMin) * 100;
+      const poster = item.posterUrl || episodeGuideCache.get(item.id)?.posterUrl || "";
+      const initials = item.title.split(/\s+/).slice(0, 2).map((p) => p[0] || "").join("").toUpperCase();
+      const airPill = item.airStatus && AIR_LABELS[item.airStatus]
+        ? `<span class="air-pill air-${escapeHtml(item.airStatus)}" style="margin-left:0">${escapeHtml(AIR_LABELS[item.airStatus])}</span>`
+        : "";
+      const years = item.airYears ? `<span class="top-years">${escapeHtml(item.airYears)}</span>` : "";
       return `
         <button class="top-item" type="button" data-open-id="${escapeHtml(item.id)}">
-          <div>
-            <div class="top-name">${escapeHtml(item.title)}</div>
+          ${poster
+            ? `<img class="top-thumb" src="${escapeHtml(poster)}" alt="" loading="lazy">`
+            : `<div class="top-thumb-fallback">${escapeHtml(initials)}</div>`}
+          <div class="top-body">
+            <div class="top-title-row">
+              <span class="top-name">${escapeHtml(item.title)}</span>
+              <span class="top-air-meta">${airPill}${years}</span>
+            </div>
             <div class="top-meta-bar">
               <div class="top-mini-track">
                 <div class="top-mini-fill" style="width:${w.toFixed(1)}%; background: var(--${item.category})"></div>
@@ -1231,12 +1243,14 @@
       const startYear = detail.premiered ? detail.premiered.slice(0, 4) : "";
       const endYear = detail.ended ? detail.ended.slice(0, 4) : "";
       const officialRuntime = computeOfficialAvgRuntime(rawEps, detail.averageRuntime, detail.runtime);
+      const posterUrl = detail.image?.medium || detail.image?.original || item.posterUrl || "";
       return {
         totalEpisodes: breakdown.total > 0 ? breakdown.total : item.totalEpisodes,
         seasons: breakdown.seasons > 0 ? breakdown.seasons : item.seasons,
         seasonEpisodes: breakdown.seasonEpisodes.length > 0 ? breakdown.seasonEpisodes : item.seasonEpisodes,
         minutesPerEpisode: officialRuntime || item.minutesPerEpisode || null,
         runtimeSource: officialRuntime ? "tvmaze" : (item.runtimeSource || "manual"),
+        posterUrl,
         airStatus,
         airYears: formatAirYears(startYear, endYear, airStatus)
       };
@@ -1252,6 +1266,7 @@
           duration
           startDate { year }
           endDate { year }
+          coverImage { medium large }
         }
       }`;
       const res = await fetch("https://graphql.anilist.co", {
@@ -1268,10 +1283,12 @@
       const startYear = media.startDate?.year || "";
       const endYear = media.endDate?.year || "";
       const officialRuntime = media.duration > 0 ? Math.round(media.duration) : null;
+      const posterUrl = media.coverImage?.medium || media.coverImage?.large || item.posterUrl || "";
       return {
         totalEpisodes: aired || item.totalEpisodes,
         minutesPerEpisode: officialRuntime || item.minutesPerEpisode || null,
         runtimeSource: officialRuntime ? "anilist" : (item.runtimeSource || "manual"),
+        posterUrl,
         airStatus,
         airYears: formatAirYears(startYear, endYear, airStatus)
       };
