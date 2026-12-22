@@ -2339,7 +2339,9 @@
 
       btnEl.textContent = "Added";
       btnEl.className = "btn btn-sm btn-ghost";
-      showToast(`Added "${newItem.title}" (${newItem.totalEpisodes} eps).`);
+      showToast(`Added "${newItem.title}" (${newItem.totalEpisodes} ${newItem.category === "movie" ? "movie" : "eps"}).`);
+      closeAddModal();
+      openDetailPage(newItem.id);
     } catch (err) {
       btnEl.disabled = false;
       btnEl.textContent = "+ Add";
