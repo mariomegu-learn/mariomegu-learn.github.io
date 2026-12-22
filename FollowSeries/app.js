@@ -5,7 +5,7 @@
   const STORAGE_KEY = "followseries_v2_items";
   const AUTO_SYNC_KEY = "followseries_auto_sync";
   const SYNC_INTERVAL_MS = 24 * 60 * 60 * 1000;
-  const CAT_LABELS = { tv: "TV Series", anime: "Anime", movie: "Movie" };
+  const CAT_LABELS = { tv: "TV Series", anime: "Anime", movie: "Movie", doc: "Documentary" };
   const STATUS_LABELS = {
     watching: "Watching",
     completed: "Completed",
@@ -299,6 +299,10 @@
         }
       });
     }
+    const nfAdded = mergeNetflixSeedIfMissing();
+    if (nfAdded.length > 0) {
+      nfAdded.forEach((it) => localNewer.push(it));
+    }
     if (useIndexedDB && window.FollowSeriesDB) {
       window.FollowSeriesDB.replaceAllItems(items).catch(() => {});
     } else {
@@ -337,6 +341,36 @@
     } catch (err) {
       showToast("Could not save to browser storage.");
     }
+  }
+
+  function mergeNetflixSeedIfMissing() {
+    const seed = window.NETFLIX_IMPORT_SEED;
+    if (!Array.isArray(seed) || !seed.length) return [];
+    const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    const existingIds = new Set(items.map((i) => i.id));
+    const existingKeys = new Set(items.map((i) => `${i.category}:${norm(i.title)}`));
+    const existingTitles = new Set(items.map((i) => norm(i.title)));
+    const added = [];
+    const now = new Date().toISOString();
+
+    seed.forEach((entry) => {
+      const nTitle = norm(entry.title);
+      // Existing DB records ALWAYS prevail!
+      if (existingIds.has(entry.id) || existingKeys.has(`${entry.category}:${nTitle}`) || existingTitles.has(nTitle)) {
+        return;
+      }
+      const copy = {
+        ...entry,
+        seasonEpisodes: Array.isArray(entry.seasonEpisodes) ? [...entry.seasonEpisodes] : [],
+        updatedAt: now
+      };
+      items.push(copy);
+      existingIds.add(copy.id);
+      existingKeys.add(`${copy.category}:${nTitle}`);
+      existingTitles.add(nTitle);
+      added.push(copy);
+    });
+    return added;
   }
 
   function applyCleanSeedTitles() {
@@ -403,7 +437,9 @@
         const dbItems = await db.getAllItems();
         if (Array.isArray(dbItems) && dbItems.length > 0) {
           items = dbItems;
-          if (applyCleanSeedTitles()) {
+          const cleaned = applyCleanSeedTitles();
+          const nfAdded = mergeNetflixSeedIfMissing();
+          if (cleaned || nfAdded.length > 0) {
             await db.replaceAllItems(items);
           }
           return;
@@ -412,6 +448,7 @@
         const legacy = loadItems();
         items = legacy;
         applyCleanSeedTitles();
+        mergeNetflixSeedIfMissing();
         await db.replaceAllItems(items);
         await db.setMeta("migratedFromLocalStorageAt", new Date().toISOString());
         return;
@@ -457,7 +494,8 @@
     const byCat = {
       tv: { count: 0, completed: 0, totalEps: 0, watchedEps: 0, watchedMin: 0, remainingMin: 0 },
       anime: { count: 0, completed: 0, totalEps: 0, watchedEps: 0, watchedMin: 0, remainingMin: 0 },
-      movie: { count: 0, completed: 0, totalEps: 0, watchedEps: 0, watchedMin: 0, remainingMin: 0 }
+      movie: { count: 0, completed: 0, totalEps: 0, watchedEps: 0, watchedMin: 0, remainingMin: 0 },
+      doc: { count: 0, completed: 0, totalEps: 0, watchedEps: 0, watchedMin: 0, remainingMin: 0 }
     };
     let missingDuration = 0;
 
@@ -474,11 +512,11 @@
     });
 
     const totalTitles = items.length;
-    const totalCompleted = byCat.tv.completed + byCat.anime.completed + byCat.movie.completed;
-    const totalEps = byCat.tv.totalEps + byCat.anime.totalEps + byCat.movie.totalEps;
-    const watchedEps = byCat.tv.watchedEps + byCat.anime.watchedEps + byCat.movie.watchedEps;
-    const watchedMin = byCat.tv.watchedMin + byCat.anime.watchedMin + byCat.movie.watchedMin;
-    const remainingMin = byCat.tv.remainingMin + byCat.anime.remainingMin + byCat.movie.remainingMin;
+    const totalCompleted = byCat.tv.completed + byCat.anime.completed + byCat.movie.completed + byCat.doc.completed;
+    const totalEps = byCat.tv.totalEps + byCat.anime.totalEps + byCat.movie.totalEps + byCat.doc.totalEps;
+    const watchedEps = byCat.tv.watchedEps + byCat.anime.watchedEps + byCat.movie.watchedEps + byCat.doc.watchedEps;
+    const watchedMin = byCat.tv.watchedMin + byCat.anime.watchedMin + byCat.movie.watchedMin + byCat.doc.watchedMin;
+    const remainingMin = byCat.tv.remainingMin + byCat.anime.remainingMin + byCat.movie.remainingMin + byCat.doc.remainingMin;
 
     return {
       byCat,
@@ -588,11 +626,13 @@
     const pctAnime = (s.byCat.anime.watchedMin / safeTotal) * 100;
     const pctTv = (s.byCat.tv.watchedMin / safeTotal) * 100;
     const pctMovie = (s.byCat.movie.watchedMin / safeTotal) * 100;
+    const pctDoc = (s.byCat.doc.watchedMin / safeTotal) * 100;
 
     $("heroBreakdown").innerHTML = `
       <div class="stack-bar" role="img" aria-label="Watch time breakdown by category">
         <div class="stack-seg anime" style="width:${pctAnime.toFixed(2)}%" title="Anime: ${fmtNum(pctAnime, 1)}%"></div>
         <div class="stack-seg tv" style="width:${pctTv.toFixed(2)}%" title="TV Series: ${fmtNum(pctTv, 1)}%"></div>
+        <div class="stack-seg doc" style="width:${pctDoc.toFixed(2)}%" title="Documentaries: ${fmtNum(pctDoc, 1)}%"></div>
         <div class="stack-seg movie" style="width:${pctMovie.toFixed(2)}%" title="Movies: ${fmtNum(pctMovie, 1)}%"></div>
       </div>
       <div class="legend-grid">
@@ -607,6 +647,11 @@
           <span class="legend-pct">${fmtNum(pctTv, 1)}% · ${s.byCat.tv.count} titles</span>
         </div>
         <div class="legend-card">
+          <div class="legend-top"><span class="dot doc"></span>Docs</div>
+          <strong class="legend-val">${fmtHours(s.byCat.doc.watchedMin)}</strong>
+          <span class="legend-pct">${fmtNum(pctDoc, 1)}% · ${s.byCat.doc.count} titles</span>
+        </div>
+        <div class="legend-card">
           <div class="legend-top"><span class="dot movie"></span>Movies</div>
           <strong class="legend-val">${fmtHours(s.byCat.movie.watchedMin)}</strong>
           <span class="legend-pct">${fmtNum(pctMovie, 1)}% · ${s.byCat.movie.count} titles</span>
@@ -616,7 +661,7 @@
 
     // KPIs
     $("kpiTotalTitles").textContent = fmtNum(s.totalTitles);
-    $("kpiSplitTitles").textContent = `${s.byCat.tv.count} TV · ${s.byCat.anime.count} Anime · ${s.byCat.movie.count} Movies`;
+    $("kpiSplitTitles").textContent = `${s.byCat.tv.count} TV · ${s.byCat.anime.count} Anime · ${s.byCat.doc.count} Docs · ${s.byCat.movie.count} Movies`;
     $("kpiCompletedTitles").textContent = fmtNum(s.totalCompleted);
     $("kpiCompletedPct").textContent = `${fmtNum((s.totalCompleted / Math.max(1, s.totalTitles)) * 100, 1)}% of library`;
     $("kpiWatchedEps").textContent = fmtNum(s.watchedEps);
@@ -628,6 +673,7 @@
     const cats = [
       { key: "anime", label: "Anime", data: s.byCat.anime },
       { key: "tv", label: "TV Series", data: s.byCat.tv },
+      { key: "doc", label: "Documentaries", data: s.byCat.doc },
       { key: "movie", label: "Movies", data: s.byCat.movie }
     ];
     $("categoryBars").innerHTML = cats.map(({ key, label, data }) => {
@@ -2284,19 +2330,21 @@
     box.innerHTML = "";
 
     const tasks = [];
-    if (filter === "all" || filter === "tv") {
+    if (filter === "all" || filter === "tv" || filter === "doc") {
       tasks.push(
         fetch(`https://api.tvmaze.com/search/shows?q=${encodeURIComponent(query)}`)
           .then((r) => (r.ok ? r.json() : []))
           .then((data) => data.slice(0, 6).map(({ show }) => {
-            const isAnim = String(show.type || "").toLowerCase() === "animation";
+            const typeLow = String(show.type || "").toLowerCase();
+            const isAnim = typeLow === "animation";
+            const isDoc = typeLow === "documentary" || (Array.isArray(show.genres) && show.genres.some((g) => String(g).toLowerCase() === "documentary"));
             const airStatus = mapTvMazeStatus(show.status);
             const startYear = show.premiered ? show.premiered.slice(0, 4) : "";
             const endYear = show.ended ? show.ended.slice(0, 4) : "";
             return {
               source: "tvmaze",
               externalId: show.id,
-              category: isAnim ? "anime" : "tv",
+              category: isAnim ? "anime" : (isDoc ? "doc" : "tv"),
               title: show.name,
               thumb: show.image?.medium || "",
               posterUrl: show.image?.original || show.image?.medium || "",
@@ -2402,6 +2450,7 @@
         if (filter === "tv") return r.category === "tv";
         if (filter === "anime") return r.category === "anime";
         if (filter === "movie") return r.category === "movie";
+        if (filter === "doc") return r.category === "doc";
         return true;
       });
       lastAddSearchResults = combined;
