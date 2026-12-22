@@ -2549,6 +2549,9 @@
 
   function getCleanSearchQuery(item) {
     if (SEARCH_QUERY_ALIASES[item.id]) return SEARCH_QUERY_ALIASES[item.id];
+    if (/^an-pk-\d+$/.test(item.id || "")) return "Pokémon";
+    if (item.id === "an-pk-origin") return "Pokémon Origins";
+    if (item.id === "an-pk-gen") return "Pokémon Generations";
     return String(item.title || "")
       .replace(/^(Marvel|DC)\s+[\d.]+\s*:\s*/i, "")
       .replace(/^Marvel\s+(?=[A-Z])/i, "")
@@ -2602,6 +2605,9 @@
       if (item.tvMazeId) return item.tvMazeId;
       if (item.externalSource === "tvmaze" && item.externalId) return item.externalId;
     }
+    if (/^an-pk-\d+$/.test(item.id || "")) return 590;
+    if (item.id === "an-pk-origin") return 5728;
+    if (item.id === "an-pk-gen") return 21083;
 
     const cleanQuery = getCleanSearchQuery(item);
     const res = await fetch(`https://api.tvmaze.com/search/shows?q=${encodeURIComponent(cleanQuery)}`);
@@ -2649,7 +2655,7 @@
     try {
       const showId = await resolveTvMazeIdForItem(item, { ignoreSaved: force });
       if (!showId) {
-        setDetailGuideStatus("No episode guide found on TVMaze for this title. Use Edit details to search under another name.", true);
+        setDetailGuideStatus("No episode guide found on TVMaze for this title.", true);
         return;
       }
 
@@ -2765,6 +2771,15 @@
     if (activeSeasonNum !== null && guide.seasons.some((s) => s.number === activeSeasonNum)) return;
 
     const watchedSet = new Set(Array.isArray(item?.watchedEpIds) ? item.watchedEpIds : []);
+    // If this is a specific Pokémon anime season (an-pk-01..an-pk-20), default straight to that season!
+    const pkMatch = String(id || "").match(/^an-pk-(\d+)$/);
+    if (pkMatch) {
+      const targetSeason = parseInt(pkMatch[1], 10);
+      if (guide.seasons.some((s) => s.number === targetSeason)) {
+        activeSeasonNum = targetSeason;
+        return;
+      }
+    }
     // Open the first season that has unwatched aired episodes (so user resumes where they left off!)
     const nextSeason = guide.seasons.find((s) => s.episodes.some((e) => e.aired && !watchedSet.has(e.id)));
     activeSeasonNum = (nextSeason || guide.seasons[0]).number;
