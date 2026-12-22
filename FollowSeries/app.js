@@ -80,7 +80,23 @@
     "tv-marvel-jessica-jones:S1": { targetId: "tv-marvel-defenders", season: 1, ep: 1, note: "Continues in crossover" },
     "tv-marvel-luke-cage:S1": { targetId: "tv-marvel-defenders", season: 1, ep: 1, note: "Continues in crossover" },
     "tv-marvel-iron-fist:S1": { targetId: "tv-marvel-defenders", season: 1, ep: 1, note: "Continues in crossover" },
-    "tv-marvel-defenders": { targetId: "tv-marvel-daredevil", season: 3, ep: 1, note: "Main follow-up in" }
+    "tv-marvel-defenders": { targetId: "tv-marvel-daredevil", season: 3, ep: 1, note: "Main follow-up in" },
+    // Gundam UC main watch chain
+    "gd-msg-1979": { targetId: "gd-origin", season: 1, ep: 1, note: "Recommended next (prequel):" },
+    "gd-origin": { targetId: "gd-08th-ms", season: 1, ep: 1, note: "One Year War side story:" },
+    "gd-08th-ms": { targetId: "gd-0080", season: 1, ep: 1, note: "Next essential:" },
+    "gd-0080": { targetId: "gd-0083", season: 1, ep: 1, note: "Phase 2 begins in" },
+    "gd-0083": { targetId: "gd-zeta", season: 1, ep: 1, note: "Direct follow-up:" },
+    "gd-zeta": { targetId: "gd-zz", season: 1, ep: 1, note: "Direct sequel:" },
+    "gd-zz": { targetId: "gd-cca", season: 1, ep: 1, note: "Climax movie:" },
+    "gd-unicorn": { targetId: "gd-narrative", season: 1, ep: 1, note: "Direct sequel:" },
+    "gd-thunderbolt-1": { targetId: "gd-thunderbolt-2", season: 1, ep: 1, note: "Direct sequel:" },
+    // Gundam Alternative Universes
+    "gd-wing": { targetId: "gd-wing-ew", season: 1, ep: 1, note: "Direct sequel:" },
+    "gd-seed": { targetId: "gd-seed-destiny", season: 1, ep: 1, note: "Direct sequel:" },
+    "gd-seed-destiny": { targetId: "gd-seed-freedom", season: 1, ep: 1, note: "Direct sequel movie:" },
+    "gd-00": { targetId: "gd-00-movie", season: 1, ep: 1, note: "Direct sequel movie:" },
+    "gd-wfm-prologue": { targetId: "gd-wfm", season: 1, ep: 1, note: "Main series starts in" }
   };
   const viewScrollPositions = new Map();
   const VIEW_HASH_MAP = {
@@ -309,6 +325,10 @@
     const tsubasaAdded = ensureCaptainTsubasaSplit();
     if (tsubasaAdded.length > 0) {
       tsubasaAdded.forEach((it) => { if (!localNewer.includes(it)) localNewer.push(it); });
+    }
+    const gundamAdded = mergeGundamSeedIfMissing();
+    if (gundamAdded.length > 0) {
+      gundamAdded.forEach((it) => { if (!localNewer.includes(it)) localNewer.push(it); });
     }
     const nfAdded = mergeNetflixSeedIfMissing();
     if (nfAdded.length > 0) {
@@ -544,8 +564,9 @@
           const cleaned = applyCleanSeedTitles();
           const pkMerge = consolidatePokemonSeries();
           const tsubasaSplit = ensureCaptainTsubasaSplit();
+          const gundamAdded = mergeGundamSeedIfMissing();
           const nfAdded = mergeNetflixSeedIfMissing();
-          if (cleaned || pkMerge.changed || tsubasaSplit.length > 0 || nfAdded.length > 0) {
+          if (cleaned || pkMerge.changed || tsubasaSplit.length > 0 || gundamAdded.length > 0 || nfAdded.length > 0) {
             await db.replaceAllItems(items);
           }
           return;
@@ -1572,6 +1593,32 @@
 
   function getTvMazeSeasonScope(item) {
     return (item && TVMAZE_SEASON_SCOPES[item.id]) || null;
+  }
+
+  function mergeGundamSeedIfMissing() {
+    const seed = window.GUNDAM_IMPORT_SEED;
+    if (!Array.isArray(seed) || seed.length === 0) return [];
+    const flagKey = "followseries_gundam_seed_v1";
+    try {
+      if (localStorage.getItem(flagKey) === "true") return [];
+      localStorage.setItem(flagKey, "true");
+    } catch (_) {
+      return [];
+    }
+    const existingIds = new Set(items.map((i) => i.id));
+    const existingTitles = new Set(items.map((i) => String(i.title || "").trim().toLowerCase()));
+    const now = new Date().toISOString();
+    const added = [];
+    seed.forEach((entry) => {
+      const key = String(entry.title || "").trim().toLowerCase();
+      if (existingIds.has(entry.id) || existingTitles.has(key)) return;
+      const copy = { ...entry, updatedAt: now };
+      items.push(copy);
+      existingIds.add(copy.id);
+      existingTitles.add(key);
+      added.push(copy);
+    });
+    return added;
   }
 
   function ensureCaptainTsubasaSplit() {
