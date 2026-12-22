@@ -389,3 +389,28 @@ window.GUNDAM_IMPORT_SEED = [
   { id: "gd-wfm-prologue", title: "Mobile Suit Gundam: The Witch from Mercury - Prologue", category: "anime", franchise: "Gundam", seasons: 1, totalEpisodes: 1, watchedEpisodes: 0, minutesPerEpisode: 24, status: "pending", airStatus: "ended", airYears: "2022", backupHdd: false, rating: 0, lastEpisode: "", notes: "Phase 15 · Ad Stella (AS) · Essential (watch before Season 1)" },
   { id: "gd-wfm", title: "Mobile Suit Gundam: The Witch from Mercury", category: "anime", franchise: "Gundam", seasons: 2, totalEpisodes: 24, watchedEpisodes: 0, minutesPerEpisode: 24, status: "pending", airStatus: "ended", airYears: "2022–2023", backupHdd: false, rating: 0, lastEpisode: "", notes: "Phase 15 · Ad Stella (AS) · Essential (Seasons 1 & 2)" }
 ];
+
+// Missing Digimon universe titles (non-destructive merge; existing DB items ALWAYS prevail)
+window.DIGIMON_IMPORT_SEED = [
+  // === Adventure Original Continuity ===
+  { id: "dm-mov-adv-1999", title: "Digimon Adventure (Movie)", category: "movie", franchise: "Digimon", seasons: 0, totalEpisodes: 1, watchedEpisodes: 0, minutesPerEpisode: 20, status: "pending", airStatus: "ended", airYears: "1999", backupHdd: false, rating: 0, lastEpisode: "", notes: "Adventure Continuity · Prequel short film" },
+  { id: "dm-mov-our-war-game", title: "Digimon Adventure: Our War Game!", category: "movie", franchise: "Digimon", seasons: 0, totalEpisodes: 1, watchedEpisodes: 0, minutesPerEpisode: 41, status: "pending", airStatus: "ended", airYears: "2000", backupHdd: false, rating: 0, lastEpisode: "", notes: "Adventure Continuity · Between Adventure & 02" },
+  { id: "dm-mov-hurricane", title: "Digimon Adventure 02: Hurricane Touchdown!!", category: "movie", franchise: "Digimon", seasons: 0, totalEpisodes: 1, watchedEpisodes: 0, minutesPerEpisode: 65, status: "pending", airStatus: "ended", airYears: "2000", backupHdd: false, rating: 0, lastEpisode: "", notes: "Adventure Continuity · Side movie (The Golden Digimentals)" },
+  { id: "dm-mov-diaboromon", title: "Digimon Adventure 02: Revenge of Diaboromon", category: "movie", franchise: "Digimon", seasons: 0, totalEpisodes: 1, watchedEpisodes: 0, minutesPerEpisode: 30, status: "pending", airStatus: "ended", airYears: "2001", backupHdd: false, rating: 0, lastEpisode: "", notes: "Adventure Continuity · Sequel to Our War Game!" },
+  { id: "dm-mov-kizuna", title: "Digimon Adventure: Last Evolution Kizuna", category: "movie", franchise: "Digimon", seasons: 0, totalEpisodes: 1, watchedEpisodes: 0, minutesPerEpisode: 94, status: "pending", airStatus: "ended", airYears: "2020", backupHdd: false, rating: 0, lastEpisode: "", notes: "Adventure Continuity · Essential sequel after tri." },
+  { id: "dm-mov-beginning", title: "Digimon Adventure 02: The Beginning", category: "movie", franchise: "Digimon", seasons: 0, totalEpisodes: 1, watchedEpisodes: 0, minutesPerEpisode: 87, status: "pending", airStatus: "ended", airYears: "2023", backupHdd: false, rating: 0, lastEpisode: "", notes: "Adventure Continuity · Essential sequel after Kizuna" },
+
+  // === Tamers Movies ===
+  { id: "dm-mov-tamers-1", title: "Digimon Tamers: Battle of Adventurers", category: "movie", franchise: "Digimon", seasons: 0, totalEpisodes: 1, watchedEpisodes: 0, minutesPerEpisode: 50, status: "pending", airStatus: "ended", airYears: "2001", backupHdd: false, rating: 0, lastEpisode: "", notes: "Tamers Continuity · Movie 1" },
+  { id: "dm-mov-tamers-2", title: "Digimon Tamers: Runaway Locomon", category: "movie", franchise: "Digimon", seasons: 0, totalEpisodes: 1, watchedEpisodes: 0, minutesPerEpisode: 30, status: "pending", airStatus: "ended", airYears: "2002", backupHdd: false, rating: 0, lastEpisode: "", notes: "Tamers Continuity · Movie 2 (after series)" },
+
+  // === Frontier Movie ===
+  { id: "dm-mov-frontier", title: "Digimon Frontier: Island of Lost Digimon", category: "movie", franchise: "Digimon", seasons: 0, totalEpisodes: 1, watchedEpisodes: 0, minutesPerEpisode: 40, status: "pending", airStatus: "ended", airYears: "2002", backupHdd: false, rating: 0, lastEpisode: "", notes: "Frontier Continuity · Side movie" },
+
+  // === Savers Movie ===
+  { id: "dm-mov-savers", title: "Digimon Savers: Ultimate Power! Activate Burst Mode!!", category: "movie", franchise: "Digimon", seasons: 0, totalEpisodes: 1, watchedEpisodes: 0, minutesPerEpisode: 20, status: "pending", airStatus: "ended", airYears: "2006", backupHdd: false, rating: 0, lastEpisode: "", notes: "Savers Continuity · Side movie" },
+
+  // === Standalone & Recent Series ===
+  { id: "dm-mov-x-evolution", title: "Digital Monster X-Evolution", category: "movie", franchise: "Digimon", seasons: 0, totalEpisodes: 1, watchedEpisodes: 0, minutesPerEpisode: 78, status: "pending", airStatus: "ended", airYears: "2005", backupHdd: false, rating: 0, lastEpisode: "", notes: "Standalone · X-Antibody CGI feature film" },
+  { id: "dm-ghost-game", title: "Digimon Ghost Game", category: "anime", franchise: "Digimon", seasons: 1, totalEpisodes: 67, watchedEpisodes: 0, minutesPerEpisode: 24, status: "pending", airStatus: "ended", airYears: "2021–2023", backupHdd: false, rating: 0, lastEpisode: "", notes: "Independent series · 67 episodes" }
+];

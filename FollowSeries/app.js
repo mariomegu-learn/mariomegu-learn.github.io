@@ -333,6 +333,10 @@
     if (gundamAdded.length > 0) {
       gundamAdded.forEach((it) => { if (!localNewer.includes(it)) localNewer.push(it); });
     }
+    const digimonAdded = mergeDigimonSeedIfMissing();
+    if (digimonAdded.length > 0) {
+      digimonAdded.forEach((it) => { if (!localNewer.includes(it)) localNewer.push(it); });
+    }
     const nfAdded = mergeNetflixSeedIfMissing();
     if (nfAdded.length > 0) {
       nfAdded.forEach((it) => localNewer.push(it));
@@ -568,8 +572,9 @@
           const pkMerge = consolidatePokemonSeries();
           const tsubasaSplit = ensureCaptainTsubasaSplit();
           const gundamAdded = mergeGundamSeedIfMissing();
+          const digimonAdded = mergeDigimonSeedIfMissing();
           const nfAdded = mergeNetflixSeedIfMissing();
-          if (cleaned || pkMerge.changed || tsubasaSplit.length > 0 || gundamAdded.length > 0 || nfAdded.length > 0) {
+          if (cleaned || pkMerge.changed || tsubasaSplit.length > 0 || gundamAdded.length > 0 || digimonAdded.length > 0 || nfAdded.length > 0) {
             await db.replaceAllItems(items);
           }
           return;
@@ -1599,6 +1604,32 @@
     return (item && TVMAZE_SEASON_SCOPES[item.id]) || null;
   }
 
+  function mergeDigimonSeedIfMissing() {
+    const seed = window.DIGIMON_IMPORT_SEED;
+    if (!Array.isArray(seed) || seed.length === 0) return [];
+    const flagKey = "followseries_digimon_seed_v1";
+    try {
+      if (localStorage.getItem(flagKey) === "true") return [];
+      localStorage.setItem(flagKey, "true");
+    } catch (_) {
+      return [];
+    }
+    const existingIds = new Set(items.map((i) => i.id));
+    const existingTitles = new Set(items.map((i) => String(i.title || "").trim().toLowerCase()));
+    const now = new Date().toISOString();
+    const added = [];
+    seed.forEach((entry) => {
+      const key = String(entry.title || "").trim().toLowerCase();
+      if (existingIds.has(entry.id) || existingTitles.has(key)) return;
+      const copy = { ...entry, updatedAt: now };
+      items.push(copy);
+      existingIds.add(copy.id);
+      existingTitles.add(key);
+      added.push(copy);
+    });
+    return added;
+  }
+
   function mergeGundamSeedIfMissing() {
     const seed = window.GUNDAM_IMPORT_SEED;
     if (!Array.isArray(seed) || seed.length === 0) return [];
@@ -2522,6 +2553,16 @@
       showToast(e.target.checked ? "Auto-sync enabled." : "Auto-sync disabled.");
     });
 
+    // Watch Order hub back button
+    const btnWoBack = $("btnWoBackHub");
+    if (btnWoBack) {
+      btnWoBack.addEventListener("click", () => {
+        watchOrderFranchise = null;
+        renderWatchOrder();
+        window.scrollTo({ top: 0, behavior: "auto" });
+      });
+    }
+
     // Filters
     ["searchInput", "filterCategory", "filterStatus", "filterFranchise", "sortSelect"].forEach((id) => {
       $(id).addEventListener("input", renderCatalog);
@@ -2643,7 +2684,7 @@
   }
 
   // === WATCH ORDER GRAPH ===
-  let watchOrderFranchise = "gundam";
+  let watchOrderFranchise = null;
   let watchOrderPriority = "all";
 
   const WATCH_ORDER_DATA = {
@@ -2872,6 +2913,126 @@
           }]
         }
       ]
+    },
+    digimon: {
+      label: "Digimon",
+      subtitle: "Original Adventure timeline, Tamers, Frontier, Savers, Xros Wars & modern series",
+      universes: [
+        {
+          id: "adv",
+          era: "ADV",
+          title: "Original Adventure Timeline",
+          subtitle: "Start here · Tai, Matt, Davis & the classic Digital World saga",
+          isMain: true,
+          phases: [
+            {
+              label: "Main Adventure Path (1999–2023)",
+              chain: [
+                { id: "dm-mov-adv-1999", prio: "complementary" },
+                { id: "an-digimon-1", prio: "essential" },
+                { id: "dm-mov-our-war-game", prio: "essential" },
+                { id: "an-digimon-2", prio: "essential" },
+                { id: "dm-mov-diaboromon", prio: "complementary" },
+                { id: "an-digimon-8", prio: "essential" },
+                { id: "dm-mov-kizuna", prio: "essential" },
+                { id: "dm-mov-beginning", prio: "essential" }
+              ],
+              sideLabel: "Side movie (optional)",
+              sides: [
+                { id: "dm-mov-hurricane", prio: "optional" }
+              ]
+            }
+          ]
+        },
+        {
+          id: "tam",
+          era: "TAM",
+          title: "Digimon Tamers",
+          subtitle: "Independent continuity · Card-based Digi-Modifications",
+          phases: [{
+            label: "Viewing Path",
+            chain: [
+              { id: "an-digimon-3", prio: "essential" },
+              { id: "dm-mov-tamers-1", prio: "complementary" },
+              { id: "dm-mov-tamers-2", prio: "complementary" }
+            ]
+          }]
+        },
+        {
+          id: "frn",
+          era: "FRN",
+          title: "Digimon Frontier",
+          subtitle: "Independent continuity · Spirit Evolution",
+          phases: [{
+            label: "Viewing Path",
+            chain: [
+              { id: "an-digimon-4", prio: "essential" },
+              { id: "dm-mov-frontier", prio: "optional" }
+            ]
+          }]
+        },
+        {
+          id: "sav",
+          era: "SAV",
+          title: "Digimon Savers (Data Squad)",
+          subtitle: "Independent continuity · DATS organization",
+          phases: [{
+            label: "Viewing Path",
+            chain: [
+              { id: "an-digimon-5", prio: "essential" },
+              { id: "dm-mov-savers", prio: "optional" }
+            ]
+          }]
+        },
+        {
+          id: "xrs",
+          era: "XRS",
+          title: "Digimon Xros Wars (Fusion)",
+          subtitle: "Independent continuity · DigiXros & Young Hunters",
+          phases: [{
+            label: "Viewing Path",
+            chain: [
+              { id: "an-digimon-6", prio: "essential" },
+              { id: "an-digimon-7", prio: "essential" }
+            ]
+          }]
+        },
+        {
+          id: "app",
+          era: "APP",
+          title: "Digimon Universe: Appli Monsters",
+          subtitle: "Independent spin-off universe · Appmon",
+          phases: [{ label: "Main Series", chain: [{ id: "an-digimon-9", prio: "essential" }] }]
+        },
+        {
+          id: "rbt",
+          era: "RBT",
+          title: "Digimon Adventure: (2020 Reboot)",
+          subtitle: "Alternative retelling of the original Adventure cast",
+          phases: [{ label: "Main Series", chain: [{ id: "an-cr-digimon-2020", prio: "essential" }] }]
+        },
+        {
+          id: "gg",
+          era: "GG",
+          title: "Digimon Ghost Game",
+          subtitle: "Independent modern series · Hologram ghosts",
+          phases: [{ label: "Main Series", chain: [{ id: "dm-ghost-game", prio: "essential" }] }]
+        },
+        {
+          id: "bb",
+          era: "BB",
+          title: "Digimon Beatbreak",
+          subtitle: "Latest Digimon TV series",
+          phases: [{ label: "Main Series", chain: [{ id: "an-cr-digimon-beatbreak", prio: "essential" }] }]
+        },
+        {
+          id: "xev",
+          era: "XEV",
+          title: "Digital Monster X-Evolution",
+          subtitle: "Standalone CGI feature film (X-Antibody)",
+          phases: [{ label: "Feature Film", chain: [{ id: "dm-mov-x-evolution", prio: "optional" }] }]
+        }
+      ]
     }
   };
 
@@ -2929,19 +3090,77 @@
   }
 
   function renderWatchOrder() {
-    const tabsEl = $("woFranchiseTabs");
+    const hubGrid = $("woHubGrid");
     const container = $("woUniversesContainer");
-    if (!tabsEl || !container) return;
-
-    const keys = Object.keys(WATCH_ORDER_DATA);
-    if (!WATCH_ORDER_DATA[watchOrderFranchise]) watchOrderFranchise = keys[0];
-
-    tabsEl.innerHTML = keys.map((k) =>
-      `<button class="wo-tab${k === watchOrderFranchise ? " active" : ""}" type="button" role="tab" data-wo-franchise="${k}">${escapeHtml(WATCH_ORDER_DATA[k].label)}</button>`
-    ).join("");
+    const backBtn = $("btnWoBackHub");
+    const filterActions = $("woFilterActions");
+    const legend = $("woLegend");
+    const heading = $("watchOrderHeading");
+    const subtitle = $("watchOrderSubtitle");
+    if (!hubGrid || !container) return;
 
     const itemById = new Map(items.map((i) => [i.id, i]));
+    const keys = Object.keys(WATCH_ORDER_DATA);
+
+    // HUB MODE: One card per franchise (Gundam, Digimon, ...)
+    if (!watchOrderFranchise || !WATCH_ORDER_DATA[watchOrderFranchise]) {
+      backBtn.hidden = true;
+      filterActions.hidden = true;
+      legend.hidden = true;
+      container.hidden = true;
+      hubGrid.hidden = false;
+      heading.textContent = "Watch Order";
+      subtitle.textContent = "Pick a franchise card to explore its universes, viewing order, and live completion progress.";
+
+      hubGrid.innerHTML = keys.map((k) => {
+        const f = WATCH_ORDER_DATA[k];
+        const allIds = [];
+        let art = "";
+        f.universes.forEach((u) => {
+          u.phases.forEach((p) => {
+            (p.chain || []).forEach((n) => allIds.push(n.id));
+            (p.sides || []).forEach((n) => allIds.push(n.id));
+          });
+        });
+        const uniqueIds = Array.from(new Set(allIds));
+        let doneCount = 0;
+        let presentCount = 0;
+        uniqueIds.forEach((id) => {
+          const it = itemById.get(id);
+          if (!it) return;
+          presentCount += 1;
+          if (!art) art = it.posterUrl || episodeGuideCache.get(it.id)?.posterUrl || "";
+          const m = computeMetrics(it);
+          if (it.status === "completed" || (m.total > 0 && m.watched >= m.total)) doneCount += 1;
+        });
+        const pct = presentCount > 0 ? (doneCount / presentCount) * 100 : 0;
+        const artStyle = art ? ` style="--card-art: url('${escapeHtml(art.replace(/'/g, "%27"))}')"` : "";
+        return `
+          <button class="wo-hub-card${art ? " has-art" : ""}" type="button" data-wo-franchise="${k}"${artStyle}>
+            <div class="wo-hub-top">
+              <h2 class="wo-hub-title">${escapeHtml(f.label)}</h2>
+              <span class="wo-era-pill">${f.universes.length} ${f.universes.length === 1 ? "universe" : "universes"}</span>
+            </div>
+            <div class="wo-hub-meta">${doneCount} / ${presentCount} titles completed (${Math.round(pct)}%)</div>
+            <div class="progress-track">
+              <div class="progress-fill ok" style="width:${pct.toFixed(1)}%"></div>
+            </div>
+            <span class="wo-hub-cta">${doneCount > 0 ? "Continue viewing path →" : "Open viewing path →"}</span>
+          </button>
+        `;
+      }).join("");
+      return;
+    }
+
+    // DETAIL MODE: Connected universes graph for selected franchise
     const data = WATCH_ORDER_DATA[watchOrderFranchise];
+    backBtn.hidden = false;
+    filterActions.hidden = false;
+    legend.hidden = false;
+    hubGrid.hidden = true;
+    container.hidden = false;
+    heading.textContent = `${data.label} — Watch Order`;
+    subtitle.textContent = data.subtitle || "Visual viewing paths by universe. Completed titles light up the path to what to watch next.";
 
     container.innerHTML = data.universes.map((u) => {
       const chainNodes = [];

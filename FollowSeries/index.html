@@ -348,10 +348,11 @@
       <section class="view" id="view-watchorder" aria-labelledby="watchOrderHeading">
         <div class="page-header">
           <div>
+            <button class="btn btn-ghost btn-sm" id="btnWoBackHub" type="button" hidden style="margin-bottom:8px">← All franchises</button>
             <h1 id="watchOrderHeading">Watch Order</h1>
-            <p class="page-subtitle">Visual viewing paths by universe. Completed titles light up the path to what to watch next.</p>
+            <p class="page-subtitle" id="watchOrderSubtitle">Pick a franchise card to explore its universes, viewing order, and live completion progress.</p>
           </div>
-          <div class="header-actions">
+          <div class="header-actions" id="woFilterActions" hidden>
             <div class="wo-filter-pills" role="group" aria-label="Priority filter">
               <button class="toggle-btn active" type="button" data-wo-priority="all">All</button>
               <button class="toggle-btn" type="button" data-wo-priority="essential">Essential</button>
@@ -360,17 +361,16 @@
           </div>
         </div>
 
-        <div class="wo-toolbar">
-          <div class="wo-franchise-tabs" id="woFranchiseTabs" role="tablist" aria-label="Franchises"></div>
-          <div class="wo-legend">
-            <span class="wo-leg-item"><span class="wo-leg-dot done"></span>Completed</span>
-            <span class="wo-leg-item"><span class="wo-leg-dot watching"></span>Watching</span>
-            <span class="wo-leg-item"><span class="wo-leg-dot next"></span>Start / Watch next</span>
-            <span class="wo-leg-item"><span class="wo-leg-dot pending"></span>Pending</span>
-          </div>
+        <div class="wo-hub-grid" id="woHubGrid"></div>
+
+        <div class="wo-legend" id="woLegend" hidden style="margin-bottom:16px">
+          <span class="wo-leg-item"><span class="wo-leg-dot done"></span>Completed</span>
+          <span class="wo-leg-item"><span class="wo-leg-dot watching"></span>Watching</span>
+          <span class="wo-leg-item"><span class="wo-leg-dot next"></span>Start / Watch next</span>
+          <span class="wo-leg-item"><span class="wo-leg-dot pending"></span>Pending</span>
         </div>
 
-        <div class="wo-universes" id="woUniversesContainer"></div>
+        <div class="wo-universes" id="woUniversesContainer" hidden></div>
       </section>
 
       <!-- VIEW: TITLE DETAIL PAGE -->
