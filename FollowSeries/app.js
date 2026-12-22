@@ -2039,7 +2039,9 @@
     document.addEventListener("change", (e) => {
       const toggle = e.target.closest("[data-ep-toggle-id]");
       if (toggle) {
-        toggleEpisodeWatched(Number(toggle.dataset.epToggleId), toggle.checked);
+        const rawId = toggle.dataset.epToggleId;
+        const parsedId = /^\d+$/.test(rawId) ? Number(rawId) : rawId;
+        toggleEpisodeWatched(parsedId, toggle.checked);
       }
     });
     window.addEventListener("hashchange", handleHashRoute);
@@ -2673,12 +2675,80 @@
     if (/^an-pk-\d+$/.test(item.id || "")) return 590;
     if (item.id === "an-pk-origin") return 5728;
     if (item.id === "an-pk-gen") return 21083;
+    if (item.id === "an-pk-mega") return null; // Uses Cinemeta (IMDb) tt3657074 fallback
 
     const cleanQuery = getCleanSearchQuery(item);
     const res = await fetch(`https://api.tvmaze.com/search/shows?q=${encodeURIComponent(cleanQuery)}`);
     if (!res.ok) throw new Error(`TVMaze HTTP ${res.status}`);
     const list = await res.json();
     return pickBestTvMazeShow(list, item, cleanQuery);
+  }
+
+  async function loadCinemetaSeriesGuide(item, imdbIdOverride = null) {
+    let imdbId = imdbIdOverride;
+    if (!imdbId) {
+      const q = item.id === "an-pk-mega" ? "Pokémon: Mega Evolution" : getCleanSearchQuery(item);
+      const sRes = await fetch(`https://v3-cinemeta.strem.io/catalog/series/top/search=${encodeURIComponent(q)}.json`);
+      if (!sRes.ok) return null;
+      const sJson = await sRes.json();
+      imdbId = sJson?.metas?.[0]?.id || null;
+    }
+    if (!imdbId) return null;
+    const dRes = await fetch(`https://v3-cinemeta.strem.io/meta/series/${encodeURIComponent(imdbId)}.json`);
+    if (!dRes.ok) return null;
+    const dJson = await dRes.json();
+    const meta = dJson?.meta;
+    if (!meta) return null;
+
+    const videos = Array.isArray(meta.videos) ? meta.videos : [];
+    const nowMs = Date.now();
+    const seasonsMap = new Map();
+    const airedOrdered = [];
+    let globalIdx = 0;
+
+    videos
+      .filter((v) => v.season >= 1)
+      .sort((a, b) => a.season - b.season || (a.episode || a.number || 0) - (b.episode || b.number || 0))
+      .forEach((v) => {
+        globalIdx += 1;
+        const epNum = v.episode || v.number || globalIdx;
+        const airTime = v.released ? Date.parse(v.released) : NaN;
+        const aired = Number.isNaN(airTime) ? true : airTime <= nowMs;
+        const parsedEp = {
+          id: v.id || `${imdbId}-${v.season}-${epNum}`,
+          season: v.season,
+          number: epNum,
+          globalNumber: globalIdx,
+          name: v.name || v.title || `Episode ${epNum}`,
+          summary: v.overview || v.description || "No description available.",
+          airdate: v.released ? String(v.released).slice(0, 10) : "",
+          runtime: item.minutesPerEpisode || null,
+          aired
+        };
+        if (!seasonsMap.has(v.season)) seasonsMap.set(v.season, []);
+        seasonsMap.get(v.season).push(parsedEp);
+        if (aired) airedOrdered.push(parsedEp);
+      });
+
+    const seasons = Array.from(seasonsMap.entries())
+      .sort((a, b) => a[0] - b[0])
+      .map(([num, episodes]) => ({ number: num, episodes }));
+
+    return {
+      source: "cinemeta",
+      imdbId,
+      posterUrl: meta.poster || item.posterUrl || "",
+      summary: meta.description || "",
+      seasons,
+      airedTotal: airedOrdered.length,
+      airedOrdered,
+      airStatus: String(meta.status || "").toLowerCase().includes("continuing") ? "airing" : "ended",
+      airYears: String(meta.releaseInfo || ""),
+      avgRuntime: item.minutesPerEpisode || null,
+      network: "IMDb",
+      genres: Array.isArray(meta.genres) ? meta.genres : [],
+      officialRating: meta.imdbRating ? parseFloat(meta.imdbRating) : null
+    };
   }
 
   async function loadEpisodeGuide(id, { force = false } = {}) {
@@ -2720,7 +2790,42 @@
     try {
       const showId = await resolveTvMazeIdForItem(item, { ignoreSaved: force });
       if (!showId) {
-        setDetailGuideStatus("No episode guide found on TVMaze for this title.", true);
+        // Fallback to Cinemeta (IMDb) series catalog!
+        const cmGuide = await loadCinemetaSeriesGuide(item, item.id === "an-pk-mega" ? "tt3657074" : null);
+        if (cmGuide) {
+          episodeGuideCache.set(id, cmGuide);
+          if (useIndexedDB && window.FollowSeriesDB) {
+            window.FollowSeriesDB.putGuide(id, cmGuide).catch(() => {});
+          }
+          item.externalSource = "cinemeta";
+          item.externalId = cmGuide.imdbId;
+          if (cmGuide.posterUrl) item.posterUrl = cmGuide.posterUrl;
+          if (cmGuide.summary) item.summary = cmGuide.summary;
+          if (cmGuide.genres?.length) item.genres = cmGuide.genres;
+          if (cmGuide.officialRating != null) item.officialRating = cmGuide.officialRating;
+          if (cmGuide.airYears) item.airYears = cmGuide.airYears;
+          if (cmGuide.airStatus) item.airStatus = cmGuide.airStatus;
+          if (cmGuide.airedTotal > 0) {
+            item.totalEpisodes = cmGuide.airedTotal;
+            item.seasons = cmGuide.seasons.length;
+            item.seasonEpisodes = cmGuide.seasons.map((s) => s.episodes.filter((e) => e.aired).length);
+          }
+          if (!Array.isArray(item.watchedEpIds)) {
+            const preCount = Math.min(cmGuide.airedOrdered.length, Math.max(0, Number(item.watchedEpisodes) || 0));
+            item.watchedEpIds = cmGuide.airedOrdered.slice(0, preCount).map((e) => e.id);
+          }
+          item.lastSyncedAt = new Date().toISOString();
+          item.updatedAt = new Date().toISOString();
+          saveItems("Guide synced");
+          syncItemToCloud(item);
+          setDetailGuideStatus("");
+          if (detailItemId === id) {
+            ensureDefaultSeason(id);
+            renderDetailView();
+          }
+          return;
+        }
+        setDetailGuideStatus("No episode guide found on TVMaze or IMDb for this title.", true);
         return;
       }
 
