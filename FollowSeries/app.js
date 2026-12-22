@@ -1802,15 +1802,22 @@
       }
     });
 
-    // Add title buttons open the online discovery searcher
+    // Add title buttons open the online discovery searcher (live search as you type)
     $("btnAddTitle").addEventListener("click", openAddModal);
     $("btnAddTitleMobile").addEventListener("click", openAddModal);
     $("btnCloseAddModal").addEventListener("click", closeAddModal);
     $("addModalBackdrop").addEventListener("click", closeAddModal);
     $("btnRunAddSearch").addEventListener("click", runAddSearch);
+    $("addSearchFilter").addEventListener("change", () => {
+      if (($("addSearchInput").value || "").trim().length >= 2) runAddSearch();
+    });
+    $("addSearchInput").addEventListener("input", () => {
+      scheduleLiveAddSearch();
+    });
     $("addSearchInput").addEventListener("keydown", (e) => {
       if (e.key === "Enter") {
         e.preventDefault();
+        if (addSearchDebounceTimer) clearTimeout(addSearchDebounceTimer);
         runAddSearch();
       }
     });
@@ -2022,13 +2029,32 @@
 
   // === ONLINE DISCOVERY MODAL (Add Title) ===
   let lastAddSearchResults = [];
+  let addSearchDebounceTimer = null;
+  let addSearchRequestSeq = 0;
+
+  function scheduleLiveAddSearch() {
+    if (addSearchDebounceTimer) clearTimeout(addSearchDebounceTimer);
+    const q = ($("addSearchInput").value || "").trim();
+    if (q.length < 2) {
+      addSearchRequestSeq += 1;
+      $("addSearchResults").innerHTML = "";
+      $("addSearchStatus").classList.remove("error");
+      $("addSearchStatus").textContent = q.length === 0
+        ? "Start typing to search TV series and anime in real time."
+        : "Type at least 2 characters...";
+      return;
+    }
+    addSearchDebounceTimer = setTimeout(() => {
+      runAddSearch();
+    }, 320);
+  }
 
   function openAddModal() {
     $("addModalBackdrop").hidden = false;
     $("addSearchModal").hidden = false;
     $("addSearchInput").value = "";
     $("addSearchResults").innerHTML = "";
-    $("addSearchStatus").textContent = "Type a title above and press Enter or Search.";
+    $("addSearchStatus").textContent = "Start typing to search TV series and anime in real time.";
     $("addSearchStatus").classList.remove("error");
     lastAddSearchResults = [];
     $("addSearchInput").focus();
@@ -2066,6 +2092,7 @@
       return;
     }
 
+    const reqId = ++addSearchRequestSeq;
     btn.disabled = true;
     btn.textContent = "Searching...";
     statusEl.classList.remove("error");
@@ -2156,6 +2183,7 @@
 
     try {
       const groups = await Promise.all(tasks);
+      if (reqId !== addSearchRequestSeq) return;
       const combined = groups.flat().filter((r) => {
         if (filter === "tv") return r.category === "tv";
         if (filter === "anime") return r.category === "anime";
@@ -2198,11 +2226,14 @@
         `;
       }).join("");
     } catch (err) {
+      if (reqId !== addSearchRequestSeq) return;
       statusEl.textContent = `Search error: ${err?.message || "network error"}.`;
       statusEl.classList.add("error");
     } finally {
-      btn.disabled = false;
-      btn.textContent = "Search";
+      if (reqId === addSearchRequestSeq) {
+        btn.disabled = false;
+        btn.textContent = "Search";
+      }
     }
   }
 
