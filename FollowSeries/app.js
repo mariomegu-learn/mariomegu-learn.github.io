@@ -2546,6 +2546,19 @@
       showToast(`Total updated to ${sum} episodes (${nums.length} seasons).`);
     });
 
+    // Back to top button
+    const btnBackToTop = $("btnBackToTop");
+    if (btnBackToTop) {
+      const updateBackToTop = () => {
+        btnBackToTop.hidden = (window.scrollY || document.documentElement.scrollTop || 0) < 360;
+      };
+      window.addEventListener("scroll", updateBackToTop, { passive: true });
+      btnBackToTop.addEventListener("click", () => {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      });
+      updateBackToTop();
+    }
+
     // Command Palette (Ctrl+K)
     $("btnOpenCmdPalette").addEventListener("click", openCmdPalette);
     $("cmdPaletteBackdrop").addEventListener("click", closeCmdPalette);
