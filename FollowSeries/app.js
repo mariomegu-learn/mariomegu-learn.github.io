@@ -294,7 +294,7 @@
     items = merged;
     if (applyCleanSeedTitles()) {
       items.forEach((it) => {
-        if (it.runtimeSource === "tvmaze" && it.updatedAt && !localNewer.includes(it)) {
+        if ((it.runtimeSource === "tvmaze" || /^an-pk-\d+$/.test(it.id || "")) && it.updatedAt && !localNewer.includes(it)) {
           localNewer.push(it);
         }
       });
@@ -345,6 +345,17 @@
     items.forEach((item) => {
       const seed = seedById.get(item.id);
       if (!seed) return;
+      // Fix Pokémon season entries (an-pk-01..an-pk-20) polluted with all 25 seasons / 1,220 eps from TVMaze 590
+      const pkFix = String(item.id || "").match(/^an-pk-(\d+)$/);
+      if (pkFix && (item.seasons > 1 || item.totalEpisodes > 200)) {
+        item.seasons = 1;
+        item.totalEpisodes = seed.totalEpisodes;
+        item.seasonEpisodes = [seed.totalEpisodes];
+        item.watchedEpisodes = Math.min(item.watchedEpisodes || seed.watchedEpisodes, seed.totalEpisodes);
+        item.updatedAt = new Date().toISOString();
+        episodeGuideCache.delete(item.id);
+        changed = true;
+      }
       // Migrate Pokémon 1..21 movies to official theatrical titles & runtimes
       if (/^mov-pk-\d+$/.test(item.id) && /^Pok[eé]mon\s+\d+$/i.test(item.title || "") && item.title !== seed.title) {
         if (!item.originalTitle) item.originalTitle = item.title;
@@ -1393,6 +1404,11 @@
     return Number.isFinite(avg) && avg > 0 ? toNetRuntime(avg, category) : null;
   }
 
+  function getPokemonSeasonNumber(item) {
+    const m = String(item?.id || "").match(/^an-pk-(\d+)$/);
+    return m ? parseInt(m[1], 10) : null;
+  }
+
   async function fetchItemUpdate(item) {
     if (!item.externalSource || !item.externalId) return null;
 
@@ -1400,11 +1416,17 @@
       const res = await fetch(`https://api.tvmaze.com/shows/${item.externalId}?embed=episodes`);
       if (!res.ok) throw new Error(`TVMaze HTTP ${res.status}`);
       const detail = await res.json();
-      const rawEps = detail._embedded?.episodes || [];
+      const allRawEps = detail._embedded?.episodes || [];
+      const pkSeason = getPokemonSeasonNumber(item);
+      const rawEps = pkSeason ? allRawEps.filter((ep) => ep.season === pkSeason) : allRawEps;
       const breakdown = computeTvMazeAiredBreakdown(rawEps);
       const airStatus = mapTvMazeStatus(detail.status);
-      const startYear = detail.premiered ? detail.premiered.slice(0, 4) : "";
-      const endYear = detail.ended ? detail.ended.slice(0, 4) : "";
+      const startYear = pkSeason && rawEps[0]?.airdate
+        ? rawEps[0].airdate.slice(0, 4)
+        : (detail.premiered ? detail.premiered.slice(0, 4) : "");
+      const endYear = pkSeason && rawEps[rawEps.length - 1]?.airdate
+        ? rawEps[rawEps.length - 1].airdate.slice(0, 4)
+        : (detail.ended ? detail.ended.slice(0, 4) : "");
       const officialRuntime = computeOfficialAvgRuntime(rawEps, detail.averageRuntime, detail.runtime, item.category);
       const posterUrl = detail.image?.medium || detail.image?.original || item.posterUrl || "";
       const network = detail.network?.name || detail.webChannel?.name || item.network || "";
@@ -1412,7 +1434,7 @@
       const officialRating = detail.rating?.average ?? item.officialRating ?? null;
       return {
         totalEpisodes: breakdown.total > 0 ? breakdown.total : item.totalEpisodes,
-        seasons: breakdown.seasons > 0 ? breakdown.seasons : item.seasons,
+        seasons: pkSeason ? 1 : (breakdown.seasons > 0 ? breakdown.seasons : item.seasons),
         seasonEpisodes: breakdown.seasonEpisodes.length > 0 ? breakdown.seasonEpisodes : item.seasonEpisodes,
         minutesPerEpisode: officialRuntime || item.minutesPerEpisode || null,
         runtimeSource: officialRuntime ? "tvmaze" : (item.runtimeSource || "manual"),
@@ -2818,7 +2840,12 @@
       return;
     }
 
-    const guideHasRichMeta = (g) => Boolean(g && (g.officialRating != null || g.network || (Array.isArray(g.genres) && g.genres.length > 0)));
+    const pkSeasonFilter = getPokemonSeasonNumber(item);
+    const guideMatchesSeason = (g) => {
+      if (!pkSeasonFilter) return true;
+      return Array.isArray(g?.seasons) && g.seasons.length === 1 && g.seasons[0].number === pkSeasonFilter;
+    };
+    const guideHasRichMeta = (g) => Boolean(g && guideMatchesSeason(g) && (g.officialRating != null || g.network || (Array.isArray(g.genres) && g.genres.length > 0)));
 
     if (!force && episodeGuideCache.has(id) && guideHasRichMeta(episodeGuideCache.get(id))) {
       setDetailGuideStatus("");
@@ -2892,7 +2919,8 @@
       const res = await fetch(`https://api.tvmaze.com/shows/${showId}?embed=episodes`);
       if (!res.ok) throw new Error(`TVMaze HTTP ${res.status}`);
       const detail = await res.json();
-      const rawEps = detail._embedded?.episodes || [];
+      const allRawEps = detail._embedded?.episodes || [];
+      const rawEps = pkSeasonFilter ? allRawEps.filter((ep) => ep.season === pkSeasonFilter) : allRawEps;
       const nowMs = Date.now();
 
       const seasonsMap = new Map();
@@ -2934,8 +2962,8 @@
         airedTotal: airedOrdered.length,
         airStatus: mapTvMazeStatus(detail.status),
         airYears: formatAirYears(
-          detail.premiered ? detail.premiered.slice(0, 4) : "",
-          detail.ended ? detail.ended.slice(0, 4) : "",
+          pkSeasonFilter && rawEps[0]?.airdate ? rawEps[0].airdate.slice(0, 4) : (detail.premiered ? detail.premiered.slice(0, 4) : ""),
+          pkSeasonFilter && rawEps[rawEps.length - 1]?.airdate ? rawEps[rawEps.length - 1].airdate.slice(0, 4) : (detail.ended ? detail.ended.slice(0, 4) : ""),
           mapTvMazeStatus(detail.status)
         ),
         avgRuntime: computeOfficialAvgRuntime(rawEps, detail.averageRuntime, detail.runtime, item.category),
