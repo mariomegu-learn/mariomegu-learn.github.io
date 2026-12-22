@@ -64,18 +64,6 @@
           <span>Franchises</span>
         </button>
 
-        <button class="nav-item" data-view="watchorder" type="button">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="5" cy="6" r="2.5"></circle>
-            <circle cx="19" cy="6" r="2.5"></circle>
-            <circle cx="12" cy="18" r="2.5"></circle>
-            <path d="M7.5 6h9"></path>
-            <path d="M6.8 7.8l3.7 8.1"></path>
-            <path d="M17.2 7.8l-3.7 8.1"></path>
-          </svg>
-          <span>Watch Order</span>
-        </button>
-
         <button class="nav-item" data-view="data" type="button">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <ellipse cx="12" cy="5" rx="9" ry="3"></ellipse>
@@ -342,35 +330,6 @@
           </div>
         </div>
         <div class="franchise-grid" id="franchiseFullGrid"></div>
-      </section>
-
-      <!-- VIEW: WATCH ORDER -->
-      <section class="view" id="view-watchorder" aria-labelledby="watchOrderHeading">
-        <div class="page-header">
-          <div>
-            <button class="btn btn-ghost btn-sm" id="btnWoBackHub" type="button" hidden style="margin-bottom:8px">← All franchises</button>
-            <h1 id="watchOrderHeading">Watch Order</h1>
-            <p class="page-subtitle" id="watchOrderSubtitle">Pick a franchise card to explore its universes, viewing order, and live completion progress.</p>
-          </div>
-          <div class="header-actions" id="woFilterActions" hidden>
-            <div class="wo-filter-pills" role="group" aria-label="Priority filter">
-              <button class="toggle-btn active" type="button" data-wo-priority="all">All</button>
-              <button class="toggle-btn" type="button" data-wo-priority="essential">Essential</button>
-              <button class="toggle-btn" type="button" data-wo-priority="comp">Core + Side</button>
-            </div>
-          </div>
-        </div>
-
-        <div class="wo-hub-grid" id="woHubGrid"></div>
-
-        <div class="wo-legend" id="woLegend" hidden style="margin-bottom:16px">
-          <span class="wo-leg-item"><span class="wo-leg-dot done"></span>Completed</span>
-          <span class="wo-leg-item"><span class="wo-leg-dot watching"></span>Watching</span>
-          <span class="wo-leg-item"><span class="wo-leg-dot next"></span>Start / Watch next</span>
-          <span class="wo-leg-item"><span class="wo-leg-dot pending"></span>Pending</span>
-        </div>
-
-        <div class="wo-universes" id="woUniversesContainer" hidden></div>
       </section>
 
       <!-- VIEW: TITLE DETAIL PAGE -->
