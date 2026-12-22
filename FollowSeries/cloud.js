@@ -7,6 +7,16 @@
   "use strict";
 
   const CONFIG_KEY = "followseries_firebase_config";
+  // Public Firebase Web App config (safe in client code; access is enforced by Firestore Security Rules)
+  const DEFAULT_CONFIG = {
+    apiKey: "AIzaSyDBZsHjEmBuRPE1q1W1apXsApXCW6H0tqU",
+    authDomain: "tv-movies-c3ebd.firebaseapp.com",
+    projectId: "tv-movies-c3ebd",
+    storageBucket: "tv-movies-c3ebd.firebasestorage.app",
+    messagingSenderId: "418918479018",
+    appId: "1:418918479018:web:d70bf67bcaa92a36bd4cd3",
+    measurementId: "G-YKGEHVLZWV"
+  };
   const SDK_VERSION = "10.12.5";
   const SDK_URLS = [
     `https://www.gstatic.com/firebasejs/${SDK_VERSION}/firebase-app-compat.js`,
@@ -25,12 +35,16 @@
   function getSavedConfig() {
     try {
       const raw = localStorage.getItem(CONFIG_KEY);
-      if (!raw) return null;
-      const parsed = JSON.parse(raw);
-      return parsed && parsed.apiKey && parsed.projectId ? parsed : null;
-    } catch (_) {
-      return null;
-    }
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.apiKey && parsed.projectId) return parsed;
+      }
+    } catch (_) {}
+    return DEFAULT_CONFIG;
+  }
+
+  function isHttpOrigin() {
+    return /^https?:$/i.test(window.location.protocol);
   }
 
   function saveConfig(rawText) {
@@ -239,6 +253,7 @@
   }
 
   window.FollowSeriesCloud = {
+    isHttpOrigin,
     getSavedConfig,
     saveConfig,
     clearConfig,

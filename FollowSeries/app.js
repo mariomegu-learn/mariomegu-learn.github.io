@@ -98,6 +98,7 @@
   }
 
   let cloudAutoSeeded = false;
+  let authGateDismissed = false;
 
   function syncItemToCloud(item) {
     if (window.FollowSeriesCloud && window.FollowSeriesCloud.isConnected() && item) {
@@ -137,6 +138,14 @@
     const input = $("firebaseConfigInput");
     if (input && cfg && !input.value) {
       input.value = JSON.stringify(cfg, null, 2);
+    }
+
+    const gate = $("authGate");
+    if (gate && window.FollowSeriesCloud?.isHttpOrigin()) {
+      const shouldShowGate = state === "signed-out" && !user && !authGateDismissed;
+      gate.hidden = !shouldShowGate;
+    } else if (gate) {
+      gate.hidden = true;
     }
   }
 
@@ -1650,8 +1659,31 @@
       }
     });
     $("btnCloudSignOut").addEventListener("click", async () => {
+      authGateDismissed = false;
       await window.FollowSeriesCloud.signOut();
       showToast("Signed out. Switched to local mode.");
+    });
+    $("btnAuthGateGoogle").addEventListener("click", async () => {
+      const errEl = $("authGateError");
+      const btn = $("btnAuthGateGoogle");
+      errEl.hidden = true;
+      btn.disabled = true;
+      btn.textContent = "Opening Google Sign-In...";
+      try {
+        await window.FollowSeriesCloud.signInWithGoogle();
+        $("authGate").hidden = true;
+        showToast("Signed in. Loading live database...");
+      } catch (err) {
+        errEl.textContent = err?.message || "Sign-in cancelled.";
+        errEl.hidden = false;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Sign in with Google";
+      }
+    });
+    $("btnAuthGateOffline").addEventListener("click", () => {
+      authGateDismissed = true;
+      $("authGate").hidden = true;
     });
     $("btnClearFirebaseConfig").addEventListener("click", async () => {
       if (!confirm("Disconnect Firebase from this browser? Your local data stays safe.")) return;

@@ -1919,6 +1919,61 @@ button, input, select, textarea {
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
 }
 
+/* Startup Auth Gate */
+.auth-gate {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: rgba(10, 13, 18, 0.92);
+  backdrop-filter: blur(8px);
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+
+.auth-card {
+  width: min(380px, 100%);
+  padding: 32px 28px;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 14px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+}
+
+.auth-mark {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+}
+
+.auth-card h1 {
+  font-size: 24px;
+  font-weight: 700;
+}
+
+.auth-sub {
+  font-size: 13.5px;
+  color: var(--text-muted);
+  line-height: 1.5;
+  margin-bottom: 4px;
+}
+
+.auth-error {
+  font-size: 12.5px;
+  color: #fca5a5;
+}
+
+.auth-skip {
+  font-size: 12.5px;
+  color: var(--text-subtle);
+  margin-top: 2px;
+}
+
 /* Responsive */
 @media (max-width: 980px) {
   .hero-ledger {

@@ -617,6 +617,23 @@ service cloud.firestore {
   <!-- Toast Container -->
   <div class="toast-region" id="toastRegion" aria-live="polite" aria-atomic="true"></div>
 
+  <!-- Startup Google Sign-In Gate (shown only when signed out on http/https) -->
+  <div class="auth-gate" id="authGate" hidden role="dialog" aria-modal="true" aria-labelledby="authGateTitle">
+    <div class="auth-card">
+      <div class="brand-mark auth-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="2" y="4" width="20" height="16" rx="2.5"></rect>
+          <path d="M10 9l5 3-5 3V9z" fill="currentColor" stroke="none"></path>
+        </svg>
+      </div>
+      <h1 id="authGateTitle">FollowSeries</h1>
+      <p class="auth-sub">Sign in with Google to load your library from Firestore and sync every change in real time.</p>
+      <button class="btn btn-primary btn-block" id="btnAuthGateGoogle" type="button">Sign in with Google</button>
+      <p class="auth-error" id="authGateError" hidden></p>
+      <button class="link-btn auth-skip" id="btnAuthGateOffline" type="button">Continue offline</button>
+    </div>
+  </div>
+
   <script src="data.js"></script>
   <script src="db.js"></script>
   <script src="cloud.js"></script>
