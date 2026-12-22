@@ -2562,9 +2562,47 @@
       showToast(`Total updated to ${sum} episodes (${nums.length} seasons).`);
     });
 
+    // Command Palette (Ctrl+K)
+    $("btnOpenCmdPalette").addEventListener("click", openCmdPalette);
+    $("cmdPaletteBackdrop").addEventListener("click", closeCmdPalette);
+    $("cmdPaletteInput").addEventListener("input", () => {
+      cmdPaletteActiveIdx = 0;
+      renderCmdPalette();
+    });
+    $("cmdPaletteInput").addEventListener("keydown", (e) => {
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        if (cmdPaletteEntries.length > 0) {
+          cmdPaletteActiveIdx = (cmdPaletteActiveIdx + 1) % cmdPaletteEntries.length;
+          updateCmdPaletteActive();
+        }
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        if (cmdPaletteEntries.length > 0) {
+          cmdPaletteActiveIdx = (cmdPaletteActiveIdx - 1 + cmdPaletteEntries.length) % cmdPaletteEntries.length;
+          updateCmdPaletteActive();
+        }
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        if (cmdPaletteEntries[cmdPaletteActiveIdx]) runCmdPaletteItem(cmdPaletteActiveIdx);
+      }
+    });
+    $("cmdPaletteList").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-cmd-idx]");
+      if (btn) runCmdPaletteItem(Number(btn.dataset.cmdIdx));
+    });
+
     // Keyboard shortcuts
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && !$("addSearchModal").hidden) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        if ($("cmdPalette").hidden) openCmdPalette();
+        else closeCmdPalette();
+        return;
+      }
+      if (e.key === "Escape" && !$("cmdPalette").hidden) {
+        closeCmdPalette();
+      } else if (e.key === "Escape" && !$("addSearchModal").hidden) {
         closeAddModal();
       } else if (e.key === "Escape" && !$("editorDrawer").hidden) {
         closeDrawer();
@@ -2584,6 +2622,158 @@
       setTimeout(() => syncAllLinked({ onlyDue: true, silent: true }), 800);
     }
     setTimeout(() => autoBackfillMissingPosters(), 1600);
+  }
+
+  // === COMMAND PALETTE (Ctrl+K) ===
+  let cmdPaletteEntries = [];
+  let cmdPaletteActiveIdx = 0;
+
+  function openCmdPalette() {
+    closeAddModal();
+    closeDrawer();
+    $("cmdPaletteBackdrop").hidden = false;
+    $("cmdPalette").hidden = false;
+    const inp = $("cmdPaletteInput");
+    inp.value = "";
+    cmdPaletteActiveIdx = 0;
+    renderCmdPalette();
+    inp.focus();
+  }
+
+  function closeCmdPalette() {
+    const bp = $("cmdPaletteBackdrop");
+    const modal = $("cmdPalette");
+    if (bp) bp.hidden = true;
+    if (modal) modal.hidden = true;
+  }
+
+  function buildCmdPaletteEntries(rawQuery) {
+    const q = String(rawQuery || "").trim().toLowerCase();
+    const groups = [];
+
+    const actions = [
+      { id: "act-add", title: "Add title online", sub: "Search TVMaze, AniList & IMDb", icon: "+", run: () => openAddModal() },
+      { id: "act-sync", title: "Sync status & runtime", sub: "Update linked titles from APIs", icon: "↻", run: () => syncAllMetadataLibrary() },
+      { id: "nav-dash", title: "Go to Overview", sub: "Stats and watch progress", icon: "⌂", run: () => switchView("dashboard") },
+      { id: "nav-lib", title: "Go to Library", sub: "Browse all titles", icon: "▤", run: () => switchView("catalog") },
+      { id: "nav-queue", title: "Go to Up next", sub: "In-progress and pending queue", icon: "▶", run: () => switchView("queue") },
+      { id: "nav-fran", title: "Go to Franchises", sub: "Browse grouped sagas", icon: "◈", run: () => switchView("franchises") },
+      { id: "nav-data", title: "Go to Data", sub: "Export, import & sync settings", icon: "⚙", run: () => switchView("data") },
+      { id: "cat-anime", title: "Filter: Anime", sub: "Show anime in Library", icon: "A", run: () => { $("searchInput").value = ""; $("filterCategory").value = "anime"; $("filterStatus").value = "all"; $("filterFranchise").value = "all"; switchView("catalog"); } },
+      { id: "cat-tv", title: "Filter: TV Series", sub: "Show TV series in Library", icon: "T", run: () => { $("searchInput").value = ""; $("filterCategory").value = "tv"; $("filterStatus").value = "all"; $("filterFranchise").value = "all"; switchView("catalog"); } },
+      { id: "cat-doc", title: "Filter: Documentaries", sub: "Show documentaries in Library", icon: "D", run: () => { $("searchInput").value = ""; $("filterCategory").value = "doc"; $("filterStatus").value = "all"; $("filterFranchise").value = "all"; switchView("catalog"); } },
+      { id: "cat-movie", title: "Filter: Movies", sub: "Show movies in Library", icon: "M", run: () => { $("searchInput").value = ""; $("filterCategory").value = "movie"; $("filterStatus").value = "all"; $("filterFranchise").value = "all"; switchView("catalog"); } }
+    ];
+
+    const matchedActions = q
+      ? actions.filter((a) => `${a.title} ${a.sub}`.toLowerCase().includes(q))
+      : actions.slice(0, 7);
+
+    // Titles
+    const titleMatches = items
+      .filter((it) => {
+        if (!q) return false;
+        const hay = `${it.title} ${it.originalTitle || ""} ${it.franchise || ""} ${it.notes || ""}`.toLowerCase();
+        return hay.includes(q);
+      })
+      .sort((a, b) => {
+        const aExact = String(a.title || "").toLowerCase().startsWith(q) ? 0 : 1;
+        const bExact = String(b.title || "").toLowerCase().startsWith(q) ? 0 : 1;
+        if (aExact !== bExact) return aExact - bExact;
+        return String(a.title || "").localeCompare(String(b.title || ""));
+      })
+      .slice(0, 12)
+      .map((it) => {
+        const m = computeMetrics(it);
+        const subParts = [CAT_LABELS[it.category] || it.category, STATUS_LABELS[it.status] || it.status];
+        if (it.franchise) subParts.push(it.franchise);
+        if (it.category !== "movie") subParts.push(`${m.watched}/${m.total} eps`);
+        return {
+          title: it.title,
+          sub: subParts.join(" · "),
+          posterUrl: it.posterUrl || episodeGuideCache.get(it.id)?.posterUrl || "",
+          badge: it.category,
+          icon: (it.title || "?").slice(0, 1).toUpperCase(),
+          run: () => openDetailPage(it.id)
+        };
+      });
+
+    // Franchises
+    const franchises = getFranchises()
+      .filter((f) => q && f.name.toLowerCase().includes(q))
+      .slice(0, 6)
+      .map((f) => ({
+        title: f.name,
+        sub: `Franchise · ${f.completed}/${f.total} completed · ${fmtHours(f.watchedMin)}`,
+        icon: "◈",
+        run: () => {
+          populateFranchiseFilters();
+          $("searchInput").value = "";
+          $("filterFranchise").value = f.name;
+          $("filterCategory").value = "all";
+          $("filterStatus").value = "all";
+          switchView("catalog");
+        }
+      }));
+
+    if (titleMatches.length > 0) groups.push({ label: "Titles", items: titleMatches });
+    if (franchises.length > 0) groups.push({ label: "Franchises", items: franchises });
+    if (matchedActions.length > 0) groups.push({ label: q ? "Actions" : "Quick actions", items: matchedActions });
+    return groups;
+  }
+
+  function renderCmdPalette() {
+    const q = $("cmdPaletteInput").value;
+    const groups = buildCmdPaletteEntries(q);
+    cmdPaletteEntries = [];
+    const listEl = $("cmdPaletteList");
+
+    if (groups.length === 0) {
+      listEl.innerHTML = `<div class="cmd-empty">No matches for "${escapeHtml(q.trim())}".</div>`;
+      return;
+    }
+
+    let idx = 0;
+    listEl.innerHTML = groups.map((g) => {
+      const rows = g.items.map((entry) => {
+        const cur = idx++;
+        cmdPaletteEntries.push(entry);
+        const media = entry.posterUrl
+          ? `<img class="cmd-item-thumb" src="${escapeHtml(entry.posterUrl)}" alt="">`
+          : `<span class="cmd-item-icon">${escapeHtml(entry.icon || "•")}</span>`;
+        const badgeHtml = entry.badge
+          ? `<span class="badge ${entry.badge}">${CAT_LABELS[entry.badge] || entry.badge}</span>`
+          : "";
+        return `
+          <button class="cmd-item${cur === cmdPaletteActiveIdx ? " active" : ""}" type="button" role="option" data-cmd-idx="${cur}">
+            ${media}
+            <div class="cmd-item-main">
+              <div class="cmd-item-title">${escapeHtml(entry.title)}</div>
+              <div class="cmd-item-sub">${escapeHtml(entry.sub)}</div>
+            </div>
+            ${badgeHtml}
+          </button>
+        `;
+      }).join("");
+      return `<div class="cmd-group-label">${escapeHtml(g.label)}</div>${rows}`;
+    }).join("");
+  }
+
+  function updateCmdPaletteActive() {
+    const listEl = $("cmdPaletteList");
+    const buttons = listEl.querySelectorAll("[data-cmd-idx]");
+    buttons.forEach((b) => {
+      const isActive = Number(b.dataset.cmdIdx) === cmdPaletteActiveIdx;
+      b.classList.toggle("active", isActive);
+      if (isActive) b.scrollIntoView({ block: "nearest" });
+    });
+  }
+
+  function runCmdPaletteItem(index) {
+    const entry = cmdPaletteEntries[index];
+    if (!entry) return;
+    closeCmdPalette();
+    entry.run();
   }
 
   // === ONLINE DISCOVERY MODAL (Add Title) ===
