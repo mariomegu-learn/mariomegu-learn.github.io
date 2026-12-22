@@ -294,6 +294,14 @@
     items.forEach((item) => {
       const seed = seedById.get(item.id);
       if (!seed) return;
+      // Migrate Pokémon 1..21 movies to official theatrical titles & runtimes
+      if (/^mov-pk-\d+$/.test(item.id) && /^Pok[eé]mon\s+\d+$/i.test(item.title || "") && item.title !== seed.title) {
+        if (!item.originalTitle) item.originalTitle = item.title;
+        item.title = seed.title;
+        item.minutesPerEpisode = seed.minutesPerEpisode;
+        item.updatedAt = new Date().toISOString();
+        changed = true;
+      }
       // Only migrate if the item still has an old numbered Excel prefix
       if (/^(Marvel|DC)\s+[\d.]+\s*:|^(Dragon Ball|Digimon|Slayers)\s+0?\d+\s|^Pokémon\s+\d+/.test(item.title || "") && item.title !== seed.title) {
         if (!item.originalTitle) item.originalTitle = item.title;
