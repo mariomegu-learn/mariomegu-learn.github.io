@@ -1044,10 +1044,11 @@
   }
 
   // Franchises view
+  let franchiseFilterMode = "all";
+
   function renderFranchises() {
       syncCtx();
-    const franchises = getFranchises();
-    $("franchiseFullGrid").innerHTML = franchises.map((f) => {
+    const allFranchises = getFranchises().map((f) => {
       const totalWatchedEps = f.items.reduce((acc, it) => acc + computeMetrics(it).watched, 0);
       const totalAllEps = f.items.reduce((acc, it) => acc + computeMetrics(it).total, 0);
       const totalTimeMin = f.watchedMin + f.remainingMin;
@@ -1055,6 +1056,74 @@
         ? (f.watchedMin / totalTimeMin) * 100
         : (totalAllEps > 0 ? (totalWatchedEps / totalAllEps) * 100 : 0);
       const isDone = f.completed === f.total && f.total > 0;
+      const isPending = totalWatchedEps === 0 && f.completed === 0;
+      const catCounts = { tv: 0, anime: 0, movie: 0, doc: 0 };
+      f.items.forEach((it) => { if (catCounts[it.category] != null) catCounts[it.category] += 1; });
+      const nextCandidate = f.items
+        .filter((it) => {
+          const m = computeMetrics(it);
+          return m.remaining > 0;
+        })
+        .sort((a, b) => {
+          const ma = computeMetrics(a);
+          const mb = computeMetrics(b);
+          if ((ma.watched > 0) !== (mb.watched > 0)) return ma.watched > 0 ? -1 : 1;
+          return a.title.localeCompare(b.title, "en");
+        })[0] || null;
+      return { ...f, pct, isDone, isPending, catCounts, nextCandidate };
+    });
+
+    // Summary line across all franchises
+    const summaryEl = $("franchisesSummaryLine");
+    if (summaryEl) {
+      const doneCount = allFranchises.filter((f) => f.isDone).length;
+      const activeCount = allFranchises.filter((f) => !f.isDone && !f.isPending).length;
+      const totalRemMin = allFranchises.reduce((acc, f) => acc + f.remainingMin, 0);
+      summaryEl.textContent = `${fmtNum(allFranchises.length)} franchises · ${fmtNum(doneCount)} completed · ${fmtNum(activeCount)} in progress · ${fmtHours(totalRemMin)} left`;
+    }
+
+    const q = ($("franchiseSearchInput")?.value || "").trim().toLowerCase();
+    const sortBy = $("franchiseSortSelect")?.value || "hours-desc";
+
+    const filtered = allFranchises.filter((f) => {
+      if (franchiseFilterMode === "in-progress" && (f.isDone || f.isPending)) return false;
+      if (franchiseFilterMode === "completed" && !f.isDone) return false;
+      if (franchiseFilterMode === "pending" && !f.isPending) return false;
+      if (franchiseFilterMode === "multi" && f.total < 2) return false;
+      if (q) {
+        const hitName = f.name.toLowerCase().includes(q);
+        const hitTitle = f.items.some((it) => String(it.title || "").toLowerCase().includes(q));
+        if (!hitName && !hitTitle) return false;
+      }
+      return true;
+    });
+
+    filtered.sort((a, b) => {
+      switch (sortBy) {
+        case "progress-desc":
+          return b.pct - a.pct || b.watchedMin - a.watchedMin;
+        case "remaining-desc":
+          return b.remainingMin - a.remainingMin || b.total - a.total;
+        case "titles-desc":
+          return b.total - a.total || b.watchedMin - a.watchedMin;
+        case "name-asc":
+          return a.name.localeCompare(b.name, "en");
+        case "hours-desc":
+        default:
+          return b.watchedMin - a.watchedMin || b.total - a.total;
+      }
+    });
+
+    const emptyEl = $("franchiseEmpty");
+    if (emptyEl) emptyEl.hidden = filtered.length > 0;
+    const gridEl = $("franchiseFullGrid");
+    if (!filtered.length) {
+      gridEl.innerHTML = "";
+      return;
+    }
+
+    const CAT_SHORT = { tv: "TV", anime: "Anime", movie: "Movies", doc: "Docs" };
+    gridEl.innerHTML = filtered.map((f) => {
       const sortedForArt = [...f.items].sort((a, b) => computeMetrics(b).watchedMin - computeMetrics(a).watchedMin);
       let art = "";
       for (const it of sortedForArt) {
@@ -1062,22 +1131,47 @@
         if (art) break;
       }
       const artStyle = art ? ` style="--card-art: url('${escapeHtml(art.replace(/'/g, "%27"))}')"` : "";
-      const previewTags = f.items.slice(0, 5).map((i) =>
-        `<button class="chip clickable" type="button" data-open-id="${escapeHtml(i.id)}">${escapeHtml(i.title)}</button>`
+      const breakdown = Object.entries(f.catCounts)
+        .filter(([, n]) => n > 0)
+        .map(([k, n]) => `${n} ${CAT_SHORT[k]}`)
+        .join(" · ");
+      const previewTags = f.items.slice(0, 3).map((i) =>
+        `<button class="chip clickable franchise-chip" type="button" data-open-id="${escapeHtml(i.id)}" title="${escapeHtml(i.title)}">${escapeHtml(i.title)}</button>`
       ).join("");
-      const more = f.items.length > 5
-        ? `<button class="chip clickable" type="button" data-filter-franchise="${escapeHtml(f.name)}">+${f.items.length - 5} more</button>`
+      const more = f.items.length > 3
+        ? `<button class="chip clickable" type="button" data-filter-franchise="${escapeHtml(f.name)}">+${f.items.length - 3} more</button>`
+        : "";
+      const subRight = f.isDone
+        ? `<span class="badge status-completed franchise-done-badge">Completed</span>`
+        : `${fmtHours(f.remainingMin)} left`;
+      const nextHtml = !f.isDone && f.nextCandidate
+        ? `<button class="franchise-next-link" type="button" data-open-id="${escapeHtml(f.nextCandidate.id)}" title="Open ${escapeHtml(f.nextCandidate.title)}">
+            <span>Next:</span> <strong>${escapeHtml(f.nextCandidate.title)}</strong>
+          </button>`
         : "";
       return `
         <article class="franchise-full-card clickable${art ? " has-art" : ""}" data-filter-franchise="${escapeHtml(f.name)}" role="button" tabindex="0"${artStyle}>
           <div class="franchise-head">
             <h2 class="franchise-name">${escapeHtml(f.name)}</h2>
-            <span class="franchise-hours">${fmtHours(f.watchedMin)}</span>
+            <div class="franchise-head-right">
+              <span class="franchise-hours-pill">${fmtHours(f.watchedMin)}</span>
+              <button class="franchise-edit-btn" type="button" data-rename-franchise="${escapeHtml(f.name)}" aria-label="Rename or merge ${escapeHtml(f.name)}" title="Rename or merge franchise">
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 20h9"></path>
+                  <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+                </svg>
+              </button>
+            </div>
           </div>
-          <div class="franchise-sub">${f.completed} of ${f.total} completed · ${fmtNum(pct, 0)}% · ${fmtHours(f.remainingMin)} left</div>
+          <div class="franchise-sub-row">
+            <span class="franchise-sub">${f.completed} of ${f.total} completed · ${fmtNum(f.pct, 0)}%</span>
+            <span class="franchise-sub-right">${subRight}</span>
+          </div>
+          <div class="franchise-breakdown">${escapeHtml(breakdown)}</div>
           <div class="progress-track">
-            <div class="progress-fill ${isDone ? "ok" : "anime"}" style="width:${pct.toFixed(1)}%"></div>
+            <div class="progress-fill ${f.isDone ? "ok" : "anime"}" style="width:${f.pct.toFixed(1)}%"></div>
           </div>
+          ${nextHtml}
           <div class="franchise-tags">${previewTags}${more}</div>
         </article>
       `;
@@ -1360,7 +1454,12 @@
         if (!bulkEditMode) selectedCatalogIds.clear();
         renderCatalog();
       },
-      isBulkEditMode() { return bulkEditMode; }
+      isBulkEditMode() { return bulkEditMode; },
+      setFranchiseFilterMode(mode) {
+        franchiseFilterMode = mode || "all";
+        renderFranchises();
+      },
+      getFranchiseFilterMode() { return franchiseFilterMode; }
     };
   };
 })();

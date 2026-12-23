@@ -893,6 +893,50 @@ button, input, select, textarea {
   background: var(--surface-raised);
 }
 
+/* Franchises Toolbar & Upgraded Cards */
+.franchise-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.franchise-search-wrap {
+  flex: 1 1 220px;
+  min-width: 180px;
+}
+
+.franchise-filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.filter-chip {
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 140ms var(--ease), border-color 140ms var(--ease), color 140ms var(--ease);
+}
+
+.filter-chip:hover {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.filter-chip.active {
+  background: rgba(37, 99, 235, 0.22);
+  border-color: rgba(59, 130, 246, 0.55);
+  color: #fff;
+}
+
 .franchise-full-card {
   position: relative;
   overflow: hidden;
@@ -902,7 +946,9 @@ button, input, select, textarea {
   border: 1px solid var(--border);
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 9px;
+  height: 100%;
+  box-sizing: border-box;
   transition: border-color 140ms var(--ease), background 140ms var(--ease);
 }
 
@@ -917,15 +963,26 @@ button, input, select, textarea {
 
 .franchise-head {
   display: flex;
-  align-items: baseline;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 10px;
+}
+
+.franchise-head-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
 }
 
 .franchise-name {
   font-family: var(--font-display);
   font-weight: 600;
   font-size: 15px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .franchise-hours {
@@ -934,16 +991,148 @@ button, input, select, textarea {
   color: var(--text-muted);
 }
 
+.franchise-hours-pill {
+  font-variant-numeric: tabular-nums;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #e2e8f0;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(8, 12, 22, 0.8);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  white-space: nowrap;
+}
+
+.franchise-edit-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  background: rgba(8, 12, 22, 0.72);
+  color: #cbd5e1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 140ms var(--ease), color 140ms var(--ease), border-color 140ms var(--ease);
+}
+
+.franchise-edit-btn:hover {
+  background: rgba(37, 99, 235, 0.28);
+  border-color: rgba(59, 130, 246, 0.55);
+  color: #fff;
+}
+
+.franchise-sub-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
 .franchise-sub {
   font-size: 12px;
+  color: var(--text-muted);
+  margin-top: 0;
+}
+
+.franchise-sub-right {
+  font-size: 11.5px;
   color: var(--text-subtle);
-  margin-top: 3px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.franchise-done-badge {
+  font-size: 11px;
+  padding: 2px 7px;
+}
+
+.franchise-breakdown {
+  font-size: 11px;
+  color: var(--text-subtle);
+  letter-spacing: 0.01em;
+}
+
+.franchise-next-link {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  padding: 5px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  background: rgba(8, 12, 22, 0.54);
+  color: var(--text-muted);
+  font-size: 11.5px;
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+  transition: border-color 140ms var(--ease), background 140ms var(--ease);
+}
+
+.franchise-next-link:hover {
+  border-color: rgba(59, 130, 246, 0.45);
+  background: rgba(30, 41, 59, 0.72);
+}
+
+.franchise-next-link strong {
+  color: #e2e8f0;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .franchise-tags {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+  margin-top: auto;
+  padding-top: 4px;
+}
+
+.franchise-chip {
+  max-width: 170px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: inline-block;
+}
+
+.rename-fran-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rename-fran-fields label {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-top: 4px;
+}
+
+.rename-fran-fields select,
+.rename-fran-fields input {
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: rgba(8, 12, 22, 0.75);
+  color: var(--text);
+  font-size: 13px;
+}
+
+@media (max-width: 860px) {
+  .franchise-search-wrap {
+    flex: 0 0 auto;
+    width: 100%;
+  }
+  .franchise-toolbar select {
+    width: 100%;
+  }
 }
 
 .chip {

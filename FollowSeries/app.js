@@ -2108,6 +2108,19 @@
         openDetailPage(targetId);
         return;
       }
+      const renameFranBtn = e.target.closest("[data-rename-franchise]");
+      if (renameFranBtn) {
+        e.stopPropagation();
+        openRenameFranchiseModal(renameFranBtn.dataset.renameFranchise);
+        return;
+      }
+      const franChip = e.target.closest("[data-fran-filter]");
+      if (franChip) {
+        document.querySelectorAll("[data-fran-filter]").forEach((b) => b.classList.remove("active"));
+        franChip.classList.add("active");
+        views.setFranchiseFilterMode(franChip.dataset.franFilter);
+        return;
+      }
       const movieToggleBtn = e.target.closest("#btnToggleMovieWatched");
       if (movieToggleBtn && detailItemId) {
         toggleMovieWatched();
@@ -2442,6 +2455,12 @@
         toggleEpisodeWatched(parsedId, toggle.checked);
       }
     });
+
+    // Franchises toolbar search & sort
+    const franSearch = $("franchiseSearchInput");
+    if (franSearch) franSearch.addEventListener("input", () => renderFranchises());
+    const franSort = $("franchiseSortSelect");
+    if (franSort) franSort.addEventListener("change", () => renderFranchises());
 
     // Library Bulk Actions
     const btnToggleBulkEdit = $("btnToggleBulkEdit");
@@ -3122,6 +3141,95 @@
     updateNavBadges();
     renderDetailView();
     showToast(isNowWatched ? `Marked "${item.title}" as watched.` : `Marked "${item.title}" as pending.`);
+  }
+
+  function openRenameFranchiseModal(sourceName) {
+    if (!sourceName) return;
+    const backdrop = $("renameFranchiseBackdrop");
+    const modal = $("renameFranchiseModal");
+    const msgEl = $("renameFranchiseMsg");
+    const sel = $("renameFranchiseTargetSelect");
+    const input = $("renameFranchiseNewInput");
+    const newLabel = $("renameFranchiseNewLabel");
+    const saveBtn = $("btnRenameFranchiseSave");
+    const cancelBtn = $("btnRenameFranchiseCancel");
+    if (!modal || !backdrop || !sel || !input || !saveBtn || !cancelBtn) return;
+
+    const affected = items.filter((i) => (i.franchise || "").trim() === sourceName);
+    msgEl.textContent = `Move ${affected.length} ${affected.length === 1 ? "title" : "titles"} from "${sourceName}" into an existing franchise or a new name.`;
+
+    const existingNames = getFranchises().map((f) => f.name).filter((n) => n !== sourceName);
+    sel.innerHTML = `<option value="__new__">+ New name below…</option>` +
+      existingNames.map((n) => `<option value="${escapeHtml(n)}">Merge into: ${escapeHtml(n)}</option>`).join("");
+    sel.value = "__new__";
+    input.value = sourceName;
+    input.hidden = false;
+    if (newLabel) newLabel.hidden = false;
+
+    const syncInputVis = () => {
+      const isNew = sel.value === "__new__";
+      input.hidden = !isNew;
+      if (newLabel) newLabel.hidden = !isNew;
+      if (isNew) input.focus();
+    };
+    sel.addEventListener("change", syncInputVis);
+
+    backdrop.hidden = false;
+    modal.hidden = false;
+    input.focus();
+    input.select();
+
+    const cleanup = () => {
+      backdrop.hidden = true;
+      modal.hidden = true;
+      sel.removeEventListener("change", syncInputVis);
+      saveBtn.removeEventListener("click", onSave);
+      cancelBtn.removeEventListener("click", cleanup);
+      backdrop.removeEventListener("click", cleanup);
+      document.removeEventListener("keydown", onKey);
+    };
+    const onSave = () => {
+      const targetName = sel.value === "__new__" ? input.value.trim() : sel.value.trim();
+      if (!targetName || targetName === sourceName) {
+        cleanup();
+        return;
+      }
+      const prevIds = affected.map((i) => ({ id: i.id, franchise: i.franchise || "" }));
+      const now = new Date().toISOString();
+      affected.forEach((i) => {
+        i.franchise = targetName;
+        i.updatedAt = now;
+      });
+      saveItems(`Moved ${affected.length} titles to "${targetName}"`);
+      populateFranchiseFilters();
+      renderCurrentView();
+      cleanup();
+      showToast(`Merged "${sourceName}" into "${targetName}" (${affected.length} titles).`, {
+        onUndo: () => {
+          prevIds.forEach(({ id, franchise }) => {
+            const it = items.find((x) => x.id === id);
+            if (it) {
+              it.franchise = franchise;
+              it.updatedAt = new Date().toISOString();
+            }
+          });
+          saveItems("Reverted");
+          populateFranchiseFilters();
+          renderCurrentView();
+        }
+      });
+    };
+    const onKey = (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        cleanup();
+      }
+    };
+
+    saveBtn.addEventListener("click", onSave);
+    cancelBtn.addEventListener("click", cleanup);
+    backdrop.addEventListener("click", cleanup);
+    document.addEventListener("keydown", onKey);
   }
 
   function showConfirmDialog({ title, message, previewTitles = [], confirmLabel = "Confirm", cancelLabel = "Cancel", variant = "primary" } = {}) {

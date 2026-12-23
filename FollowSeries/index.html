@@ -479,10 +479,39 @@
         <div class="page-header">
           <div>
             <h1 id="franchisesHeading">Franchises & universes</h1>
-            <p class="page-subtitle">Automatic grouping of shared universes across your watch history.</p>
+            <p class="page-subtitle" id="franchisesSummaryLine">Automatic grouping of shared universes across your watch history.</p>
           </div>
         </div>
+
+        <div class="franchise-toolbar">
+          <div class="search-wrap franchise-search-wrap">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"></circle>
+              <path d="M21 21l-4.35-4.35"></path>
+            </svg>
+            <input type="search" id="franchiseSearchInput" placeholder="Filter franchises..." autocomplete="off" spellcheck="false" aria-label="Filter franchises">
+          </div>
+          <div class="franchise-filter-chips" id="franchiseFilterChips" role="group" aria-label="Franchise filters">
+            <button class="filter-chip active" type="button" data-fran-filter="all">All</button>
+            <button class="filter-chip" type="button" data-fran-filter="in-progress">In progress</button>
+            <button class="filter-chip" type="button" data-fran-filter="completed">Completed</button>
+            <button class="filter-chip" type="button" data-fran-filter="pending">Pending</button>
+            <button class="filter-chip" type="button" data-fran-filter="multi">Universes (2+)</button>
+          </div>
+          <select id="franchiseSortSelect" aria-label="Sort franchises">
+            <option value="hours-desc">Most hours watched</option>
+            <option value="progress-desc">Highest progress %</option>
+            <option value="remaining-desc">Most hours left</option>
+            <option value="titles-desc">Most titles</option>
+            <option value="name-asc">Name (A–Z)</option>
+          </select>
+        </div>
+
         <div class="franchise-grid" id="franchiseFullGrid"></div>
+        <div class="empty-state" id="franchiseEmpty" hidden>
+          <h2>No matching franchises</h2>
+          <p>Try a different search term or filter.</p>
+        </div>
       </section>
 
       <!-- VIEW: TITLE DETAIL PAGE -->
@@ -962,6 +991,43 @@ service cloud.firestore {
     </div>
     <div class="add-modal-status" id="fixMatchStatus" hidden></div>
     <div class="add-modal-results" id="fixMatchResults"></div>
+  </div>
+
+  <!-- Rename / Merge Franchise Modal -->
+  <div class="modal-backdrop confirm-backdrop" id="renameFranchiseBackdrop" hidden></div>
+  <div class="confirm-modal" id="renameFranchiseModal" role="dialog" aria-modal="true" aria-labelledby="renameFranchiseTitle" hidden>
+    <div class="confirm-accent is-primary" aria-hidden="true"></div>
+    <div class="confirm-head">
+      <div class="confirm-icon is-primary" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 20h9"></path>
+          <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+        </svg>
+      </div>
+      <div class="confirm-head-text">
+        <div class="confirm-meta-row">
+          <span class="confirm-pill is-primary">Organize</span>
+          <span class="confirm-undo-note">Undo available</span>
+        </div>
+        <h2 id="renameFranchiseTitle">Rename or merge franchise</h2>
+        <p id="renameFranchiseMsg">Choose an existing franchise to merge into, or enter a new name.</p>
+      </div>
+    </div>
+    <div class="rename-fran-fields">
+      <label for="renameFranchiseTargetSelect">Merge into existing franchise</label>
+      <select id="renameFranchiseTargetSelect" aria-label="Merge into existing franchise">
+        <option value="__new__">+ New name below…</option>
+      </select>
+      <label for="renameFranchiseNewInput" id="renameFranchiseNewLabel">New franchise name</label>
+      <input type="text" id="renameFranchiseNewInput" placeholder="e.g. Marvel" autocomplete="off">
+    </div>
+    <div class="confirm-footer">
+      <span class="confirm-kbd-hint"><kbd class="cmd-kbd">Esc</kbd> to cancel</span>
+      <div class="confirm-actions">
+        <button class="btn btn-ghost btn-sm" id="btnRenameFranchiseCancel" type="button">Cancel</button>
+        <button class="btn btn-primary btn-sm" id="btnRenameFranchiseSave" type="button">Apply</button>
+      </div>
+    </div>
   </div>
 
   <!-- Custom Confirmation Modal (replaces browser confirm()) -->
