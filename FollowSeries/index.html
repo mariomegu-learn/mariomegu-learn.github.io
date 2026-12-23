@@ -932,8 +932,8 @@ service cloud.firestore {
   <!-- Toast Container -->
   <div class="toast-region" id="toastRegion" aria-live="polite" aria-atomic="true"></div>
 
-  <!-- Startup Google Sign-In Gate (shown only when signed out on http/https) -->
-  <div class="auth-gate" id="authGate" hidden role="dialog" aria-modal="true" aria-labelledby="authGateTitle">
+  <!-- Mandatory Google Sign-In Gate -->
+  <div class="auth-gate" id="authGate" role="dialog" aria-modal="true" aria-labelledby="authGateTitle">
     <div class="auth-card">
       <div class="auth-brand-row">
         <div class="brand-mark auth-mark" aria-hidden="true">
@@ -944,10 +944,9 @@ service cloud.firestore {
         </div>
         <h1 id="authGateTitle">Watchlog</h1>
       </div>
-      <p class="auth-sub">Sign in with Google to load your library from Firestore and sync every change in real time.</p>
+      <p class="auth-sub">Sign in with Google to access your Watchlog library and sync your progress.</p>
       <button class="btn btn-primary btn-block" id="btnAuthGateGoogle" type="button">Sign in with Google</button>
       <p class="auth-error" id="authGateError" hidden></p>
-      <button class="link-btn auth-skip" id="btnAuthGateOffline" type="button">Continue offline</button>
     </div>
   </div>
 

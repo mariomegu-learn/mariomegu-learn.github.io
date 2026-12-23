@@ -292,7 +292,6 @@
   }
 
   let cloudAutoSeeded = false;
-  let authGateDismissed = false;
   let syncDockTimer = null;
   let cancelBatchSyncRequested = false;
   let cloudQuotaExhausted = false;
@@ -415,11 +414,9 @@
     }
 
     const gate = $("authGate");
-    if (gate && window.FollowSeriesCloud?.isHttpOrigin()) {
-      const shouldShowGate = state === "signed-out" && !user && !authGateDismissed;
+    if (gate) {
+      const shouldShowGate = !user && state !== "connected";
       gate.hidden = !shouldShowGate;
-    } else if (gate) {
-      gate.hidden = true;
     }
   }
 
@@ -2325,9 +2322,9 @@
       });
     }
     $("btnCloudSignOut").addEventListener("click", async () => {
-      authGateDismissed = false;
       await window.FollowSeriesCloud.signOut();
-      showToast("Signed out. Switched to local mode.");
+      if ($("authGate")) $("authGate").hidden = false;
+      showToast("Signed out.");
     });
     $("btnAuthGateGoogle").addEventListener("click", async () => {
       const errEl = $("authGateError");
@@ -2346,10 +2343,6 @@
         btn.disabled = false;
         btn.textContent = "Sign in with Google";
       }
-    });
-    $("btnAuthGateOffline").addEventListener("click", () => {
-      authGateDismissed = true;
-      $("authGate").hidden = true;
     });
     $("btnClearFirebaseConfig").addEventListener("click", async () => {
       if (!confirm("Disconnect Firebase from this browser? Your local data stays safe.")) return;
