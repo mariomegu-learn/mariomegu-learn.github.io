@@ -3240,7 +3240,7 @@
     if (!card) return;
     if (window.matchMedia && !window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
 
-    const imgEl = $("nfHoverImg");
+    const imgSlot = $("nfHoverImgSlot");
     const ratingEl = $("nfHoverRating");
     const fillEl = $("nfHoverProgressFill");
     const titleEl = $("nfHoverTitle");
@@ -3284,16 +3284,10 @@
 
       activeId = item.id;
       titleEl.textContent = item.title || "";
-      if (hdArt) {
-        imgEl.hidden = false;
-        imgEl.src = hdArt;
-        imgEl.onerror = () => {
-          if (rawArt && imgEl.src !== rawArt) imgEl.src = rawArt;
-          else imgEl.hidden = true;
-        };
-      } else {
-        imgEl.hidden = true;
-        imgEl.removeAttribute("src");
+      if (imgSlot) {
+        imgSlot.innerHTML = hdArt
+          ? `<img src="${escapeHtml(hdArt)}" alt="" loading="lazy" onerror="if(this.src!=='${escapeHtml(rawArt)}'){this.src='${escapeHtml(rawArt)}';}else{this.remove();}">`
+          : "";
       }
 
       const rating = item.officialRating != null ? Number(item.officialRating).toFixed(1) : (item.rating > 0 ? `${item.rating}/5` : "");

@@ -2151,6 +2151,11 @@ select option {
   overflow: hidden;
 }
 
+.nf-hover-img-slot {
+  position: absolute;
+  inset: 0;
+}
+
 .nf-hover-media img {
   width: 100%;
   height: 100%;
