@@ -140,6 +140,11 @@
       auth = window.firebase.auth();
       db = window.firebase.firestore();
 
+      // Auto-detect long polling when WebChannel streaming is blocked/stalled
+      try {
+        db.settings({ experimentalAutoDetectLongPolling: true, merge: true });
+      } catch (_) {}
+
       // Enable Firestore offline persistence when supported
       try {
         await db.enablePersistence({ synchronizeTabs: true });
@@ -333,7 +338,7 @@
         });
         await Promise.race([
           batch.commit(),
-          new Promise((_, reject) => setTimeout(() => reject(new Error("Firestore write timed out (check connection / rules)")), 15000))
+          new Promise((_, reject) => setTimeout(() => reject(new Error("Firestore write timed out (check F12 Console / Rules)")), 30000))
         ]);
         uploaded += slice.length;
         emitProgress({
