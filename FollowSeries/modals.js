@@ -587,6 +587,7 @@
 
   // === BATCH LIST IMPORT (TXT / CSV / JSON, non-destructive duplicate check) ===
   let pendingBatchImportEntries = [];
+  let pendingBatchImportSkipped = [];
 
   function normImportTitle(str) {
     return String(str || "")
@@ -773,8 +774,12 @@
       parsed.forEach((entry) => {
         const norm = normImportTitle(entry.title);
         if (!norm) return;
-        if (existingIds.has(entry.id) || existingNorms.has(norm) || seenInFile.has(norm)) {
-          skipped.push(entry.title);
+        if (existingIds.has(entry.id) || existingNorms.has(norm)) {
+          skipped.push({ title: entry.title, reason: "Already in library" });
+          return;
+        }
+        if (seenInFile.has(norm)) {
+          skipped.push({ title: entry.title, reason: "Duplicate in file" });
           return;
         }
         seenInFile.add(norm);
@@ -782,16 +787,19 @@
       });
 
       pendingBatchImportEntries = toAdd;
+      pendingBatchImportSkipped = skipped;
       clearBtn.hidden = false;
+      clearBtn.textContent = "Clear selection";
       runBtn.disabled = toAdd.length === 0;
       runBtn.textContent = toAdd.length > 0 ? `Import ${toAdd.length} new titles` : "No new titles to import";
       previewEl.hidden = false;
       previewEl.innerHTML = `
         <div><strong>${escapeHtml(file.name)}</strong> · Found <strong>${parsed.length}</strong> titles: <strong>${toAdd.length}</strong> new, <strong>${skipped.length}</strong> skipped (already exist or duplicate in file).</div>
-        ${skipped.length ? `<div class="batch-import-skipped"><strong>Skipped:</strong> ${escapeHtml(skipped.slice(0, 40).join(", "))}${skipped.length > 40 ? ` (+${skipped.length - 40} more)` : ""}</div>` : ""}
+        ${skipped.length ? `<div class="batch-import-skipped"><strong>Will skip:</strong> ${escapeHtml(skipped.slice(0, 40).map((s) => `${s.title} (${s.reason})`).join(", "))}${skipped.length > 40 ? ` (+${skipped.length - 40} more)` : ""}</div>` : ""}
       `;
     } catch (err) {
       pendingBatchImportEntries = [];
+      pendingBatchImportSkipped = [];
       runBtn.disabled = true;
       clearBtn.hidden = false;
       previewEl.hidden = false;
@@ -799,49 +807,132 @@
     }
   }
 
-  function executeBatchListImport() {
+  async function executeBatchListImport() {
       syncCtx();
+    const previewEl = $("batchImportPreview");
+    const runBtn = $("btnRunBatchListImport");
+    const clearBtn = $("btnClearBatchListImport");
+    const fileInput = $("batchListFileInput");
+    const fileName = fileInput?.files?.[0]?.name || "list";
     if (!pendingBatchImportEntries.length) return;
+
+    const total = pendingBatchImportEntries.length;
+    const queue = [...pendingBatchImportEntries];
+    const skipped = [...pendingBatchImportSkipped];
     const existingIds = new Set(items.map((i) => i.id));
     const existingNorms = new Set(items.map((i) => normImportTitle(i.title)));
     const added = [];
 
-    pendingBatchImportEntries.forEach((entry) => {
+    if (runBtn) {
+      runBtn.disabled = true;
+      runBtn.textContent = `Importing 0/${total}...`;
+    }
+    if (clearBtn) clearBtn.disabled = true;
+    if (previewEl) previewEl.hidden = false;
+
+    const renderProgress = (done, currentTitle) => {
+      const pct = total > 0 ? Math.round((done / total) * 100) : 100;
+      if (runBtn) runBtn.textContent = `Importing ${done}/${total}...`;
+      if (!previewEl) return;
+      previewEl.innerHTML = `
+        <div class="batch-progress-head">
+          <span><strong>Importing ${escapeHtml(fileName)}...</strong> ${escapeHtml(currentTitle || "")}</span>
+          <span class="batch-progress-count">${done} / ${total} (${pct}%)</span>
+        </div>
+        <div class="progress-track batch-progress-track">
+          <div class="progress-fill ok" style="width:${pct}%"></div>
+        </div>
+      `;
+    };
+
+    const chunkSize = total > 40 ? 5 : 1;
+    for (let i = 0; i < queue.length; i++) {
+      const entry = queue[i];
       const norm = normImportTitle(entry.title);
-      if (existingIds.has(entry.id) || existingNorms.has(norm)) return;
-      unrecordDeletedId(entry.id);
-      items.push(entry);
-      existingIds.add(entry.id);
-      existingNorms.add(norm);
-      added.push(entry);
-    });
+      if (existingIds.has(entry.id) || existingNorms.has(norm)) {
+        skipped.push({ title: entry.title, reason: "Already in library" });
+      } else {
+        unrecordDeletedId(entry.id);
+        items.push(entry);
+        existingIds.add(entry.id);
+        existingNorms.add(norm);
+        added.push(entry);
+      }
+      const done = i + 1;
+      if (done === total || done % chunkSize === 0) {
+        renderProgress(done, entry.title);
+        await new Promise((resolve) => setTimeout(resolve, total > 40 ? 18 : 25));
+      }
+    }
 
-    if (!added.length) {
+    pendingBatchImportEntries = [];
+    pendingBatchImportSkipped = [];
+    if (fileInput) fileInput.value = "";
+    if (clearBtn) {
+      clearBtn.disabled = false;
+      clearBtn.hidden = false;
+      clearBtn.textContent = "Dismiss report";
+    }
+    if (runBtn) {
+      runBtn.disabled = true;
+      runBtn.textContent = "Import new titles";
+    }
+
+    if (added.length > 0) {
+      saveItems(`Imported ${added.length} titles`);
+      if (getAutoCloudSyncEnabled() && window.FollowSeriesCloud && window.FollowSeriesCloud.isConnected() && !getCloudQuotaExhausted()) {
+        window.FollowSeriesCloud.pushAllItems(added).catch(() => {});
+      }
+      populateFranchiseFilters();
+      renderCurrentView();
+      showToast(`Imported ${added.length} new titles (${skipped.length} skipped).`);
+    } else {
       showToast("No new titles to add (all already exist).");
-      clearBatchListImport();
-      return;
     }
 
-    saveItems(`Imported ${added.length} titles`);
-    if (getAutoCloudSyncEnabled() && window.FollowSeriesCloud && window.FollowSeriesCloud.isConnected() && !getCloudQuotaExhausted()) {
-      window.FollowSeriesCloud.pushAllItems(added).catch(() => {});
+    if (previewEl) {
+      const importedItemsHtml = added.length
+        ? `<div class="batch-report-group">
+            <div class="batch-report-label is-ok">Imported (${added.length})</div>
+            <ul class="batch-report-list">${added.map((e) => `<li>${escapeHtml(e.title)}</li>`).join("")}</ul>
+          </div>`
+        : "";
+      const skippedItemsHtml = skipped.length
+        ? `<div class="batch-report-group">
+            <div class="batch-report-label is-skip">Not imported / skipped (${skipped.length})</div>
+            <ul class="batch-report-list">${skipped.map((s) => `<li>${escapeHtml(s.title)} <span class="batch-report-reason">${escapeHtml(s.reason)}</span></li>`).join("")}</ul>
+          </div>`
+        : "";
+      previewEl.innerHTML = `
+        <div class="batch-progress-head">
+          <span><strong>Import complete</strong> · ${escapeHtml(fileName)}</span>
+          <span class="batch-progress-count">${added.length} imported · ${skipped.length} skipped</span>
+        </div>
+        <div class="progress-track batch-progress-track">
+          <div class="progress-fill ok" style="width:100%"></div>
+        </div>
+        <div class="batch-report-grid">
+          ${importedItemsHtml}
+          ${skippedItemsHtml}
+        </div>
+      `;
     }
-    populateFranchiseFilters();
-    renderCurrentView();
-    showToast(`Added ${added.length} new titles (existing titles untouched).`);
-    clearBatchListImport();
   }
 
   function clearBatchListImport() {
       syncCtx();
     pendingBatchImportEntries = [];
+    pendingBatchImportSkipped = [];
     if ($("batchListFileInput")) $("batchListFileInput").value = "";
     if ($("batchImportPreview")) $("batchImportPreview").hidden = true;
     if ($("btnRunBatchListImport")) {
       $("btnRunBatchListImport").disabled = true;
       $("btnRunBatchListImport").textContent = "Import new titles";
     }
-    if ($("btnClearBatchListImport")) $("btnClearBatchListImport").hidden = true;
+    if ($("btnClearBatchListImport")) {
+      $("btnClearBatchListImport").hidden = true;
+      $("btnClearBatchListImport").textContent = "Clear selection";
+    }
   }
 
   // === FIX MATCH MODAL & SEASON SCOPE ===
