@@ -80,12 +80,16 @@
     const cwRow = $("continueWatchingRow");
     if (!spotWrap && !cwRow) return;
 
+    const getRecencyMs = (it) => Date.parse(it?.lastWatchedAt || it?.updatedAt || "") || 0;
+
     const active = items
       .filter((i) => {
         const m = computeMetrics(i);
         return i.category !== "movie" && m.remaining > 0 && (i.status === "watching" || m.watched > 0);
       })
       .sort((a, b) => {
+        const rDiff = getRecencyMs(b) - getRecencyMs(a);
+        if (rDiff !== 0) return rDiff;
         const aArt = a.posterUrl || episodeGuideCache.get(a.id)?.posterUrl ? 1 : 0;
         const bArt = b.posterUrl || episodeGuideCache.get(b.id)?.posterUrl ? 1 : 0;
         if (bArt !== aArt) return bArt - aArt;
@@ -953,13 +957,20 @@
       .map((item) => ({ item, m: computeMetrics(item) }))
       .filter(({ m }) => m.remaining > 0);
 
+    const getRecencyMs = (it) => Date.parse(it?.lastWatchedAt || it?.updatedAt || "") || 0;
+    const byRecentThenPct = (a, b) => {
+      const rDiff = getRecencyMs(b.item) - getRecencyMs(a.item);
+      if (rDiff !== 0) return rDiff;
+      return b.m.pct - a.m.pct;
+    };
+
     const almost = incomplete
       .filter(({ m }) => m.watched > 0 && m.pct >= 75)
-      .sort((a, b) => b.m.pct - a.m.pct);
+      .sort(byRecentThenPct);
 
     const active = incomplete
       .filter(({ m }) => m.watched > 0 && m.pct < 75)
-      .sort((a, b) => b.m.pct - a.m.pct);
+      .sort(byRecentThenPct);
 
     const pending = incomplete
       .filter(({ m }) => m.watched === 0)

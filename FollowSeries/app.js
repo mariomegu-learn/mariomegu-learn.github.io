@@ -963,11 +963,14 @@
     const total = Math.max(0, Number(item.totalEpisodes) || 0);
     const next = Math.min(total, Math.max(0, (Number(item.watchedEpisodes) || 0) + delta));
     if (next === item.watchedEpisodes) return;
+    const now = new Date().toISOString();
     item.watchedEpisodes = next;
     item.status = inferStatus(item);
-    item.updatedAt = new Date().toISOString();
+    item.lastWatchedAt = now;
+    item.updatedAt = now;
     saveItems("Changes saved");
     syncItemToCloud(item);
+    views.setSpotlightIndex(0);
     renderCurrentView();
     if (item.status === "completed") {
       showToast(`Completed "${item.title}".`);
@@ -1690,6 +1693,9 @@
     if (editingId) {
       const idx = items.findIndex((i) => i.id === editingId);
       if (idx >= 0) {
+        if (items[idx].watchedEpisodes !== watched) {
+          payload.lastWatchedAt = payload.updatedAt;
+        }
         items[idx] = { ...items[idx], ...payload };
         syncItemToCloud(items[idx]);
         showToast(`Updated "${title}".`);
@@ -2785,10 +2791,12 @@
     if (isWatched) set.add(epId);
     else set.delete(epId);
 
+    const now = new Date().toISOString();
     item.watchedEpIds = Array.from(set);
     item.watchedEpisodes = Math.min(item.totalEpisodes, item.watchedEpIds.length);
     item.status = inferStatus(item);
-    item.updatedAt = new Date().toISOString();
+    item.lastWatchedAt = now;
+    item.updatedAt = now;
     saveItems("Changes saved");
     syncItemToCloud(item);
     updateNavBadges();
@@ -2805,6 +2813,7 @@
     const prevWatchedEpIds = Array.isArray(item.watchedEpIds) ? [...item.watchedEpIds] : [];
     const prevWatchedCount = item.watchedEpisodes;
     const prevStatus = item.status;
+    const prevLastWatchedAt = item.lastWatchedAt;
 
     const set = new Set(prevWatchedEpIds);
     season.episodes.forEach((ep) => {
@@ -2813,10 +2822,12 @@
       else set.delete(ep.id);
     });
 
+    const now = new Date().toISOString();
     item.watchedEpIds = Array.from(set);
     item.watchedEpisodes = Math.min(item.totalEpisodes, item.watchedEpIds.length);
     item.status = inferStatus(item);
-    item.updatedAt = new Date().toISOString();
+    item.lastWatchedAt = now;
+    item.updatedAt = now;
     saveItems("Changes saved");
     syncItemToCloud(item);
     updateNavBadges();
@@ -2826,6 +2837,8 @@
         item.watchedEpIds = prevWatchedEpIds;
         item.watchedEpisodes = prevWatchedCount;
         item.status = prevStatus;
+        if (prevLastWatchedAt) item.lastWatchedAt = prevLastWatchedAt;
+        else delete item.lastWatchedAt;
         item.updatedAt = new Date().toISOString();
         saveItems("Reverted");
         syncItemToCloud(item);
@@ -2874,9 +2887,11 @@
     const item = items.find((i) => i.id === detailItemId);
     if (!item || item.category !== "movie") return;
     const isNowWatched = item.watchedEpisodes < item.totalEpisodes;
+    const now = new Date().toISOString();
     item.watchedEpisodes = isNowWatched ? (item.totalEpisodes || 1) : 0;
     item.status = isNowWatched ? "completed" : "pending";
-    item.updatedAt = new Date().toISOString();
+    item.lastWatchedAt = now;
+    item.updatedAt = now;
     saveItems("Changes saved");
     syncItemToCloud(item);
     updateNavBadges();
