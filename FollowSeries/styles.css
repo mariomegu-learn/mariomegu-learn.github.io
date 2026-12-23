@@ -3077,7 +3077,17 @@ body.sync-dock-open .back-to-top {
 }
 
 /* Responsive */
-@media (max-width: 980px) {
+.mobile-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mobile-sync-btn {
+  color: var(--anime);
+}
+
+@media (max-width: 1024px) {
   .hero-ledger {
     grid-template-columns: 1fr;
   }
@@ -3091,14 +3101,30 @@ body.sync-dock-open .back-to-top {
   .panel.span-2 {
     grid-column: auto;
   }
+  .detail-hero {
+    grid-template-columns: 140px minmax(0, 1fr);
+  }
+  .detail-side {
+    grid-column: 1 / -1;
+  }
 }
 
-@media (max-width: 780px) {
+@media (max-width: 860px) {
   .app-shell {
     grid-template-columns: 1fr;
   }
   .mobile-header {
     display: flex;
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    padding: 10px 14px;
+    background: rgba(11, 16, 25, 0.94);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--border);
+    margin: -18px -14px 16px;
+    align-items: center;
+    justify-content: space-between;
   }
   .sidebar {
     position: fixed;
@@ -3107,9 +3133,12 @@ body.sync-dock-open .back-to-top {
     left: 0;
     right: 0;
     height: auto;
+    z-index: 50;
+    background: rgba(15, 21, 32, 0.97);
+    backdrop-filter: blur(12px);
     border-right: none;
     border-top: 1px solid var(--border);
-    padding: 6px 8px;
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
     flex-direction: row;
     align-items: center;
   }
@@ -3124,25 +3153,130 @@ body.sync-dock-open .back-to-top {
     gap: 2px;
   }
   .nav-item {
+    flex: 1;
     flex-direction: column;
     gap: 3px;
-    padding: 7px 6px;
-    font-size: 11px;
+    padding: 7px 4px;
+    font-size: 10.5px;
     justify-content: center;
     align-items: center;
     text-align: center;
+    white-space: nowrap;
   }
   .nav-badge {
     display: none;
   }
   .main-content {
-    padding: 18px 14px 86px;
+    padding: 18px 14px calc(92px + env(safe-area-inset-bottom, 0px));
+  }
+  .page-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+  .header-actions {
+    width: 100%;
+    flex-wrap: wrap;
   }
   .legend-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .franchise-mini-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .filter-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .filter-controls {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    width: 100%;
+  }
+  .filter-controls select,
+  .filter-controls .btn {
+    width: 100%;
+    min-width: 0;
+  }
+  .table-wrap {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .card-grid {
+    grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+    gap: 10px;
+  }
+  .detail-hero {
     grid-template-columns: 1fr;
+    gap: 16px;
+  }
+  .detail-poster,
+  .detail-poster-fallback {
+    width: 140px;
+    margin: 0 auto;
+  }
+  .detail-side {
+    grid-column: auto;
+  }
+  .season-cards-grid {
+    grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+    gap: 8px;
+  }
+  .episode-row {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .ep-switch {
+    margin-left: auto;
+  }
+  .back-to-top {
+    right: 14px;
+    bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+    width: 40px;
+    height: 40px;
+  }
+  body.sync-dock-open .back-to-top {
+    bottom: calc(150px + env(safe-area-inset-bottom, 0px));
+  }
+  .sync-dock {
+    bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+  }
+  .toast-region {
+    bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+    right: 14px;
+    left: 14px;
   }
   .form-row.three {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 440px) {
+  .main-content {
+    padding: 16px 12px calc(92px + env(safe-area-inset-bottom, 0px));
+  }
+  .mobile-header {
+    margin: -16px -12px 14px;
+  }
+  .hero-number,
+  .total-hours {
+    font-size: clamp(2rem, 10vw, 2.8rem);
+  }
+  .legend-val {
+    font-size: 16px;
+  }
+  .franchise-mini-grid {
+    grid-template-columns: 1fr;
+  }
+  .top-row {
+    padding: 8px 10px;
+    gap: 10px;
+  }
+  .top-hours {
+    font-size: 13px;
   }
 }
 

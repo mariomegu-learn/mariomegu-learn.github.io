@@ -2832,6 +2832,12 @@
 
     // Command Palette (Ctrl+K)
     $("btnOpenCmdPalette").addEventListener("click", openCmdPalette);
+    const btnMobileSearch = $("btnMobileSearch");
+    if (btnMobileSearch) btnMobileSearch.addEventListener("click", openCmdPalette);
+    const btnMobileSync = $("btnMobileSync");
+    if (btnMobileSync) {
+      btnMobileSync.addEventListener("click", () => $("btnSidebarSyncDb")?.click());
+    }
     $("cmdPaletteBackdrop").addEventListener("click", closeCmdPalette);
     $("cmdPaletteInput").addEventListener("input", () => {
       cmdPaletteActiveIdx = 0;
