@@ -2577,6 +2577,28 @@
         showToast(`Push failed: ${err?.message || "unknown error"}`);
       }
     });
+    const btnSidebarSync = $("btnSidebarSyncDb");
+    if (btnSidebarSync) {
+      btnSidebarSync.addEventListener("click", async () => {
+        if (!window.FollowSeriesCloud || !window.FollowSeriesCloud.isConnected()) {
+          showToast("Sign in with Google first to sync with Firestore.");
+          switchView("data");
+          return;
+        }
+        const label = $("sidebarSyncLabel");
+        btnSidebarSync.disabled = true;
+        if (label) label.textContent = "Syncing...";
+        try {
+          await window.FollowSeriesCloud.pushAllItems(items);
+          showToast(`Database synced (${items.length} titles).`);
+        } catch (err) {
+          showToast(`Sync failed: ${err?.message || "unknown error"}`);
+        } finally {
+          btnSidebarSync.disabled = false;
+          if (label) label.textContent = "Sync database";
+        }
+      });
+    }
     $("btnCloudSignOut").addEventListener("click", async () => {
       authGateDismissed = false;
       await window.FollowSeriesCloud.signOut();

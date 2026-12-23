@@ -76,6 +76,15 @@
       </nav>
 
       <div class="sidebar-footer">
+        <button class="sidebar-sync-btn" id="btnSidebarSyncDb" type="button" title="Push local changes to Firebase Firestore">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12a9 9 0 0 1-15.5 6.3L3 16"></path>
+            <path d="M3 12A9 9 0 0 1 18.5 5.7L21 8"></path>
+            <path d="M21 3v5h-5"></path>
+            <path d="M3 21v-5h5"></path>
+          </svg>
+          <span id="sidebarSyncLabel">Sync database</span>
+        </button>
         <button class="cmd-trigger" id="btnOpenCmdPalette" type="button" title="Quick search & commands (Ctrl+K)">
           <span class="cmd-trigger-left">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
