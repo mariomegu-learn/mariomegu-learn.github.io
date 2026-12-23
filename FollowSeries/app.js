@@ -920,7 +920,6 @@
   }
 
   function renderDashboard() {
-    renderSpotlightAndContinue();
     const s = getStats();
     const totalHours = s.watchedMin / 60;
     const totalDays = totalHours / 24;
@@ -1470,6 +1469,7 @@
   }
 
   function renderQueue() {
+    renderSpotlightAndContinue();
     const incomplete = items
       .map((item) => ({ item, m: computeMetrics(item) }))
       .filter(({ m }) => m.remaining > 0);
