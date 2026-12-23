@@ -3253,6 +3253,7 @@
     const playBtn = $("nfHoverPlayBtn");
     const playLabel = $("nfHoverPlayLabel");
     const stepBtn = $("nfHoverStepBtn");
+    const myRatingEl = $("nfHoverMyRating");
     const metaEl = $("nfHoverMeta");
     const genresEl = $("nfHoverGenres");
 
@@ -3331,6 +3332,7 @@
         fillEl.classList.toggle("is-done", isDone);
         playLabel.textContent = "Explore";
         stepBtn.hidden = true;
+        if (myRatingEl) myRatingEl.hidden = true;
 
         metaEl.innerHTML = [
           `<span class="nf-meta-box">Franchise</span>`,
@@ -3371,12 +3373,25 @@
           : "";
       }
 
-      const rating = item.officialRating != null ? Number(item.officialRating).toFixed(1) : (item.rating > 0 ? `${item.rating}/5` : "");
+      const rating = item.officialRating != null ? Number(item.officialRating).toFixed(1) : "";
       if (rating) {
         ratingEl.textContent = `★ ${rating}`;
         ratingEl.hidden = false;
       } else {
         ratingEl.hidden = true;
+      }
+
+      if (myRatingEl) {
+        const myScore = Math.max(0, Math.min(5, Math.round(Number(item.rating) || 0)));
+        if (myScore > 0) {
+          const stars = "★".repeat(myScore) + `<span class="empty">${"★".repeat(5 - myScore)}</span>`;
+          myRatingEl.innerHTML = `<span>You:</span> <span class="nf-my-rating-stars">${stars}</span>`;
+          myRatingEl.classList.add("is-rated");
+        } else {
+          myRatingEl.textContent = "Not rated";
+          myRatingEl.classList.remove("is-rated");
+        }
+        myRatingEl.hidden = false;
       }
 
       fillEl.style.width = `${m.pct.toFixed(1)}%`;
