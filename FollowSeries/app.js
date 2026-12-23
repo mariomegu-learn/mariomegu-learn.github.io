@@ -3808,10 +3808,12 @@
     if (btnSync) { btnSync.disabled = true; btnSync.textContent = "Loading..."; }
 
     try {
-      const showId = await resolveTvMazeIdForItem(item, { ignoreSaved: force && !trustSavedId });
+      const preferCinemeta = trustSavedId && item.externalSource === "cinemeta" && /^tt\d+/.test(String(item.externalId || ""));
+      const showId = preferCinemeta ? null : await resolveTvMazeIdForItem(item, { ignoreSaved: force && !trustSavedId });
       if (!showId) {
         // Fallback to Cinemeta (IMDb) series catalog!
-        const cmGuide = await loadCinemetaSeriesGuide(item, item.id === "an-pk-mega" ? "tt3657074" : null);
+        const imdbOverride = preferCinemeta ? item.externalId : (item.id === "an-pk-mega" ? "tt3657074" : null);
+        const cmGuide = await loadCinemetaSeriesGuide(item, imdbOverride);
         if (cmGuide) {
           episodeGuideCache.set(id, cmGuide);
           if (useIndexedDB && window.FollowSeriesDB) {
@@ -4652,8 +4654,9 @@
 
     try {
       const results = [];
-      const [tvRes, cmRes] = await Promise.allSettled([
+      const [tvRes, cmSeriesRes, cmRes] = await Promise.allSettled([
         fetch(`https://api.tvmaze.com/search/shows?q=${encodeURIComponent(q)}`).then((r) => r.json()),
+        fetch(`https://v3-cinemeta.strem.io/catalog/series/top/search=${encodeURIComponent(q)}.json`).then((r) => r.json()),
         fetch(`https://v3-cinemeta.strem.io/catalog/movie/top/search=${encodeURIComponent(q)}.json`).then((r) => r.json())
       ]);
       if (tvRes.status === "fulfilled" && Array.isArray(tvRes.value)) {
@@ -4663,6 +4666,7 @@
           results.push({
             source: "tvmaze",
             id: s.id,
+            mediaType: "series",
             category: (s.genres || []).includes("Anime") ? "anime" : ((s.genres || []).includes("Documentary") ? "doc" : "tv"),
             title: s.name,
             year: s.premiered ? s.premiered.slice(0, 4) : "",
@@ -4671,11 +4675,26 @@
           });
         });
       }
+      if (cmSeriesRes.status === "fulfilled" && Array.isArray(cmSeriesRes.value?.metas)) {
+        cmSeriesRes.value.metas.slice(0, 6).forEach((m) => {
+          results.push({
+            source: "cinemeta",
+            id: m.id,
+            mediaType: "series",
+            category: "series",
+            title: m.name,
+            year: m.releaseInfo || "",
+            sub: `IMDb Series · ${m.id}`,
+            posterUrl: m.poster || ""
+          });
+        });
+      }
       if (cmRes.status === "fulfilled" && Array.isArray(cmRes.value?.metas)) {
         cmRes.value.metas.slice(0, 6).forEach((m) => {
           results.push({
             source: "cinemeta",
             id: m.id,
+            mediaType: "movie",
             category: "movie",
             title: m.name,
             year: m.releaseInfo || "",
@@ -4716,7 +4735,7 @@
     item.externalId = pick.id;
     item.tvMazeId = pick.source === "tvmaze" ? pick.id : null;
     if (pick.posterUrl) item.posterUrl = pick.posterUrl;
-    if (pick.source === "cinemeta") {
+    if (pick.source === "cinemeta" && pick.mediaType === "movie") {
       item.category = "movie";
       item.seasons = 0;
       item.totalEpisodes = 1;
