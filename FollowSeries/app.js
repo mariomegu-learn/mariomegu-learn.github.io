@@ -2569,7 +2569,7 @@
       });
     }
     $("btnSyncDetail").addEventListener("click", () => {
-      if (detailItemId) loadEpisodeGuide(detailItemId, { force: true });
+      if (detailItemId) loadEpisodeGuide(detailItemId, { force: true, trustSavedId: true });
     });
     $("btnMarkSeasonWatched").addEventListener("click", () => setSeasonWatchedState(true));
     $("btnUnmarkSeasonWatched").addEventListener("click", () => setSeasonWatchedState(false));
@@ -3373,6 +3373,7 @@
     "tv-marvel-shield": "Agents of S.H.I.E.L.D.",
     "tv-marvel-runaways": "Runaways",
     "tv-marvel-inhumans": "Inhumans",
+    "tv-marvel-defenders": "Marvel's The Defenders",
     "an-db-1": "Dragon Ball",
     "an-db-2": "Dragon Ball Z",
     "an-db-3": "Dragon Ball GT",
@@ -3528,7 +3529,7 @@
     };
   }
 
-  async function loadEpisodeGuide(id, { force = false } = {}) {
+  async function loadEpisodeGuide(id, { force = false, trustSavedId = false } = {}) {
     const item = items.find((i) => i.id === id);
     if (!item || item.category === "movie") {
       setDetailGuideStatus("");
@@ -3583,7 +3584,7 @@
     if (btnSync) { btnSync.disabled = true; btnSync.textContent = "Loading..."; }
 
     try {
-      const showId = await resolveTvMazeIdForItem(item, { ignoreSaved: force });
+      const showId = await resolveTvMazeIdForItem(item, { ignoreSaved: force && !trustSavedId });
       if (!showId) {
         // Fallback to Cinemeta (IMDb) series catalog!
         const cmGuide = await loadCinemetaSeriesGuide(item, item.id === "an-pk-mega" ? "tt3657074" : null);
@@ -4121,7 +4122,7 @@
     syncItemToCloud(item);
     closeFixMatchModal();
     showToast(parsed ? `Season scope set to ${formatSeasonScope(parsed)}.` : "Season scope cleared (all seasons).");
-    loadEpisodeGuide(item.id, { force: true });
+    loadEpisodeGuide(item.id, { force: true, trustSavedId: true });
   }
 
   async function runFixMatchSearch() {
@@ -4225,7 +4226,8 @@
       renderDetailView();
       loadMovieMetadata(item.id);
     } else {
-      loadEpisodeGuide(item.id, { force: true });
+      renderDetailView();
+      loadEpisodeGuide(item.id, { force: true, trustSavedId: true });
     }
   }
 
