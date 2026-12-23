@@ -4350,7 +4350,7 @@
       statusEl.hidden = true;
       resEl.innerHTML = results.map((r, idx) => `
         <div class="add-result-card">
-          ${r.posterUrl ? `<img class="add-result-poster" src="${escapeHtml(r.posterUrl)}" alt="">` : `<div class="add-result-poster-fallback">${escapeHtml((r.title || "?").slice(0, 2))}</div>`}
+          ${r.posterUrl ? `<img class="add-result-thumb" src="${escapeHtml(r.posterUrl)}" alt="">` : `<div class="add-result-fallback">${escapeHtml((r.title || "?").slice(0, 2))}</div>`}
           <div class="add-result-body">
             <div class="add-result-title">${escapeHtml(r.title)} ${r.year ? `<span class="title-sub">(${escapeHtml(r.year)})</span>` : ""}</div>
             <div class="add-result-meta">${escapeHtml(r.sub)}</div>
