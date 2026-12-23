@@ -19,6 +19,7 @@
     const inferStatus = ctx.inferStatus;
     const getCurrentView = ctx.getCurrentView;
     const getCatalogLayout = ctx.getCatalogLayout;
+    const setCatalogLayout = ctx.setCatalogLayout;
     const getDetailItemId = ctx.getDetailItemId;
     const getActiveSeasonNum = ctx.getActiveSeasonNum;
     const setActiveSeasonNum = ctx.setActiveSeasonNum;
@@ -723,6 +724,7 @@
   }
 
   function saveLibraryPrefs() {
+    syncCtx();
     try {
       localStorage.setItem(LIBRARY_PREFS_KEY, JSON.stringify({
         layout: catalogLayout,
@@ -744,6 +746,7 @@
       const p = JSON.parse(raw);
       if (p.layout === "table" || p.layout === "grid") {
         catalogLayout = p.layout;
+        if (setCatalogLayout) setCatalogLayout(p.layout);
         document.querySelectorAll(".toggle-btn[data-layout]").forEach((b) => {
           b.classList.toggle("active", b.dataset.layout === catalogLayout);
         });
