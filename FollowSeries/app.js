@@ -2333,6 +2333,19 @@
       btn.disabled = true;
       btn.textContent = "Opening Google Sign-In...";
       try {
+        if (!window.FollowSeriesCloud) {
+          await new Promise((resolve, reject) => {
+            const s = document.createElement("script");
+            s.src = `cloud.js?t=${Date.now()}`;
+            s.onload = resolve;
+            s.onerror = () => reject(new Error("Could not load cloud.js (blocked or offline). Check your connection / adblocker and reload."));
+            document.head.appendChild(s);
+          });
+          if (typeof initCloudSync === "function") initCloudSync();
+        }
+        if (!window.FollowSeriesCloud || typeof window.FollowSeriesCloud.signInWithGoogle !== "function") {
+          throw new Error("Cloud authentication module is unavailable. Disable adblockers for this site and reload (Ctrl+F5).");
+        }
         await window.FollowSeriesCloud.signInWithGoogle();
         $("authGate").hidden = true;
         showToast("Signed in. Loading live database...");
