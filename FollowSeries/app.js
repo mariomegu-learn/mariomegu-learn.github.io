@@ -788,7 +788,10 @@
     else if (currentView === "queue") renderQueue();
     else if (currentView === "franchises") renderFranchises();
     else if (currentView === "detail") renderDetailView();
-    else if (currentView === "data") updateSyncSummary();
+    else if (currentView === "data") {
+      populateFranchiseFilters();
+      updateSyncSummary();
+    }
   }
 
   function updateNavBadges() {
