@@ -3736,10 +3736,32 @@
       .sort((a, b) => a[0] - b[0])
       .map(([num, episodes]) => ({ number: num, episodes }));
 
+    let posterUrl = meta.poster || meta.background || item.posterUrl || "";
+    if (!posterUrl && item.category === "anime") {
+      try {
+        const aniSearch = imdbId === "tt3657074" || item.id === "an-pk-mega"
+          ? "Pocket Monsters XY: Mega Evolution"
+          : (meta.name || item.title);
+        const aniRes = await fetch("https://graphql.anilist.co", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            query: `query ($s: String) { Media(search: $s, type: ANIME) { coverImage { extraLarge large } } }`,
+            variables: { s: aniSearch }
+          })
+        });
+        if (aniRes.ok) {
+          const aniJson = await aniRes.json();
+          const ci = aniJson?.data?.Media?.coverImage;
+          if (ci) posterUrl = ci.extraLarge || ci.large || "";
+        }
+      } catch (_) {}
+    }
+
     return {
       source: "cinemeta",
       imdbId,
-      posterUrl: meta.poster || item.posterUrl || "",
+      posterUrl,
       summary: meta.description || "",
       seasons,
       airedTotal: airedOrdered.length,
