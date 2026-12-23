@@ -380,11 +380,25 @@
 
         <div class="catalog-summary-line" id="catalogSummaryLine"></div>
 
+        <!-- Bulk Action Bar (shown when 1+ titles selected in Library) -->
+        <div class="catalog-bulk-bar" id="catalogBulkBar" hidden role="region" aria-label="Bulk actions">
+          <div class="bulk-bar-info">
+            <strong id="bulkSelectedCount">0 selected</strong>
+            <button class="link-btn" id="btnBulkSelectAll" type="button">Select all visible</button>
+            <button class="link-btn" id="btnBulkClear" type="button">Clear</button>
+          </div>
+          <div class="bulk-bar-actions">
+            <button class="btn btn-primary btn-sm" id="btnBulkMarkWatched" type="button">Mark watched</button>
+            <button class="btn btn-danger-ghost btn-sm" id="btnBulkDelete" type="button">Delete selected</button>
+          </div>
+        </div>
+
         <!-- Table View -->
         <div class="table-wrap" id="catalogTableWrap">
           <table class="data-table">
             <thead>
               <tr>
+                <th class="select-col"><input type="checkbox" id="catalogSelectAll" class="bulk-check" aria-label="Select all visible titles"></th>
                 <th>Title</th>
                 <th>Category</th>
                 <th>Status</th>

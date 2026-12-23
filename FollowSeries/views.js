@@ -834,6 +834,29 @@
     return list;
   }
 
+  const selectedCatalogIds = new Set();
+
+  function updateBulkBar(visibleList) {
+    const bar = $("catalogBulkBar");
+    const countEl = $("bulkSelectedCount");
+    const selAllBtn = $("btnBulkSelectAll");
+    const headerCheck = $("catalogSelectAll");
+    const existingSet = new Set(items.map((i) => i.id));
+    for (const id of Array.from(selectedCatalogIds)) {
+      if (!existingSet.has(id)) selectedCatalogIds.delete(id);
+    }
+    const n = selectedCatalogIds.size;
+    if (bar) bar.hidden = n === 0;
+    if (countEl) countEl.textContent = `${fmtNum(n)} selected`;
+    const visibleCount = Array.isArray(visibleList) ? visibleList.length : 0;
+    if (selAllBtn) selAllBtn.textContent = visibleCount > 0 ? `Select all visible (${fmtNum(visibleCount)})` : "Select all visible";
+    if (headerCheck) {
+      const visibleSelected = visibleCount > 0 ? visibleList.filter((i) => selectedCatalogIds.has(i.id)).length : 0;
+      headerCheck.checked = visibleCount > 0 && visibleSelected === visibleCount;
+      headerCheck.indeterminate = visibleSelected > 0 && visibleSelected < visibleCount;
+    }
+  }
+
   function renderCatalog() {
       syncCtx();
     populateFranchiseFilters();
@@ -863,11 +886,17 @@
     $("catalogTableWrap").hidden = isEmpty || catalogLayout !== "table";
     $("catalogGridWrap").hidden = isEmpty || catalogLayout !== "grid";
 
-    if (isEmpty) return;
+    if (isEmpty) {
+      updateBulkBar([]);
+      return;
+    }
+
+    updateBulkBar(list);
 
     if (catalogLayout === "table") {
       $("catalogTableBody").innerHTML = list.map((item) => {
         const m = computeMetrics(item);
+        const isSelected = selectedCatalogIds.has(item.id);
         const subParts = [];
         if (item.franchise) subParts.push(item.franchise);
         if (item.seasons > 0) subParts.push(`${item.seasons} ${item.seasons === 1 ? "season" : "seasons"}`);
@@ -876,7 +905,10 @@
           ? `<span class="air-pill air-${escapeHtml(item.airStatus)}">${escapeHtml(AIR_LABELS[item.airStatus])}</span>`
           : "";
         return `
-          <tr>
+          <tr class="${isSelected ? "is-selected" : ""}">
+            <td class="select-col">
+              <input type="checkbox" class="bulk-check" data-bulk-select-id="${escapeHtml(item.id)}" ${isSelected ? "checked" : ""} aria-label="Select ${escapeHtml(item.title)}">
+            </td>
             <td>
               <div class="title-cell">
                 <div>
@@ -912,25 +944,29 @@
         `;
       }).join("");
     } else {
-      $("catalogGridWrap").innerHTML = list.map((item) => renderQueueCard(item)).join("");
+      $("catalogGridWrap").innerHTML = list.map((item) => renderQueueCard(item, { selectable: true })).join("");
     }
   }
 
   // Queue view
-  function renderQueueCard(item) {
+  function renderQueueCard(item, { selectable = false } = {}) {
       syncCtx();
     const m = computeMetrics(item);
     const isDone = m.remaining === 0 && m.total > 0;
     const isMovie = item.category === "movie";
+    const isSelected = selectable && selectedCatalogIds.has(item.id);
     const art = item.posterUrl || episodeGuideCache.get(item.id)?.posterUrl || "";
     const artStyle = art ? ` style="--card-art: url('${escapeHtml(art.replace(/'/g, "%27"))}')"` : "";
     const topRight = isDone
       ? `<span class="badge status-completed">Completed</span>`
       : `<span class="title-sub">${fmtNum(m.remaining)} ${m.remaining === 1 ? "ep" : "eps"} left · ${m.min === null ? "no runtime" : fmtHours(m.remainingMin)}</span>`;
+    const checkHtml = selectable
+      ? `<label class="card-select-wrap" aria-label="Select ${escapeHtml(item.title)}"><input type="checkbox" class="bulk-check" data-bulk-select-id="${escapeHtml(item.id)}" ${isSelected ? "checked" : ""}></label>`
+      : "";
     return `
-      <article class="queue-card${art ? " has-art" : ""}"${artStyle}>
+      <article class="queue-card${art ? " has-art" : ""}${isSelected ? " is-selected" : ""}"${artStyle}>
         <div class="media-card-top">
-          <span class="badge ${item.category}">${CAT_LABELS[item.category] || item.category}</span>
+          <span class="media-card-badges">${checkHtml}<span class="badge ${item.category}">${CAT_LABELS[item.category] || item.category}</span></span>
           ${topRight}
         </div>
         <button class="media-card-title" type="button" data-open-id="${escapeHtml(item.id)}">${escapeHtml(item.title)}</button>
@@ -1281,7 +1317,22 @@
         spotlightIndex = Number(idx) || 0;
         renderSpotlightAndContinue();
       },
-      getSpotlightIndex() { return spotlightIndex; }
+      getSpotlightIndex() { return spotlightIndex; },
+      getSelectedIds() { return Array.from(selectedCatalogIds); },
+      toggleSelectedId(id, checked) {
+        if (checked) selectedCatalogIds.add(id);
+        else selectedCatalogIds.delete(id);
+        updateBulkBar(getFilteredItems());
+      },
+      selectAllVisible() {
+        syncCtx();
+        getFilteredItems().forEach((i) => selectedCatalogIds.add(i.id));
+        renderCatalog();
+      },
+      clearSelection() {
+        selectedCatalogIds.clear();
+        renderCatalog();
+      }
     };
   };
 })();

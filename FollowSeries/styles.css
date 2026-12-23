@@ -1852,6 +1852,71 @@ select option {
   font-variant-numeric: tabular-nums;
 }
 
+/* Library Bulk Selection Bar & Checkboxes */
+.catalog-bulk-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(59, 130, 246, 0.35);
+  background: rgba(20, 30, 48, 0.92);
+  backdrop-filter: blur(10px);
+}
+
+.bulk-bar-info,
+.bulk-bar-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.bulk-bar-info strong {
+  color: #fff;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.select-col {
+  width: 36px;
+  text-align: center;
+  padding-right: 4px !important;
+}
+
+.bulk-check {
+  width: 16px;
+  height: 16px;
+  accent-color: #2563eb;
+  cursor: pointer;
+  vertical-align: middle;
+}
+
+.card-select-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.media-card-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.queue-card.is-selected {
+  border-color: rgba(59, 130, 246, 0.85) !important;
+  background-color: rgba(30, 58, 138, 0.28);
+}
+
+.data-table tbody tr.is-selected {
+  background: rgba(37, 99, 235, 0.14);
+}
+
 /* Table */
 .table-wrap {
   padding: 8px 10px;

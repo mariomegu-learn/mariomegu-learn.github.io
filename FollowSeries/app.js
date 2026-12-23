@@ -2241,6 +2241,14 @@
     $("btnMarkSeasonWatched").addEventListener("click", () => setSeasonWatchedState(true));
     $("btnUnmarkSeasonWatched").addEventListener("click", () => setSeasonWatchedState(false));
     document.addEventListener("change", (e) => {
+      const bulkCheck = e.target.closest("[data-bulk-select-id]");
+      if (bulkCheck) {
+        const id = bulkCheck.dataset.bulkSelectId;
+        views.toggleSelectedId(id, bulkCheck.checked);
+        const row = bulkCheck.closest("tr, .queue-card");
+        if (row) row.classList.toggle("is-selected", bulkCheck.checked);
+        return;
+      }
       const toggle = e.target.closest("[data-ep-toggle-id]");
       if (toggle) {
         const rawId = toggle.dataset.epToggleId;
@@ -2248,6 +2256,23 @@
         toggleEpisodeWatched(parsedId, toggle.checked);
       }
     });
+
+    // Library Bulk Actions
+    const catalogSelectAll = $("catalogSelectAll");
+    if (catalogSelectAll) {
+      catalogSelectAll.addEventListener("change", (e) => {
+        if (e.target.checked) views.selectAllVisible();
+        else views.clearSelection();
+      });
+    }
+    const btnBulkSelectAll = $("btnBulkSelectAll");
+    if (btnBulkSelectAll) btnBulkSelectAll.addEventListener("click", () => views.selectAllVisible());
+    const btnBulkClear = $("btnBulkClear");
+    if (btnBulkClear) btnBulkClear.addEventListener("click", () => views.clearSelection());
+    const btnBulkMarkWatched = $("btnBulkMarkWatched");
+    if (btnBulkMarkWatched) btnBulkMarkWatched.addEventListener("click", bulkMarkSelectedWatched);
+    const btnBulkDelete = $("btnBulkDelete");
+    if (btnBulkDelete) btnBulkDelete.addEventListener("click", bulkDeleteSelected);
     window.addEventListener("hashchange", handleHashRoute);
     $("toggleAutoSync").addEventListener("change", (e) => {
       localStorage.setItem(AUTO_SYNC_KEY, e.target.checked ? "true" : "false");
@@ -2907,6 +2932,112 @@
     updateNavBadges();
     renderDetailView();
     showToast(isNowWatched ? `Marked "${item.title}" as watched.` : `Marked "${item.title}" as pending.`);
+  }
+
+  function bulkMarkSelectedWatched() {
+    const ids = views.getSelectedIds();
+    if (!ids.length) return;
+    const targets = items.filter((i) => ids.includes(i.id));
+    if (!targets.length) return;
+    const preview = targets.slice(0, 5).map((i) => `"${i.title}"`).join(", ");
+    const extra = targets.length > 5 ? ` and ${targets.length - 5} more` : "";
+    if (!window.confirm(`Mark ${targets.length} selected ${targets.length === 1 ? "title" : "titles"} as watched / completed?\n\n${preview}${extra}`)) {
+      return;
+    }
+
+    const snapshots = targets.map((it) => ({
+      id: it.id,
+      watchedEpisodes: it.watchedEpisodes,
+      watchedEpIds: Array.isArray(it.watchedEpIds) ? [...it.watchedEpIds] : [],
+      totalEpisodes: it.totalEpisodes,
+      status: it.status,
+      lastWatchedAt: it.lastWatchedAt
+    }));
+
+    const now = new Date().toISOString();
+    targets.forEach((item) => {
+      const guide = episodeGuideCache.get(item.id);
+      if (guide && Array.isArray(guide.seasons) && guide.seasons.length > 0 && item.category !== "movie") {
+        const allAiredIds = [];
+        guide.seasons.forEach((s) => {
+          (s.episodes || []).forEach((ep) => { if (ep.aired) allAiredIds.push(ep.id); });
+        });
+        if (allAiredIds.length > 0) {
+          item.watchedEpIds = allAiredIds;
+          item.totalEpisodes = Math.max(Number(item.totalEpisodes) || 0, allAiredIds.length);
+          item.watchedEpisodes = Math.min(item.totalEpisodes, allAiredIds.length);
+        } else {
+          item.watchedEpisodes = item.totalEpisodes || 1;
+        }
+      } else {
+        item.watchedEpisodes = item.totalEpisodes || (item.category === "movie" ? 1 : 0);
+      }
+      item.status = "completed";
+      item.lastWatchedAt = now;
+      item.updatedAt = now;
+    });
+
+    saveItems(`Marked ${targets.length} titles watched`);
+    views.clearSelection();
+    updateNavBadges();
+    renderCurrentView();
+    showToast(`Marked ${targets.length} ${targets.length === 1 ? "title" : "titles"} as watched.`, {
+      onUndo: () => {
+        snapshots.forEach((snap) => {
+          const it = items.find((x) => x.id === snap.id);
+          if (!it) return;
+          it.watchedEpisodes = snap.watchedEpisodes;
+          it.watchedEpIds = snap.watchedEpIds;
+          it.totalEpisodes = snap.totalEpisodes;
+          it.status = snap.status;
+          if (snap.lastWatchedAt) it.lastWatchedAt = snap.lastWatchedAt;
+          else delete it.lastWatchedAt;
+          it.updatedAt = new Date().toISOString();
+        });
+        saveItems("Reverted");
+        updateNavBadges();
+        renderCurrentView();
+      }
+    });
+  }
+
+  function bulkDeleteSelected() {
+    const ids = views.getSelectedIds();
+    if (!ids.length) return;
+    const idSet = new Set(ids);
+    const targets = items.filter((i) => idSet.has(i.id));
+    if (!targets.length) return;
+    const preview = targets.slice(0, 5).map((i) => `"${i.title}"`).join(", ");
+    const extra = targets.length > 5 ? ` and ${targets.length - 5} more` : "";
+    if (!window.confirm(`Delete ${targets.length} selected ${targets.length === 1 ? "title" : "titles"} permanently?\n\n${preview}${extra}`)) {
+      return;
+    }
+
+    const removed = targets.map((it) => ({ ...it }));
+    items = items.filter((i) => !idSet.has(i.id));
+    removed.forEach((it) => {
+      episodeGuideCache.delete(it.id);
+      recordDeletedId(it.id);
+      deleteItemFromCloud(it.id);
+    });
+
+    saveItems(`Deleted ${removed.length} titles`);
+    views.clearSelection();
+    updateNavBadges();
+    renderCurrentView();
+    showToast(`Deleted ${removed.length} ${removed.length === 1 ? "title" : "titles"}.`, {
+      onUndo: () => {
+        removed.forEach((it) => {
+          unrecordDeletedId(it.id);
+          if (!items.some((x) => x.id === it.id)) {
+            items.push({ ...it, updatedAt: new Date().toISOString() });
+          }
+        });
+        saveItems("Restored");
+        updateNavBadges();
+        renderCurrentView();
+      }
+    });
   }
 
   function toggleSeriesComplete() {
