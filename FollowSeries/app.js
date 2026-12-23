@@ -2940,9 +2940,13 @@
     return new Promise((resolve) => {
       const backdrop = $("confirmBackdrop");
       const modal = $("confirmModal");
+      const accentEl = $("confirmModalAccent");
+      const pillEl = $("confirmModalPill");
       const iconEl = $("confirmModalIcon");
       const titleEl = $("confirmModalTitle");
       const msgEl = $("confirmModalMsg");
+      const itemsWrap = $("confirmModalItemsWrap");
+      const itemsLabel = $("confirmModalItemsLabel");
       const itemsEl = $("confirmModalItems");
       const okBtn = $("btnConfirmOk");
       const cancelBtn = $("btnConfirmCancel");
@@ -2957,19 +2961,25 @@
       okBtn.textContent = confirmLabel;
       cancelBtn.textContent = cancelLabel;
       okBtn.className = `btn ${isDanger ? "btn-danger" : "btn-primary"} btn-sm`;
+      if (accentEl) accentEl.className = `confirm-accent ${isDanger ? "is-danger" : "is-primary"}`;
+      if (pillEl) {
+        pillEl.className = `confirm-pill ${isDanger ? "is-danger" : "is-primary"}`;
+        pillEl.textContent = isDanger ? "Delete" : "Update";
+      }
       iconEl.className = `confirm-icon ${isDanger ? "is-danger" : "is-primary"}`;
       iconEl.innerHTML = isDanger
-        ? `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path><path d="M10 11v6M14 11v6"></path><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path></svg>`
-        : `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>`;
+        ? `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path><path d="M10 11v6M14 11v6"></path><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path></svg>`
+        : `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>`;
 
       if (previewTitles.length > 0) {
         const shown = previewTitles.slice(0, 8);
         const rem = previewTitles.length - shown.length;
+        if (itemsLabel) itemsLabel.textContent = `Selected titles (${previewTitles.length})`;
         itemsEl.innerHTML = shown.map((t) => `<span class="confirm-item-chip">${escapeHtml(t)}</span>`).join("") +
           (rem > 0 ? `<span class="confirm-item-more">+${rem} more</span>` : "");
-        itemsEl.hidden = false;
+        if (itemsWrap) itemsWrap.hidden = false;
       } else {
-        itemsEl.hidden = true;
+        if (itemsWrap) itemsWrap.hidden = true;
         itemsEl.innerHTML = "";
       }
 
