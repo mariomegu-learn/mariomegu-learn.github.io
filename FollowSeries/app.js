@@ -52,9 +52,17 @@
     "tv-dc-flash:S5E9": { targetId: "tv-dc-arrow", season: 7, ep: 9, label: "Elseworlds" },
     "tv-dc-arrow:S7E9": { targetId: "tv-dc-supergirl", season: 4, ep: 9, label: "Elseworlds" },
     // Arrowverse — Crisis on Infinite Earths (2019–2020)
-    "tv-dc-supergirl:S5E9": { targetId: "tv-dc-flash", season: 6, ep: 9, label: "Crisis on Infinite Earths" },
-    "tv-dc-flash:S6E9": { targetId: "tv-dc-arrow", season: 8, ep: 8, label: "Crisis on Infinite Earths" },
-    "tv-dc-arrow:S8E8": { targetId: "tv-dc-legends", season: 5, ep: 1, label: "Crisis on Infinite Earths" },
+    "tv-dc-supergirl:S5E9": { targetId: "tv-dc-batwoman", targetTitle: "Batwoman", season: 1, ep: 9, label: "Crisis on Infinite Earths" },
+    "tv-dc-batwoman:S1E9": { targetId: "tv-dc-flash", targetTitle: "The Flash", season: 6, ep: 9, label: "Crisis on Infinite Earths" },
+    "tv-dc-flash:S6E9": { targetId: "tv-dc-arrow", targetTitle: "Arrow", season: 8, ep: 8, label: "Crisis on Infinite Earths" },
+    "tv-dc-arrow:S8E8": { targetId: "tv-dc-legends", targetTitle: "DC's Legends of Tomorrow", season: 5, ep: 1, label: "Crisis on Infinite Earths" },
+    // The Vampire Diaries Universe
+    "tv-vampire-diaries:S4E20": { targetId: "tv-the-originals", targetTitle: "The Originals", season: 1, ep: 1, label: "Originals Backdoor Pilot" },
+    "tv-the-originals:S5E13": { targetId: "tv-legacies", targetTitle: "Legacies", season: 1, ep: 1, label: "Spin-off sequel" },
+    // Law & Order: SVU ↔ Chicago P.D.
+    "tv-chicago-pd:S2E7": { targetId: "tv-svu", targetTitle: "Law & Order: SVU", season: 16, ep: 7, label: "SVU Crossover" },
+    "tv-chicago-pd:S2E20": { targetId: "tv-svu", targetTitle: "Law & Order: SVU", season: 16, ep: 20, label: "SVU Crossover" },
+    "tv-chicago-pd:S3E14": { targetId: "tv-svu", targetTitle: "Law & Order: SVU", season: 17, ep: 14, label: "SVU Crossover" },
     // One Chicago — Chicago Fire ↔ Chicago Med ↔ Chicago P.D. (verified via TVMaze 59 / 56)
     "tv-chicago-fire:S2E20": { targetId: "tv-chicago-pd", targetTitle: "Chicago P.D.", season: 1, ep: 12, label: "One Chicago Crossover" },
     "tv-chicago-fire:S3E7": { targetId: "tv-chicago-pd", targetTitle: "Chicago P.D.", season: 2, ep: 7, label: "One Chicago Crossover" },
@@ -1062,19 +1070,21 @@
       if (!rows.length) {
         chartEl.innerHTML = `<p class="panel-meta">No decade data yet.</p>`;
       } else {
+        const rows = Array.from(buckets.entries()).sort((a, b) => a[0].localeCompare(b[0]));
         const maxMin = Math.max(1, ...rows.map((r) => r[1]));
         const peakIdx = rows.reduce((best, cur, i) => (cur[1] > rows[best][1] ? i : best), 0);
         chartEl.innerHTML = rows.map(([label, mins], idx) => {
           const hPct = Math.max(6, (mins / maxMin) * 100);
           const isPeak = idx === peakIdx;
+          const decKey = label === "Unk" ? "unknown" : label;
           return `
-            <div class="bento-vbar-col${isPeak ? " is-peak" : ""}">
+            <button class="bento-vbar-btn${isPeak ? " is-peak" : ""}" type="button" data-filter-decade="${escapeHtml(decKey)}" title="Filter Library: ${escapeHtml(label)} (${fmtHours(mins)})">
               <div class="bento-vbar-track">
                 ${isPeak ? `<span class="bento-vbar-tip">${fmtHours(mins)}</span>` : ""}
-                <div class="bento-vbar-pill" style="height:${hPct.toFixed(1)}%" title="${escapeHtml(label)}: ${fmtHours(mins)}"></div>
+                <div class="bento-vbar-pill" style="height:${hPct.toFixed(1)}%"></div>
               </div>
               <span class="bento-vbar-label">${escapeHtml(label)}</span>
-            </div>
+            </button>
           `;
         }).join("");
       }
@@ -1287,10 +1297,10 @@
       const maxMin = Math.max(1, ...rows.map((r) => r[1]));
       decadeEl.innerHTML = rows.length
         ? rows.map(([dec, mins]) => `
-            <div class="decade-row">
+            <button class="decade-row-btn" type="button" data-filter-decade="${escapeHtml(dec === "Unknown" ? "unknown" : dec)}">
               <div class="decade-head"><span>${escapeHtml(dec)}</span><strong>${fmtHours(mins)}</strong></div>
               <div class="progress-track"><div class="progress-fill anime" style="width:${((mins / maxMin) * 100).toFixed(1)}%"></div></div>
-            </div>
+            </button>
           `).join("")
         : `<p class="panel-meta">Sync titles to populate release-decade stats.</p>`;
     }
@@ -1414,7 +1424,8 @@
         status: $("filterStatus")?.value || "all",
         airStatus: $("filterAirStatus")?.value || "all",
         minRating: $("filterRating")?.value || "0",
-        network: $("filterNetwork")?.value || "all"
+        network: $("filterNetwork")?.value || "all",
+        decade: $("filterDecade")?.value || "all"
       }));
     } catch (_) {}
   }
@@ -1436,6 +1447,7 @@
       if (p.airStatus && $("filterAirStatus")) $("filterAirStatus").value = p.airStatus;
       if (p.minRating && $("filterRating")) $("filterRating").value = String(p.minRating);
       if (p.network && $("filterNetwork")) $("filterNetwork").value = p.network;
+      if (p.decade && $("filterDecade")) $("filterDecade").value = p.decade;
     } catch (_) {}
   }
 
@@ -1447,6 +1459,7 @@
     const airStatus = $("filterAirStatus")?.value || "all";
     const minRating = Number($("filterRating")?.value || 0);
     const network = $("filterNetwork")?.value || "all";
+    const decade = $("filterDecade")?.value || "all";
     const sort = $("sortSelect").value;
 
     let list = items.filter((item) => {
@@ -1455,6 +1468,11 @@
       if (airStatus !== "all" && (item.airStatus || "") !== airStatus) return false;
       if (minRating > 0 && (Number(item.rating) || 0) < minRating) return false;
       if (network !== "all" && (item.network || "") !== network) return false;
+      if (decade !== "all") {
+        const ym = String(item.airYears || "").match(/(19\d{2}|20\d{2})/);
+        const itemDec = ym ? `${Math.floor(Number(ym[1]) / 10) * 10}s` : "unknown";
+        if (itemDec !== decade) return false;
+      }
       const m = computeMetrics(item);
       if (status === "missing-duration") {
         if (m.min !== null) return false;
@@ -1526,7 +1544,8 @@
       $("filterFranchise").value !== "all" ||
       ($("filterAirStatus")?.value || "all") !== "all" ||
       Number($("filterRating")?.value || 0) > 0 ||
-      ($("filterNetwork")?.value || "all") !== "all";
+      ($("filterNetwork")?.value || "all") !== "all" ||
+      ($("filterDecade")?.value || "all") !== "all";
     const clearBarBtn = $("btnClearFiltersBar");
     if (clearBarBtn) clearBarBtn.hidden = !hasActiveFilters;
     saveLibraryPrefs();
@@ -2903,6 +2922,19 @@
         else if (act === "sync") $("btnSidebarSyncDb")?.click();
         return;
       }
+      const decBtn = e.target.closest("[data-filter-decade]");
+      if (decBtn) {
+        $("searchInput").value = "";
+        $("filterCategory").value = "all";
+        $("filterStatus").value = "all";
+        $("filterFranchise").value = "all";
+        if ($("filterAirStatus")) $("filterAirStatus").value = "all";
+        if ($("filterRating")) $("filterRating").value = "0";
+        if ($("filterNetwork")) $("filterNetwork").value = "all";
+        if ($("filterDecade")) $("filterDecade").value = decBtn.dataset.filterDecade;
+        switchView("catalog");
+        return;
+      }
       const franBtn = e.target.closest("[data-filter-franchise]");
       if (franBtn) {
         populateFranchiseFilters();
@@ -2981,17 +3013,29 @@
         showToast(`Sign-in failed: ${err?.message || "cancelled"}`);
       }
     });
-    async function runManualDatabaseSync() {
+    async function runManualDatabaseSync({ forceAll = false } = {}) {
+      const LAST_SYNC_KEY = "watchlog_last_manual_sync_at";
+      const lastIso = !forceAll ? (localStorage.getItem(LAST_SYNC_KEY) || "") : "";
+      const lastMs = lastIso ? Date.parse(lastIso) || 0 : 0;
       const deletedMap = loadDeletedMap();
-      const tombstones = Object.entries(deletedMap).map(([id, deletedAt]) => ({
-        id,
-        deleted: true,
-        deletedAt,
-        updatedAt: deletedAt
-      }));
-      const payload = [...items, ...tombstones];
+      const changedItems = lastMs > 0
+        ? items.filter((it) => (Date.parse(it.updatedAt || "") || 0) >= lastMs)
+        : items;
+      const tombstones = Object.entries(deletedMap)
+        .filter(([, deletedAt]) => !lastMs || (Date.parse(deletedAt || "") || 0) >= lastMs)
+        .map(([id, deletedAt]) => ({
+          id,
+          deleted: true,
+          deletedAt,
+          updatedAt: deletedAt
+        }));
+      const payload = [...changedItems, ...tombstones];
+      if (!payload.length) {
+        return { titles: 0, deletions: 0, skippedAll: true };
+      }
       await window.FollowSeriesCloud.pushAllItems(payload);
-      return { titles: items.length, deletions: tombstones.length };
+      try { localStorage.setItem(LAST_SYNC_KEY, new Date().toISOString()); } catch (_) {}
+      return { titles: changedItems.length, deletions: tombstones.length, skippedAll: false };
     }
 
     $("btnCloudPushAll").addEventListener("click", async () => {
@@ -3015,7 +3059,9 @@
         if (label) label.textContent = "Syncing...";
         try {
           const res = await runManualDatabaseSync();
-          showToast(`Database synced (${res.titles} titles${res.deletions ? `, ${res.deletions} deletions` : ""}).`);
+          showToast(res.skippedAll
+            ? "Already up to date with Firestore (0 pending changes)."
+            : `Database synced (${res.titles} changed titles${res.deletions ? `, ${res.deletions} deletions` : ""}).`);
         } catch (err) {
           showToast(`Sync failed: ${err?.message || "unknown error"}`);
         } finally {
@@ -3162,7 +3208,7 @@
 
     // Filters
     restoreLibraryPrefs();
-    ["searchInput", "filterCategory", "filterStatus", "filterFranchise", "filterAirStatus", "filterRating", "filterNetwork", "sortSelect"].forEach((id) => {
+    ["searchInput", "filterCategory", "filterStatus", "filterFranchise", "filterAirStatus", "filterRating", "filterNetwork", "filterDecade", "sortSelect"].forEach((id) => {
       const el = $(id);
       if (!el) return;
       el.addEventListener("input", renderCatalog);
@@ -3212,6 +3258,7 @@
       if ($("filterAirStatus")) $("filterAirStatus").value = "all";
       if ($("filterRating")) $("filterRating").value = "0";
       if ($("filterNetwork")) $("filterNetwork").value = "all";
+      if ($("filterDecade")) $("filterDecade").value = "all";
       renderCatalog();
     };
     $("btnResetFilters").addEventListener("click", resetCatalogFilters);

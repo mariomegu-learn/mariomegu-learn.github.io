@@ -38,8 +38,8 @@
   --radius-md: 10px;
   --radius-lg: 14px;
 
-  --font-display: "Space Grotesk", system-ui, -apple-system, sans-serif;
-  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+  --font-display: "Sora", system-ui, -apple-system, sans-serif;
+  --font-sans: "DM Sans", system-ui, -apple-system, sans-serif;
 
   --sidebar-w: 240px;
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -1854,6 +1854,7 @@ select option {
 
 /* Table */
 .table-wrap {
+  padding: 8px 10px;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--surface);
@@ -3133,10 +3134,61 @@ body.sync-dock-open .back-to-top {
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
 }
 
+.auth-brand-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
 .auth-mark {
-  width: 48px;
-  height: 48px;
-  border-radius: 12px;
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+}
+
+.bento-vbar-btn {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  background: transparent;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  color: inherit;
+}
+
+.bento-vbar-btn:hover .bento-vbar-label {
+  color: #60a5fa;
+}
+
+.bento-vbar-btn:hover .bento-vbar-pill {
+  filter: brightness(1.18);
+}
+
+.decade-row-btn {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: 5px 6px;
+  margin: -5px -6px;
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+  transition: background 140ms var(--ease), border-color 140ms var(--ease);
+}
+
+.decade-row-btn:hover {
+  background: var(--surface-raised);
+  border-color: var(--border);
 }
 
 .auth-card h1 {

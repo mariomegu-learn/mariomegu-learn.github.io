@@ -8,7 +8,7 @@
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230b1019'/%3E%3Crect x='10' y='14' width='44' height='36' rx='7' fill='none' stroke='%2322d3ee' stroke-width='4.5'/%3E%3Cpath d='M27 23l14 9-14 9V23z' fill='%2322d3ee'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Sora:wght@500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -350,6 +350,17 @@
 
             <select id="filterNetwork" aria-label="Filter by network">
               <option value="all">All networks</option>
+            </select>
+
+            <select id="filterDecade" aria-label="Filter by release decade">
+              <option value="all">All decades</option>
+              <option value="2020s">2020s</option>
+              <option value="2010s">2010s</option>
+              <option value="2000s">2000s</option>
+              <option value="1990s">1990s</option>
+              <option value="1980s">1980s</option>
+              <option value="1970s">1970s</option>
+              <option value="unknown">No year (Unknown)</option>
             </select>
 
             <select id="sortSelect" aria-label="Sort by">
@@ -877,13 +888,15 @@ service cloud.firestore {
   <!-- Startup Google Sign-In Gate (shown only when signed out on http/https) -->
   <div class="auth-gate" id="authGate" hidden role="dialog" aria-modal="true" aria-labelledby="authGateTitle">
     <div class="auth-card">
-      <div class="brand-mark auth-mark" aria-hidden="true">
-        <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <rect x="2" y="4" width="20" height="16" rx="2.5"></rect>
-          <path d="M10 9l5 3-5 3V9z" fill="currentColor" stroke="none"></path>
-        </svg>
+      <div class="auth-brand-row">
+        <div class="brand-mark auth-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="4" width="20" height="16" rx="2.5"></rect>
+            <path d="M10 9l5 3-5 3V9z" fill="currentColor" stroke="none"></path>
+          </svg>
+        </div>
+        <h1 id="authGateTitle">Watchlog</h1>
       </div>
-      <h1 id="authGateTitle">Watchlog</h1>
       <p class="auth-sub">Sign in with Google to load your library from Firestore and sync every change in real time.</p>
       <button class="btn btn-primary btn-block" id="btnAuthGateGoogle" type="button">Sign in with Google</button>
       <p class="auth-error" id="authGateError" hidden></p>
