@@ -798,7 +798,12 @@ service cloud.firestore {
       </button>
     </div>
     <div class="fix-scope-bar">
-      <label for="fixMatchSeasonScope">Season scope (optional, e.g. <code>1-5</code> or <code>6</code> or <code>7,8</code>):</label>
+      <label for="fixMatchFranchise">Franchise (pick existing or type a new one):</label>
+      <div class="fix-scope-row">
+        <input type="text" id="fixMatchFranchise" list="franchiseSuggestions" placeholder="e.g. Dragon Ball, Marvel, Pokémon">
+        <button class="btn btn-sm btn-ghost" id="btnSaveFranchiseInModal" type="button">Save franchise</button>
+      </div>
+      <label for="fixMatchSeasonScope" style="margin-top:6px">Season scope (optional, e.g. <code>1-5</code> or <code>6</code> or <code>7,8</code>):</label>
       <div class="fix-scope-row">
         <input type="text" id="fixMatchSeasonScope" placeholder="All seasons">
         <button class="btn btn-sm btn-ghost" id="btnSaveSeasonScope" type="button">Save scope</button>

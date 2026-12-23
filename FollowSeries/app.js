@@ -2757,6 +2757,10 @@
       if (e.key === "Enter") { e.preventDefault(); runFixMatchSearch(); }
     });
     $("btnSaveSeasonScope").addEventListener("click", saveSeasonScopeFromModal);
+    $("btnSaveFranchiseInModal").addEventListener("click", saveFranchiseFromModal);
+    $("fixMatchFranchise").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); saveFranchiseFromModal(); }
+    });
     $("fixMatchResults").addEventListener("click", (e) => {
       const pick = e.target.closest("[data-fix-pick-idx]");
       if (pick) applyFixMatchResult(Number(pick.dataset.fixPickIdx));
@@ -4240,6 +4244,8 @@
     $("fixMatchBackdrop").hidden = false;
     $("fixMatchModal").hidden = false;
     $("fixMatchQuery").value = item.title || "";
+    populateFranchiseFilters();
+    $("fixMatchFranchise").value = item.franchise || "";
     const curScope = Array.isArray(item.seasonScope) ? item.seasonScope : (TVMAZE_SEASON_SCOPES[item.id]?.seasons || []);
     $("fixMatchSeasonScope").value = formatSeasonScope(curScope);
     $("fixMatchStatus").hidden = true;
@@ -4253,6 +4259,19 @@
     const m = $("fixMatchModal");
     if (bp) bp.hidden = true;
     if (m) m.hidden = true;
+  }
+
+  function saveFranchiseFromModal() {
+    const item = items.find((i) => i.id === detailItemId);
+    if (!item) return;
+    const val = ($("fixMatchFranchise").value || "").trim();
+    item.franchise = val;
+    item.updatedAt = new Date().toISOString();
+    saveItems("Franchise updated");
+    syncItemToCloud(item);
+    populateFranchiseFilters();
+    renderDetailView();
+    showToast(val ? `Added to "${val}" franchise.` : "Removed from franchise.");
   }
 
   function saveSeasonScopeFromModal() {
