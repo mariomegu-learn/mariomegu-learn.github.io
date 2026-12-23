@@ -140,6 +140,8 @@
   let authGateDismissed = false;
   let syncDockTimer = null;
   let cancelBatchSyncRequested = false;
+  let cloudQuotaExhausted = false;
+  const pushedItemSignatures = new Set();
 
   function updateSyncDock({ label, current = 0, total = 0, detail = "", state = "active", autoHideMs = 0 } = {}) {
     const dock = $("syncDock");
@@ -386,9 +388,20 @@
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(items)); } catch (_) {}
     }
 
-    // Push back any locally-newer items so Firestore stays 100% in sync
-    if (localNewer.length > 0 && meta.isServerConfirmed && window.FollowSeriesCloud.isConnected()) {
-      window.FollowSeriesCloud.pushAllItems(localNewer).catch(() => {});
+    // Push back only genuinely new/changed items (never re-push same version & stop on quota exhaustion)
+    const toPushBack = localNewer.filter((it) => {
+      if (!it || !it.id) return false;
+      const sig = `${it.id}@${it.updatedAt || ""}`;
+      if (pushedItemSignatures.has(sig)) return false;
+      pushedItemSignatures.add(sig);
+      return true;
+    });
+    if (toPushBack.length > 0 && !cloudQuotaExhausted && meta.isServerConfirmed && window.FollowSeriesCloud.isConnected()) {
+      window.FollowSeriesCloud.pushAllItems(toPushBack).catch((err) => {
+        if (err?.code === "resource-exhausted" || /quota exceeded/i.test(err?.message || "")) {
+          cloudQuotaExhausted = true;
+        }
+      });
     }
 
     updateSyncSummary();

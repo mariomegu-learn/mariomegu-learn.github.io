@@ -361,15 +361,18 @@
       });
       return true;
     } catch (err) {
-      const msg = err?.message || "unknown error";
-      emitStatus("error", `Sync upload failed: ${msg}`);
+      const isQuota = err?.code === "resource-exhausted" || /quota exceeded/i.test(err?.message || "");
+      const msg = isQuota
+        ? "Daily Firebase quota exceeded. Changes stay saved locally (resets 00:00 PT)."
+        : (err?.message || "unknown error");
+      emitStatus("error", isQuota ? "Firebase quota exceeded · Local mode" : `Sync upload failed: ${msg}`);
       emitProgress({
-        label: "Firebase upload failed",
+        label: isQuota ? "Firebase daily quota reached" : "Firebase upload failed",
         current: uploaded,
         total: total || 1,
         detail: msg,
         state: "error",
-        autoHideMs: 5000
+        autoHideMs: isQuota ? 7000 : 5000
       });
       throw err;
     }
