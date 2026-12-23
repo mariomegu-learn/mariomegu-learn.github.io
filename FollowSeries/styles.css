@@ -2728,6 +2728,24 @@ body.sync-dock-open .back-to-top {
   bottom: 92px;
 }
 
+/* Unify lower Overview cards with the Bento glassmorphic style */
+.hero-ledger,
+.kpi-item,
+.panel {
+  border-radius: 18px;
+  background: linear-gradient(155deg, rgba(24, 34, 53, 0.72), rgba(13, 19, 32, 0.88));
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.legend-card {
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+}
+
 @media (max-width: 640px) {
   .back-to-top {
     right: 16px;
@@ -4268,6 +4286,24 @@ body {
   .bento-mid-grid {
     grid-template-columns: 1fr;
   }
+}
+
+/* Unify lower Overview cards with the Bento glassmorphic style */
+.hero-ledger,
+.kpi-item,
+.panel {
+  border-radius: 18px;
+  background: linear-gradient(155deg, rgba(24, 34, 53, 0.72), rgba(13, 19, 32, 0.88));
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.legend-card {
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(148, 163, 184, 0.14);
 }
 
 @media (max-width: 640px) {

@@ -976,11 +976,11 @@
         <div class="bento-greet-top">
           <div>
             <div class="bento-greet-label">${greeting}</div>
-            <div class="bento-greet-name">${fmtHours(s.totalWatchedMin)} watched</div>
+            <div class="bento-greet-name">${fmtHours(s.watchedMin)} watched</div>
           </div>
           <span class="bento-time-pill">${escapeHtml(timeStr)}</span>
         </div>
-        <div class="bento-ring-sub">${fmtNum(s.totalWatchedMin / 1440, 1)} days · ${fmtNum(s.totalCompleted)} completed across ${fmtNum(items.length)} titles</div>
+        <div class="bento-ring-sub">${fmtNum(s.watchedMin / 1440, 1)} days · ${fmtNum(s.totalCompleted)} completed across ${fmtNum(items.length)} titles</div>
         ${sparkSvg}
       `;
     }
@@ -1027,7 +1027,7 @@
         <div class="bento-ring-left">
           <span class="bento-ring-kicker">Episodes progress</span>
           <span class="bento-ring-pct">${fmtNum(epPct, 0)}%</span>
-          <span class="bento-ring-sub">${fmtHours(s.totalRemainingMin)} left</span>
+          <span class="bento-ring-sub">${fmtHours(s.remainingMin)} left</span>
           <div class="bento-ring-stats">
             <div>Watched<strong>${fmtNum(s.watchedEps)}</strong></div>
             <div>Total<strong>${fmtNum(s.totalEps)}</strong></div>
