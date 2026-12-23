@@ -304,47 +304,70 @@
   async function pushAllItems(items) {
     if (!isConnected() || !Array.isArray(items)) return false;
     const colRef = db.collection("users").doc(currentUser.uid).collection("items");
-    const total = items.length;
-    const chunkSize = 40;
+    const valid = items.filter((it) => it && it.id && typeof it.id === "string" && !it.id.includes("/"));
+    const total = valid.length;
+    const chunkSize = 25;
     let uploaded = 0;
 
     emitProgress({
       label: "Uploading to Firebase",
       current: 0,
-      total,
+      total: total || 1,
       detail: `Preparing ${total} titles...`,
       state: "active"
     });
 
-    for (let i = 0; i < total; i += chunkSize) {
-      const batch = db.batch();
-      const slice = items.slice(i, i + chunkSize);
-      slice.forEach((item) => {
-        if (item && item.id) {
+    try {
+      for (let i = 0; i < total; i += chunkSize) {
+        const batch = db.batch();
+        const slice = valid.slice(i, i + chunkSize);
+        slice.forEach((item) => {
           batch.set(colRef.doc(item.id), sanitizeForFirestore(item), { merge: true });
-        }
-      });
-      await batch.commit();
-      uploaded += slice.length;
-      emitProgress({
-        label: "Uploading to Firebase",
-        current: uploaded,
-        total,
-        detail: `Uploaded ${uploaded} of ${total} titles`,
-        state: "active"
-      });
-    }
+        });
+        emitProgress({
+          label: "Uploading to Firebase",
+          current: uploaded,
+          total: total || 1,
+          detail: `Committing batch ${Math.floor(i / chunkSize) + 1}/${Math.ceil(total / chunkSize)} (${slice.length} titles)...`,
+          state: "active"
+        });
+        await Promise.race([
+          batch.commit(),
+          new Promise((_, reject) => setTimeout(() => reject(new Error("Firestore write timed out (check connection / rules)")), 15000))
+        ]);
+        uploaded += slice.length;
+        emitProgress({
+          label: "Uploading to Firebase",
+          current: uploaded,
+          total: total || 1,
+          detail: `Uploaded ${uploaded} of ${total} titles`,
+          state: "active"
+        });
+      }
 
-    emitStatus("connected", `Live sync · ${currentUser?.email || "signed in"}`);
-    emitProgress({
-      label: "Uploaded to Firebase",
-      current: total,
-      total: total || 1,
-      detail: `All ${total} titles synced`,
-      state: "done",
-      autoHideMs: 2500
-    });
-    return true;
+      emitStatus("connected", `Live sync · ${currentUser?.email || "signed in"}`);
+      emitProgress({
+        label: "Uploaded to Firebase",
+        current: total,
+        total: total || 1,
+        detail: `All ${total} titles synced`,
+        state: "done",
+        autoHideMs: 2500
+      });
+      return true;
+    } catch (err) {
+      const msg = err?.message || "unknown error";
+      emitStatus("error", `Sync upload failed: ${msg}`);
+      emitProgress({
+        label: "Firebase upload failed",
+        current: uploaded,
+        total: total || 1,
+        detail: msg,
+        state: "error",
+        autoHideMs: 5000
+      });
+      throw err;
+    }
   }
 
   window.FollowSeriesCloud = {
