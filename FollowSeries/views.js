@@ -1042,7 +1042,13 @@
       syncCtx();
     const franchises = getFranchises();
     $("franchiseFullGrid").innerHTML = franchises.map((f) => {
-      const pct = f.total > 0 ? (f.completed / f.total) * 100 : 0;
+      const totalWatchedEps = f.items.reduce((acc, it) => acc + computeMetrics(it).watched, 0);
+      const totalAllEps = f.items.reduce((acc, it) => acc + computeMetrics(it).total, 0);
+      const totalTimeMin = f.watchedMin + f.remainingMin;
+      const pct = totalTimeMin > 0
+        ? (f.watchedMin / totalTimeMin) * 100
+        : (totalAllEps > 0 ? (totalWatchedEps / totalAllEps) * 100 : 0);
+      const isDone = f.completed === f.total && f.total > 0;
       const sortedForArt = [...f.items].sort((a, b) => computeMetrics(b).watchedMin - computeMetrics(a).watchedMin);
       let art = "";
       for (const it of sortedForArt) {
@@ -1062,9 +1068,9 @@
             <h2 class="franchise-name">${escapeHtml(f.name)}</h2>
             <span class="franchise-hours">${fmtHours(f.watchedMin)}</span>
           </div>
-          <div class="franchise-sub">${f.completed} of ${f.total} completed (${fmtNum(pct, 0)}%) · ${fmtHours(f.remainingMin)} left</div>
+          <div class="franchise-sub">${f.completed} of ${f.total} completed · ${fmtNum(pct, 0)}% · ${fmtHours(f.remainingMin)} left</div>
           <div class="progress-track">
-            <div class="progress-fill ok" style="width:${pct.toFixed(1)}%"></div>
+            <div class="progress-fill ${isDone ? "ok" : "anime"}" style="width:${pct.toFixed(1)}%"></div>
           </div>
           <div class="franchise-tags">${previewTags}${more}</div>
         </article>
