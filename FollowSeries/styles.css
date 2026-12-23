@@ -3720,21 +3720,40 @@ body.sync-dock-open .back-to-top {
   .filter-bar {
     flex-direction: column;
     align-items: stretch;
+    width: 100%;
+    min-width: 0;
+  }
+  .filter-bar .search-wrap {
+    flex: 0 0 auto;
+    width: 100%;
+    min-width: 0;
   }
   .filter-controls {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
     width: 100%;
+    min-width: 0;
+    overflow: hidden;
   }
   .filter-controls select,
   .filter-controls .btn {
     width: 100%;
+    max-width: 100%;
     min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .catalog-summary-row {
+    width: 100%;
+    min-width: 0;
+    flex-wrap: wrap;
   }
   .table-wrap {
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
+    max-width: 100%;
   }
   .card-grid {
     grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
