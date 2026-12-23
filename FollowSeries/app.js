@@ -1604,9 +1604,6 @@
     const topRight = isDone
       ? `<span class="badge status-completed">Completed</span>`
       : `<span class="title-sub">${fmtNum(m.remaining)} ${m.remaining === 1 ? "ep" : "eps"} left · ${m.min === null ? "no runtime" : fmtHours(m.remainingMin)}</span>`;
-    const actionBtn = isDone
-      ? `<button class="btn btn-sm btn-ghost" type="button" data-step-id="${escapeHtml(item.id)}" data-delta="-1" ${m.watched <= 0 ? "disabled" : ""}>−1 ep</button>`
-      : `<button class="btn btn-sm btn-primary" type="button" data-step-id="${escapeHtml(item.id)}" data-delta="1">${isMovie ? "Mark watched" : "+1 episode"}</button>`;
     return `
       <article class="queue-card${art ? " has-art" : ""}"${artStyle}>
         <div class="media-card-top">
@@ -1625,7 +1622,6 @@
         </div>
         <div class="media-card-foot">
           <button class="btn btn-sm btn-ghost" type="button" data-open-id="${escapeHtml(item.id)}">${isMovie ? "Details" : "Episodes"}</button>
-          ${actionBtn}
         </div>
       </article>
     `;
