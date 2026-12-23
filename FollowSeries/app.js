@@ -3247,7 +3247,6 @@
     const playBtn = $("nfHoverPlayBtn");
     const playLabel = $("nfHoverPlayLabel");
     const stepBtn = $("nfHoverStepBtn");
-    const editBtn = $("nfHoverEditBtn");
     const moreBtn = $("nfHoverMoreBtn");
     const metaEl = $("nfHoverMeta");
     const genresEl = $("nfHoverGenres");
@@ -3391,12 +3390,6 @@
       const id = activeId;
       hideCard();
       openDetailPage(id);
-    });
-    editBtn.addEventListener("click", () => {
-      if (!activeId) return;
-      const id = activeId;
-      hideCard();
-      openDrawer(id);
     });
     stepBtn.addEventListener("click", () => {
       if (!activeId) return;
