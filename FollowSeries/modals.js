@@ -2,8 +2,9 @@
 (function () {
   "use strict";
 
-  const { fmtNum, escapeHtml, stripHtml, toNetRuntime, parseSeasonScopeInput, formatSeasonScope, computeMetrics } = window.WatchlogUtils;
+  const { fmtNum, fmtHours, escapeHtml, stripHtml, toNetRuntime, parseSeasonScopeInput, formatSeasonScope, computeMetrics } = window.WatchlogUtils;
   const {
+    TVMAZE_SEASON_SCOPES,
     mapTvMazeStatus,
     mapAniListStatus,
     formatAirYears,
@@ -17,6 +18,11 @@
   window.createWatchlogModals = function (ctx) {
     const CAT_LABELS = ctx.CAT_LABELS;
     const STATUS_LABELS = ctx.STATUS_LABELS;
+    const AIR_LABELS = ctx.AIR_LABELS;
+    const getAutoCloudSyncEnabled = ctx.getAutoCloudSyncEnabled;
+    const getCloudQuotaExhausted = ctx.getCloudQuotaExhausted;
+    const unrecordDeletedId = ctx.unrecordDeletedId;
+    const syncAllMetadataLibrary = ctx.syncAllMetadataLibrary;
     const episodeGuideCache = ctx.episodeGuideCache;
     const getItems = ctx.getItems;
     const getUseIndexedDB = ctx.getUseIndexedDB;
@@ -817,7 +823,7 @@
     }
 
     saveItems(`Imported ${added.length} titles`);
-    if (AUTO_CLOUD_SYNC_ENABLED && window.FollowSeriesCloud && window.FollowSeriesCloud.isConnected() && !cloudQuotaExhausted) {
+    if (getAutoCloudSyncEnabled() && window.FollowSeriesCloud && window.FollowSeriesCloud.isConnected() && !getCloudQuotaExhausted()) {
       window.FollowSeriesCloud.pushAllItems(added).catch(() => {});
     }
     populateFranchiseFilters();

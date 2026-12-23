@@ -206,6 +206,11 @@
   const modals = window.createWatchlogModals({
     CAT_LABELS,
     STATUS_LABELS,
+    AIR_LABELS,
+    getAutoCloudSyncEnabled: () => AUTO_CLOUD_SYNC_ENABLED,
+    getCloudQuotaExhausted: () => cloudQuotaExhausted,
+    unrecordDeletedId,
+    syncAllMetadataLibrary,
     episodeGuideCache,
     getItems: () => items,
     getUseIndexedDB: () => useIndexedDB,
