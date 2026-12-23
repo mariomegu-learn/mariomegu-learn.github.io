@@ -1133,6 +1133,30 @@
           if (ma.remaining === 0 && mb.remaining > 0) return 1;
           if (mb.remaining === 0 && ma.remaining > 0) return -1;
           return ma.remaining - mb.remaining;
+        case "year-desc": {
+          const getYear = (it) => {
+            const m = String(it.airYears || "").match(/(19\d{2}|20\d{2})/);
+            return m ? Number(m[1]) : null;
+          };
+          const ya = getYear(a);
+          const yb = getYear(b);
+          if (ya === null && yb === null) return a.title.localeCompare(b.title, "en");
+          if (ya === null) return 1;
+          if (yb === null) return -1;
+          return yb - ya || a.title.localeCompare(b.title, "en");
+        }
+        case "year-asc": {
+          const getYear = (it) => {
+            const m = String(it.airYears || "").match(/(19\d{2}|20\d{2})/);
+            return m ? Number(m[1]) : null;
+          };
+          const ya = getYear(a);
+          const yb = getYear(b);
+          if (ya === null && yb === null) return a.title.localeCompare(b.title, "en");
+          if (ya === null) return 1;
+          if (yb === null) return -1;
+          return ya - yb || a.title.localeCompare(b.title, "en");
+        }
         case "updated-desc":
           return String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""));
         case "title-asc":
