@@ -2114,10 +2114,15 @@ select option {
   background: rgba(37, 99, 235, 0.14);
 }
 
+.queue-card {
+  cursor: pointer;
+}
+
 .nf-hover-card {
   position: fixed;
   z-index: 95;
-  width: 320px;
+  width: 390px;
+  max-width: calc(100vw - 24px);
   border-radius: 14px;
   overflow: hidden;
   cursor: pointer;

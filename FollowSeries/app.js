@@ -2131,6 +2131,12 @@
         toggleSeriesComplete();
         return;
       }
+      // Make entire .queue-card immediately clickable (not just the title text)
+      const qCard = e.target.closest(".queue-card[data-preview-id]");
+      if (qCard && !e.target.closest("button, input, label, a")) {
+        openDetailPage(qCard.dataset.previewId);
+        return;
+      }
       const stepBtn = e.target.closest("[data-step-id]");
       if (stepBtn) {
         stepEpisode(stepBtn.dataset.stepId, Number(stepBtn.dataset.delta));
@@ -3253,6 +3259,7 @@
     let openTimer = null;
     let closeTimer = null;
     let activeId = null;
+    let activeFranchise = null;
 
     const hideCard = () => {
       if (openTimer) { clearTimeout(openTimer); openTimer = null; }
@@ -3260,6 +3267,7 @@
       card.classList.remove("is-open");
       card.setAttribute("aria-hidden", "true");
       activeId = null;
+      activeFranchise = null;
     };
 
     const scheduleHide = () => {
@@ -3268,7 +3276,80 @@
       closeTimer = setTimeout(hideCard, 110);
     };
 
+    const positionAndOpen = (target, keyCheck) => {
+      const rect = target.getBoundingClientRect();
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const cardW = Math.min(vw - 24, Math.max(360, Math.min(440, Math.round(rect.width * 1.24))));
+      card.style.width = `${cardW}px`;
+      const estH = 340;
+      let left = rect.left + rect.width / 2 - cardW / 2;
+      let top = rect.top + rect.height / 2 - estH / 2;
+      left = Math.max(12, Math.min(vw - cardW - 12, left));
+      top = Math.max(12, Math.min(vh - estH - 12, top));
+      card.style.left = `${Math.round(left)}px`;
+      card.style.top = `${Math.round(top)}px`;
+
+      requestAnimationFrame(() => {
+        if (!keyCheck()) return;
+        card.classList.add("is-open");
+        card.setAttribute("aria-hidden", "false");
+      });
+    };
+
     const showForTarget = (target) => {
+      const franName = target.dataset.previewFranchise;
+      if (franName) {
+        const f = getFranchises().find((x) => x.name === franName);
+        if (!f) return;
+        const totalWatchedEps = f.items.reduce((acc, it) => acc + computeMetrics(it).watched, 0);
+        const totalAllEps = f.items.reduce((acc, it) => acc + computeMetrics(it).total, 0);
+        const totalTimeMin = f.watchedMin + f.remainingMin;
+        const pct = totalTimeMin > 0
+          ? (f.watchedMin / totalTimeMin) * 100
+          : (totalAllEps > 0 ? (totalWatchedEps / totalAllEps) * 100 : 0);
+        const isDone = f.completed === f.total && f.total > 0;
+        const sortedForArt = [...f.items].sort((a, b) => computeMetrics(b).watchedMin - computeMetrics(a).watchedMin);
+        let rawArt = "";
+        for (const it of sortedForArt) {
+          rawArt = it.posterUrl || episodeGuideCache.get(it.id)?.posterUrl || "";
+          if (rawArt) break;
+        }
+        const hdArt = rawArt.replace("/medium_portrait/", "/original_untouched/");
+
+        activeId = null;
+        activeFranchise = f.name;
+        titleEl.textContent = f.name;
+        if (imgSlot) {
+          imgSlot.innerHTML = hdArt
+            ? `<img src="${escapeHtml(hdArt)}" alt="" loading="lazy" onerror="if(this.src!=='${escapeHtml(rawArt)}'){this.src='${escapeHtml(rawArt)}';}else{this.remove();}">`
+            : "";
+        }
+        ratingEl.textContent = fmtHours(f.watchedMin);
+        ratingEl.hidden = false;
+        fillEl.style.width = `${pct.toFixed(1)}%`;
+        fillEl.classList.toggle("is-done", isDone);
+        playLabel.textContent = "Explore";
+        stepBtn.hidden = true;
+
+        metaEl.innerHTML = [
+          `<span class="nf-meta-box">Franchise</span>`,
+          `<span>${fmtNum(f.total)} ${f.total === 1 ? "Title" : "Titles"}</span>`,
+          `<span>${fmtNum(f.completed)} completed</span>`,
+          `<span class="nf-meta-box">${fmtNum(pct, 0)}%</span>`
+        ].join("");
+
+        const catShort = { tv: "TV", anime: "Anime", movie: "Movies", doc: "Docs" };
+        const counts = { tv: 0, anime: 0, movie: 0, doc: 0 };
+        f.items.forEach((it) => { if (counts[it.category] != null) counts[it.category] += 1; });
+        const breakdown = Object.entries(counts).filter(([, n]) => n > 0).map(([k, n]) => `${n} ${catShort[k]}`).join(" · ");
+        genresEl.textContent = isDone ? breakdown : `${breakdown} · ${fmtHours(f.remainingMin)} left`;
+        genresEl.hidden = !genresEl.textContent;
+
+        positionAndOpen(target, () => activeFranchise === f.name);
+        return;
+      }
+
       if (views.isBulkEditMode && views.isBulkEditMode() && currentView === "catalog") return;
       const id = target.dataset.previewId;
       const item = items.find((i) => i.id === id);
@@ -3282,6 +3363,7 @@
       const isMovie = item.category === "movie";
 
       activeId = item.id;
+      activeFranchise = null;
       titleEl.textContent = item.title || "";
       if (imgSlot) {
         imgSlot.innerHTML = hdArt
@@ -3301,6 +3383,7 @@
       fillEl.classList.toggle("is-done", isDone);
 
       playLabel.textContent = isMovie ? "Details" : "Episodes";
+      stepBtn.hidden = false;
       stepBtn.disabled = isDone;
       stepBtn.title = isMovie ? (isDone ? "Already watched" : "Mark movie watched") : (isDone ? "All episodes watched" : "Mark +1 episode watched");
 
@@ -3327,25 +3410,7 @@
         genresEl.hidden = true;
       }
 
-      // Position directly over hovered card, clamped cleanly to viewport
-      const rect = target.getBoundingClientRect();
-      const cardW = 320;
-      const estH = 310;
-      const vw = window.innerWidth;
-      const vh = window.innerHeight;
-      let left = rect.left + rect.width / 2 - cardW / 2;
-      let top = rect.top + rect.height / 2 - estH / 2;
-      left = Math.max(12, Math.min(vw - cardW - 12, left));
-      top = Math.max(12, Math.min(vh - estH - 12, top));
-      card.style.left = `${Math.round(left)}px`;
-      card.style.top = `${Math.round(top)}px`;
-
-      // Trigger GPU-composited fade + scale-up on next paint frame
-      requestAnimationFrame(() => {
-        if (activeId !== item.id) return;
-        card.classList.add("is-open");
-        card.setAttribute("aria-hidden", "false");
-      });
+      positionAndOpen(target, () => activeId === item.id);
     };
 
     document.addEventListener("pointerover", (e) => {
@@ -3354,9 +3419,11 @@
         if (closeTimer) { clearTimeout(closeTimer); closeTimer = null; }
         return;
       }
-      const target = e.target.closest("[data-preview-id]");
+      const target = e.target.closest("[data-preview-id], [data-preview-franchise]");
       if (!target) return;
-      if (target.dataset.previewId === activeId && card.classList.contains("is-open")) {
+      const tId = target.dataset.previewId || null;
+      const tFran = target.dataset.previewFranchise || null;
+      if (((tId && tId === activeId) || (tFran && tFran === activeFranchise)) && card.classList.contains("is-open")) {
         if (closeTimer) { clearTimeout(closeTimer); closeTimer = null; }
         return;
       }
@@ -3364,21 +3431,21 @@
       if (openTimer) { clearTimeout(openTimer); openTimer = null; }
       const wasOpen = card.classList.contains("is-open");
       if (wasOpen) {
-        // First shrink back the active card smoothly, then reposition & zoom into the new card
         card.classList.remove("is-open");
         card.setAttribute("aria-hidden", "true");
         activeId = null;
+        activeFranchise = null;
         openTimer = setTimeout(() => showForTarget(target), 260);
       } else {
-        openTimer = setTimeout(() => showForTarget(target), 220);
+        openTimer = setTimeout(() => showForTarget(target), 200);
       }
     });
 
     document.addEventListener("pointerout", (e) => {
-      const leavingPreview = e.target.closest("[data-preview-id], #nfHoverCard");
+      const leavingPreview = e.target.closest("[data-preview-id], [data-preview-franchise], #nfHoverCard");
       if (!leavingPreview) return;
       const rel = e.relatedTarget;
-      if (rel && rel.closest && (rel.closest("#nfHoverCard") || rel.closest("[data-preview-id]") === leavingPreview)) {
+      if (rel && rel.closest && (rel.closest("#nfHoverCard") || rel.closest("[data-preview-id], [data-preview-franchise]") === leavingPreview)) {
         return;
       }
       scheduleHide();
@@ -3387,19 +3454,33 @@
     window.addEventListener("scroll", hideCard, { passive: true });
     document.addEventListener("keydown", (e) => { if (e.key === "Escape") hideCard(); });
 
+    const openActive = () => {
+      if (activeFranchise) {
+        const fran = activeFranchise;
+        hideCard();
+        const sel = $("filterFranchise");
+        if (sel) {
+          populateFranchiseFilters();
+          sel.value = fran;
+          saveLibraryPrefs();
+        }
+        switchView("catalog");
+        return;
+      }
+      if (activeId) {
+        const id = activeId;
+        hideCard();
+        openDetailPage(id);
+      }
+    };
+
     playBtn.addEventListener("click", (e) => {
       e.stopPropagation();
-      if (!activeId) return;
-      const id = activeId;
-      hideCard();
-      openDetailPage(id);
+      openActive();
     });
     card.addEventListener("click", (e) => {
       if (e.target.closest("#nfHoverStepBtn")) return;
-      if (!activeId) return;
-      const id = activeId;
-      hideCard();
-      openDetailPage(id);
+      openActive();
     });
     stepBtn.addEventListener("click", (e) => {
       e.stopPropagation();

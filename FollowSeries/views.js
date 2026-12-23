@@ -547,7 +547,7 @@
       const art = getFranchiseArt(f);
       const artStyle = art ? ` style="--card-art: url('${escapeHtml(art.replace(/'/g, "%27"))}')"` : "";
       return `
-        <button class="franchise-card${art ? " has-art" : ""}" type="button" data-filter-franchise="${escapeHtml(f.name)}"${artStyle}>
+        <button class="franchise-card${art ? " has-art" : ""}" type="button" data-filter-franchise="${escapeHtml(f.name)}" data-preview-franchise="${escapeHtml(f.name)}"${artStyle}>
           <div class="franchise-head">
             <span class="franchise-name">${escapeHtml(f.name)}</span>
           </div>
@@ -1150,7 +1150,7 @@
           </button>`
         : "";
       return `
-        <article class="franchise-full-card clickable${art ? " has-art" : ""}" data-filter-franchise="${escapeHtml(f.name)}" role="button" tabindex="0"${artStyle}>
+        <article class="franchise-full-card clickable${art ? " has-art" : ""}" data-filter-franchise="${escapeHtml(f.name)}" data-preview-franchise="${escapeHtml(f.name)}" role="button" tabindex="0"${artStyle}>
           <div class="franchise-head">
             <h2 class="franchise-name">${escapeHtml(f.name)}</h2>
             <div class="franchise-head-right">
