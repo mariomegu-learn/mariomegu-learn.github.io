@@ -618,14 +618,29 @@
     return out;
   }
 
-  function mapImportCategory(val, fallback) {
+  const AUTO_ANIME_FRANCHISES = new Set([
+    "Dragon Ball", "Pokémon", "Naruto", "Digimon", "Saint Seiya",
+    "One Piece", "Fairy Tail", "Inuyasha", "Captain Tsubasa"
+  ]);
+
+  function detectCategoryForImport(title, franchise) {
+    const t = String(title || "");
+    if (/\b(documentary|docuseries|docu-series|the making of)\b/i.test(t)) return "doc";
+    if (/\b(anime|ova|ona|shippuden|shingeki|boku no hero|hunter x hunter|cowboy bebop|death note|evangelion|one punch man|slayers|trigun|gungrave|rurouni kenshin|samurai x)\b/i.test(t)) return "anime";
+    if (franchise && AUTO_ANIME_FRANCHISES.has(franchise) && !/\b(live[- ]action|movie|film|detective pikachu)\b/i.test(t)) return "anime";
+    if (/\b(season\s*\d+|t\d+|temp\s*\d+|series|tv show)\b/i.test(t)) return "tv";
+    if (/\b(movie|film|part\s*\d+|chapter\s*\d+|vol\.\s*\d+|returns|resurrection|reloaded|revolutions|endgame|infinity war)\b/i.test(t)) return "movie";
+    return "movie";
+  }
+
+  function mapImportCategory(val, fallback, title = "", franchise = "") {
     const v = String(val || "").trim().toLowerCase();
-    if (!v) return fallback;
+    if (!v) return fallback === "auto" ? detectCategoryForImport(title, franchise) : fallback;
     if (/^(movie|film|pelicula|película)/.test(v)) return "movie";
     if (/^(doc|documentary|documental|docuseries)/.test(v)) return "doc";
     if (/^(anime|ova|ona)/.test(v)) return "anime";
     if (/^(tv|series|show|serie)/.test(v)) return "tv";
-    return fallback;
+    return fallback === "auto" ? detectCategoryForImport(title, franchise) : fallback;
   }
 
   function mapImportStatus(val, fallback) {
@@ -641,10 +656,10 @@
   function buildImportItem(raw, defaults, idx) {
     const title = String(raw.title || raw.name || "").trim();
     if (!title) return null;
-    const category = mapImportCategory(raw.category || raw.type, defaults.category);
-    const status = mapImportStatus(raw.status, defaults.status);
     const rawFranchise = String(raw.franchise ?? defaults.franchise ?? "").trim();
     const franchise = rawFranchise || detectFranchiseForTitle(title);
+    const category = mapImportCategory(raw.category || raw.type, defaults.category, title, franchise);
+    const status = mapImportStatus(raw.status, defaults.status);
     const isMovie = category === "movie";
     const totalEp = isMovie ? 1 : Math.max(0, Number(raw.totalEpisodes ?? raw.episodes ?? 0) || 0);
     const watchedEp = status === "completed" && totalEp > 0
@@ -793,8 +808,14 @@
       runBtn.disabled = toAdd.length === 0;
       runBtn.textContent = toAdd.length > 0 ? `Import ${toAdd.length} new titles` : "No new titles to import";
       previewEl.hidden = false;
+      const catCounts = { tv: 0, anime: 0, movie: 0, doc: 0 };
+      toAdd.forEach((e) => { if (catCounts[e.category] != null) catCounts[e.category] += 1; });
+      const catSummary = defaults.category === "auto" && toAdd.length > 0
+        ? `<div class="batch-import-skipped"><strong>Auto-detected:</strong> ${Object.entries(catCounts).filter(([, n]) => n > 0).map(([k, n]) => `${n} ${CAT_LABELS[k] || k}`).join(" · ")}</div>`
+        : "";
       previewEl.innerHTML = `
         <div><strong>${escapeHtml(file.name)}</strong> · Found <strong>${parsed.length}</strong> titles: <strong>${toAdd.length}</strong> new, <strong>${skipped.length}</strong> skipped (already exist or duplicate in file).</div>
+        ${catSummary}
         ${skipped.length ? `<div class="batch-import-skipped"><strong>Will skip:</strong> ${escapeHtml(skipped.slice(0, 40).map((s) => `${s.title} (${s.reason})`).join(", "))}${skipped.length > 40 ? ` (+${skipped.length - 40} more)` : ""}</div>` : ""}
       `;
     } catch (err) {

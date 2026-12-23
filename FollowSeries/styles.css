@@ -3559,6 +3559,46 @@ body.sync-dock-open .back-to-top {
 }
 
 /* Batch List Import (TXT / CSV / JSON) */
+/* Styled File Input ("Choose file") */
+input[type="file"] {
+  width: 100%;
+  min-width: 0;
+  padding: 5px 8px 5px 5px;
+  border-radius: var(--radius-sm);
+  border: 1px dashed rgba(148, 163, 184, 0.34);
+  background: rgba(8, 12, 22, 0.62);
+  color: var(--text-muted);
+  font-size: 12.5px;
+  cursor: pointer;
+  box-sizing: border-box;
+  transition: border-color 140ms var(--ease), background 140ms var(--ease);
+}
+
+input[type="file"]:hover {
+  border-color: rgba(59, 130, 246, 0.55);
+  background: rgba(15, 23, 42, 0.78);
+}
+
+input[type="file"]::file-selector-button {
+  margin-right: 10px;
+  padding: 6px 12px;
+  border-radius: 7px;
+  border: 1px solid rgba(59, 130, 246, 0.42);
+  background: rgba(37, 99, 235, 0.22);
+  color: #dbeafe;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 140ms var(--ease), border-color 140ms var(--ease), color 140ms var(--ease);
+}
+
+input[type="file"]::file-selector-button:hover {
+  background: rgba(37, 99, 235, 0.36);
+  border-color: rgba(96, 165, 250, 0.7);
+  color: #fff;
+}
+
 .batch-import-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
