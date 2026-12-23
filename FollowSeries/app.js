@@ -2612,6 +2612,16 @@
       closeAddModal();
       openDrawer(null);
     });
+    const btnAddDone = $("btnAddModalDone");
+    if (btnAddDone) btnAddDone.addEventListener("click", closeAddModal);
+    const btnAddOpenLast = $("btnAddModalOpenLast");
+    if (btnAddOpenLast) {
+      btnAddOpenLast.addEventListener("click", () => {
+        const lastId = addSearchSessionIds[addSearchSessionIds.length - 1];
+        closeAddModal();
+        if (lastId) openDetailPage(lastId);
+      });
+    }
 
     // Audit banner buttons
     $("btnFixMissingDurations").addEventListener("click", applySuggestedDurations);
@@ -3184,7 +3194,25 @@
     }, 320);
   }
 
+  let addSearchSessionIds = [];
+
+  function updateAddModalFooter() {
+    const sumEl = $("addModalAddedSummary");
+    const openLastBtn = $("btnAddModalOpenLast");
+    const doneBtn = $("btnAddModalDone");
+    const count = addSearchSessionIds.length;
+    if (sumEl) {
+      sumEl.textContent = count > 0
+        ? `${count} ${count === 1 ? "title" : "titles"} added in this session`
+        : "Data powered by TVMaze, AniList & Cinemeta (IMDb)";
+    }
+    if (openLastBtn) openLastBtn.hidden = count === 0;
+    if (doneBtn) doneBtn.hidden = count === 0;
+  }
+
   function openAddModal() {
+    addSearchSessionIds = [];
+    updateAddModalFooter();
     $("addModalBackdrop").hidden = false;
     $("addSearchModal").hidden = false;
     $("addSearchInput").value = "";
@@ -3495,11 +3523,12 @@
       updateNavBadges();
       renderCurrentView();
 
-      btnEl.textContent = "Added";
+      btnEl.textContent = "✓ Added";
+      btnEl.disabled = true;
       btnEl.className = "btn btn-sm btn-ghost";
+      addSearchSessionIds.push(newItem.id);
+      updateAddModalFooter();
       showToast(`Added "${newItem.title}" (${newItem.totalEpisodes} ${newItem.category === "movie" ? "movie" : "eps"}).`);
-      closeAddModal();
-      openDetailPage(newItem.id);
     } catch (err) {
       btnEl.disabled = false;
       btnEl.textContent = "+ Add";

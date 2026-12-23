@@ -759,7 +759,11 @@ service cloud.firestore {
     <div class="add-modal-results" id="addSearchResults"></div>
 
     <div class="add-modal-foot">
-      <span class="panel-meta">Data powered by TVMaze, AniList & Cinemeta (IMDb)</span>
+      <div class="header-actions" style="gap:10px">
+        <span class="panel-meta" id="addModalAddedSummary">Data powered by TVMaze, AniList & Cinemeta (IMDb)</span>
+        <button class="btn btn-sm btn-ghost" id="btnAddModalOpenLast" type="button" hidden>Open last →</button>
+        <button class="btn btn-sm btn-primary" id="btnAddModalDone" type="button" hidden>Done</button>
+      </div>
       <button class="link-btn" id="btnAddManualInstead" type="button">Add movie / custom title manually</button>
     </div>
   </div>
