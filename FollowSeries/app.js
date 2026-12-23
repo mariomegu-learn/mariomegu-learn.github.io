@@ -980,7 +980,7 @@
           </div>
           <span class="bento-time-pill">${escapeHtml(timeStr)}</span>
         </div>
-        <div class="bento-ring-sub">${fmtNum(s.watchedMin / 1440, 1)} days · ${fmtNum(s.totalCompleted)} completed across ${fmtNum(items.length)} titles</div>
+        <div class="bento-ring-sub">${fmtNum(s.watchedMin / 1440, 1)} days · ${fmtNum(s.watchedMin / 1440 / 30, 2)} months · ${fmtNum(s.watchedMin / 1440 / 365, 2)} years continuous</div>
         ${sparkSvg}
       `;
     }
