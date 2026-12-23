@@ -3259,14 +3259,15 @@
     const hideCard = () => {
       if (openTimer) { clearTimeout(openTimer); openTimer = null; }
       if (closeTimer) { clearTimeout(closeTimer); closeTimer = null; }
-      card.hidden = true;
+      card.classList.remove("is-open");
+      card.setAttribute("aria-hidden", "true");
       activeId = null;
     };
 
     const scheduleHide = () => {
       if (openTimer) { clearTimeout(openTimer); openTimer = null; }
       if (closeTimer) clearTimeout(closeTimer);
-      closeTimer = setTimeout(hideCard, 120);
+      closeTimer = setTimeout(hideCard, 110);
     };
 
     const showForTarget = (target) => {
@@ -3329,7 +3330,6 @@
       }
 
       // Position directly over hovered card, clamped cleanly to viewport
-      card.hidden = false;
       const rect = target.getBoundingClientRect();
       const cardW = 320;
       const estH = 310;
@@ -3342,10 +3342,12 @@
       card.style.left = `${Math.round(left)}px`;
       card.style.top = `${Math.round(top)}px`;
 
-      // Restart zoom animation
-      card.style.animation = "none";
-      void card.offsetWidth;
-      card.style.animation = "";
+      // Trigger GPU-composited fade + scale-up on next paint frame
+      requestAnimationFrame(() => {
+        if (activeId !== item.id) return;
+        card.classList.add("is-open");
+        card.setAttribute("aria-hidden", "false");
+      });
     };
 
     document.addEventListener("pointerover", (e) => {
@@ -3356,13 +3358,13 @@
       }
       const target = e.target.closest("[data-preview-id]");
       if (!target) return;
-      if (target.dataset.previewId === activeId && !card.hidden) {
+      if (target.dataset.previewId === activeId && card.classList.contains("is-open")) {
         if (closeTimer) { clearTimeout(closeTimer); closeTimer = null; }
         return;
       }
       if (closeTimer) { clearTimeout(closeTimer); closeTimer = null; }
       if (openTimer) clearTimeout(openTimer);
-      openTimer = setTimeout(() => showForTarget(target), 380);
+      openTimer = setTimeout(() => showForTarget(target), 220);
     });
 
     document.addEventListener("pointerout", (e) => {
