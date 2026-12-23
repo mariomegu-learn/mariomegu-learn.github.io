@@ -3641,30 +3641,50 @@ body.sync-dock-open .back-to-top {
 }
 
 @media (max-width: 860px) {
+  html,
+  body {
+    max-width: 100%;
+    overflow-x: clip;
+  }
   .app-shell {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    width: 100%;
+    max-width: 100%;
+    overflow-x: clip;
   }
   .mobile-header {
     display: flex;
     position: sticky;
     top: 0;
-    z-index: 40;
+    z-index: 45;
+    width: calc(100% + 28px);
+    max-width: calc(100% + 28px);
+    box-sizing: border-box;
     padding: 10px 14px;
-    background: rgba(11, 16, 25, 0.94);
+    background: rgba(11, 16, 25, 0.96);
     backdrop-filter: blur(10px);
     border-bottom: 1px solid var(--border);
     margin: -18px -14px 16px;
     align-items: center;
     justify-content: space-between;
+    gap: 8px;
+  }
+  .mobile-header .btn,
+  .mobile-header .icon-btn {
+    flex-shrink: 0;
   }
   .sidebar {
+    display: flex !important;
     position: fixed;
     bottom: 0;
     top: auto;
     left: 0;
     right: 0;
+    width: 100%;
+    max-width: 100vw;
+    box-sizing: border-box;
     height: auto;
-    z-index: 50;
+    z-index: 60;
     background: rgba(15, 21, 32, 0.97);
     backdrop-filter: blur(12px);
     border-right: none;
@@ -4465,17 +4485,39 @@ body {
 }
 
 @media (max-width: 860px) {
-  .spotlight-card {
-    min-height: 240px;
-    padding: 22px 18px;
+  .spotlight-wrap {
+    width: 100%;
+    max-width: 100%;
+    overflow: hidden;
     border-radius: 14px;
   }
+  .spotlight-card {
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+    min-height: 220px;
+    padding: 20px 16px;
+    border-radius: 14px;
+    overflow: hidden;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .spotlight-content,
+  .spotlight-info {
+    min-width: 0;
+    max-width: 100%;
+  }
   .spotlight-title {
-    font-size: 1.45rem;
+    font-size: 1.35rem;
+    overflow-wrap: break-word;
   }
   .spotlight-summary {
     -webkit-line-clamp: 2;
     font-size: 12.5px;
+  }
+  .spotlight-actions {
+    flex-wrap: wrap;
+    gap: 8px;
   }
   .spotlight-nav-btn {
     display: none;
@@ -4483,13 +4525,42 @@ body {
   .spotlight-poster-wrap {
     display: none;
   }
+  .continue-section {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    overflow: hidden;
+  }
   .continue-row {
-    grid-auto-columns: minmax(175px, 200px);
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+    grid-auto-columns: minmax(156px, 44vw);
     gap: 10px;
   }
-  #catalogGridWrap.card-grid {
-    grid-template-columns: 1fr;
+  .card-grid,
+  #catalogGridWrap.card-grid,
+  #queueAlmostList,
+  #queueActiveList,
+  #queuePendingList {
+    grid-template-columns: minmax(0, 1fr);
     gap: 10px;
+    width: 100%;
+    max-width: 100%;
+  }
+  .queue-card {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+  .main-content {
+    min-width: 0;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+    overflow-x: clip;
   }
   .poster-quick-step {
     opacity: 1;
