@@ -2936,16 +2936,85 @@
     showToast(isNowWatched ? `Marked "${item.title}" as watched.` : `Marked "${item.title}" as pending.`);
   }
 
-  function bulkMarkSelectedWatched() {
+  function showConfirmDialog({ title, message, previewTitles = [], confirmLabel = "Confirm", cancelLabel = "Cancel", variant = "primary" } = {}) {
+    return new Promise((resolve) => {
+      const backdrop = $("confirmBackdrop");
+      const modal = $("confirmModal");
+      const iconEl = $("confirmModalIcon");
+      const titleEl = $("confirmModalTitle");
+      const msgEl = $("confirmModalMsg");
+      const itemsEl = $("confirmModalItems");
+      const okBtn = $("btnConfirmOk");
+      const cancelBtn = $("btnConfirmCancel");
+      if (!modal || !backdrop || !okBtn || !cancelBtn) {
+        resolve(window.confirm(`${title}\n\n${message}`));
+        return;
+      }
+
+      const isDanger = variant === "danger";
+      titleEl.textContent = title || "Confirm action";
+      msgEl.textContent = message || "";
+      okBtn.textContent = confirmLabel;
+      cancelBtn.textContent = cancelLabel;
+      okBtn.className = `btn ${isDanger ? "btn-danger" : "btn-primary"} btn-sm`;
+      iconEl.className = `confirm-icon ${isDanger ? "is-danger" : "is-primary"}`;
+      iconEl.innerHTML = isDanger
+        ? `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path><path d="M10 11v6M14 11v6"></path><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path></svg>`
+        : `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>`;
+
+      if (previewTitles.length > 0) {
+        const shown = previewTitles.slice(0, 8);
+        const rem = previewTitles.length - shown.length;
+        itemsEl.innerHTML = shown.map((t) => `<span class="confirm-item-chip">${escapeHtml(t)}</span>`).join("") +
+          (rem > 0 ? `<span class="confirm-item-more">+${rem} more</span>` : "");
+        itemsEl.hidden = false;
+      } else {
+        itemsEl.hidden = true;
+        itemsEl.innerHTML = "";
+      }
+
+      backdrop.hidden = false;
+      modal.hidden = false;
+      (isDanger ? cancelBtn : okBtn).focus();
+
+      const cleanup = (result) => {
+        backdrop.hidden = true;
+        modal.hidden = true;
+        okBtn.removeEventListener("click", onOk);
+        cancelBtn.removeEventListener("click", onCancel);
+        backdrop.removeEventListener("click", onCancel);
+        document.removeEventListener("keydown", onKey);
+        resolve(result);
+      };
+      const onOk = () => cleanup(true);
+      const onCancel = () => cleanup(false);
+      const onKey = (e) => {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          cleanup(false);
+        }
+      };
+
+      okBtn.addEventListener("click", onOk);
+      cancelBtn.addEventListener("click", onCancel);
+      backdrop.addEventListener("click", onCancel);
+      document.addEventListener("keydown", onKey);
+    });
+  }
+
+  async function bulkMarkSelectedWatched() {
     const ids = views.getSelectedIds();
     if (!ids.length) return;
     const targets = items.filter((i) => ids.includes(i.id));
     if (!targets.length) return;
-    const preview = targets.slice(0, 5).map((i) => `"${i.title}"`).join(", ");
-    const extra = targets.length > 5 ? ` and ${targets.length - 5} more` : "";
-    if (!window.confirm(`Mark ${targets.length} selected ${targets.length === 1 ? "title" : "titles"} as watched / completed?\n\n${preview}${extra}`)) {
-      return;
-    }
+    const confirmed = await showConfirmDialog({
+      title: `Mark ${targets.length} ${targets.length === 1 ? "title" : "titles"} as watched?`,
+      message: "All episodes (or movies) for the selected titles will be marked as completed. You can undo right after.",
+      previewTitles: targets.map((i) => i.title),
+      confirmLabel: `Mark ${targets.length} watched`,
+      variant: "primary"
+    });
+    if (!confirmed) return;
 
     const snapshots = targets.map((it) => ({
       id: it.id,
@@ -3003,17 +3072,20 @@
     });
   }
 
-  function bulkDeleteSelected() {
+  async function bulkDeleteSelected() {
     const ids = views.getSelectedIds();
     if (!ids.length) return;
     const idSet = new Set(ids);
     const targets = items.filter((i) => idSet.has(i.id));
     if (!targets.length) return;
-    const preview = targets.slice(0, 5).map((i) => `"${i.title}"`).join(", ");
-    const extra = targets.length > 5 ? ` and ${targets.length - 5} more` : "";
-    if (!window.confirm(`Delete ${targets.length} selected ${targets.length === 1 ? "title" : "titles"} permanently?\n\n${preview}${extra}`)) {
-      return;
-    }
+    const confirmed = await showConfirmDialog({
+      title: `Delete ${targets.length} ${targets.length === 1 ? "title" : "titles"}?`,
+      message: "They will be removed from your library and queued as deletions on your next manual cloud sync. You can undo right after.",
+      previewTitles: targets.map((i) => i.title),
+      confirmLabel: `Delete ${targets.length} ${targets.length === 1 ? "title" : "titles"}`,
+      variant: "danger"
+    });
+    if (!confirmed) return;
 
     const removed = targets.map((it) => ({ ...it }));
     items = items.filter((i) => !idSet.has(i.id));

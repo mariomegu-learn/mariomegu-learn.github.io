@@ -964,6 +964,23 @@ service cloud.firestore {
     <div class="add-modal-results" id="fixMatchResults"></div>
   </div>
 
+  <!-- Custom Confirmation Modal (replaces browser confirm()) -->
+  <div class="modal-backdrop" id="confirmBackdrop" hidden></div>
+  <div class="confirm-modal" id="confirmModal" role="alertdialog" aria-modal="true" aria-labelledby="confirmModalTitle" aria-describedby="confirmModalMsg" hidden>
+    <div class="confirm-head">
+      <div class="confirm-icon is-danger" id="confirmModalIcon" aria-hidden="true"></div>
+      <div class="confirm-head-text">
+        <h2 id="confirmModalTitle">Confirm action</h2>
+        <p id="confirmModalMsg"></p>
+      </div>
+    </div>
+    <div class="confirm-items" id="confirmModalItems" hidden></div>
+    <div class="confirm-actions">
+      <button class="btn btn-ghost btn-sm" id="btnConfirmCancel" type="button">Cancel</button>
+      <button class="btn btn-danger btn-sm" id="btnConfirmOk" type="button">Confirm</button>
+    </div>
+  </div>
+
   <script src="utils.js"></script>
   <script src="data.js"></script>
   <script src="db.js"></script>
