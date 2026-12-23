@@ -173,7 +173,11 @@
     }
   }
 
+  // Manual-only DB sync mode: all changes stay local in IndexedDB until the user clicks "Sync database"
+  const AUTO_CLOUD_SYNC_ENABLED = false;
+
   function syncItemToCloud(item) {
+    if (!AUTO_CLOUD_SYNC_ENABLED) return;
     if (window.FollowSeriesCloud && window.FollowSeriesCloud.isConnected() && item) {
       window.FollowSeriesCloud.pushItem(item).catch(() => {});
     }
@@ -217,6 +221,7 @@
   function deleteItemFromCloud(id) {
     if (!id) return;
     const deletedAt = recordDeletedId(id);
+    if (!AUTO_CLOUD_SYNC_ENABLED) return;
     if (window.FollowSeriesCloud && window.FollowSeriesCloud.isConnected()) {
       if (typeof window.FollowSeriesCloud.softDeleteItem === "function") {
         window.FollowSeriesCloud.softDeleteItem(id, deletedAt).catch(() => {});
@@ -241,7 +246,7 @@
     }
     if (text) text.textContent = message || "Local only";
     if (badge) {
-      badge.textContent = state === "connected" ? "Live sync" : (state === "error" ? "Error" : (state === "syncing" || state === "connecting" ? "Syncing" : "Local only"));
+      badge.textContent = state === "connected" ? (AUTO_CLOUD_SYNC_ENABLED ? "Live sync" : "Manual sync") : (state === "error" ? "Error" : (state === "syncing" || state === "connecting" ? "Syncing" : "Local only"));
       badge.className = `badge ${state === "connected" ? "status-completed" : (state === "error" ? "missing" : (state === "syncing" || state === "connecting" ? "status-watching" : "status-pending"))}`;
     }
     if (btnSignIn) btnSignIn.hidden = Boolean(user) || !cfg;
@@ -264,7 +269,7 @@
   }
 
   function handleRemoteCloudItems(remoteDocs, meta) {
-    if (meta.empty && meta.isServerConfirmed && !cloudAutoSeeded && items.length > 0) {
+    if (AUTO_CLOUD_SYNC_ENABLED && meta.empty && meta.isServerConfirmed && !cloudAutoSeeded && items.length > 0) {
       cloudAutoSeeded = true;
       window.FollowSeriesCloud.pushAllItems(items).then(() => {
         showToast(`Cloud initialized with ${items.length} titles.`);
@@ -317,7 +322,7 @@
           delete deletedMap[remote.id];
           deletedMapDirty = true;
           merged.push(remote);
-        } else if (meta.isServerConfirmed && window.FollowSeriesCloud.isConnected()) {
+        } else if (AUTO_CLOUD_SYNC_ENABLED && meta.isServerConfirmed && window.FollowSeriesCloud.isConnected()) {
           // Ensure tombstone reaches Firestore
           window.FollowSeriesCloud.softDeleteItem?.(remote.id, deletedMap[remote.id])?.catch?.(() => {});
         }
@@ -366,7 +371,7 @@
     const pkMerge = consolidatePokemonSeries();
     if (pkMerge.changed) {
       if (pkMerge.unified && !localNewer.includes(pkMerge.unified)) localNewer.push(pkMerge.unified);
-      if (window.FollowSeriesCloud && window.FollowSeriesCloud.isConnected()) {
+      if (AUTO_CLOUD_SYNC_ENABLED && window.FollowSeriesCloud && window.FollowSeriesCloud.isConnected()) {
         pkMerge.removedIds.forEach((rid) => window.FollowSeriesCloud.deleteItem(rid).catch(() => {}));
       }
     }
@@ -396,7 +401,7 @@
       pushedItemSignatures.add(sig);
       return true;
     });
-    if (toPushBack.length > 0 && !cloudQuotaExhausted && meta.isServerConfirmed && window.FollowSeriesCloud.isConnected()) {
+    if (AUTO_CLOUD_SYNC_ENABLED && toPushBack.length > 0 && !cloudQuotaExhausted && meta.isServerConfirmed && window.FollowSeriesCloud.isConnected()) {
       window.FollowSeriesCloud.pushAllItems(toPushBack).catch((err) => {
         if (err?.code === "resource-exhausted" || /quota exceeded/i.test(err?.message || "")) {
           cloudQuotaExhausted = true;
@@ -1828,7 +1833,7 @@
     });
     if (deleteFromCloud) {
       try { localStorage.setItem(flagKey, "true"); } catch (_) {}
-      if (removedIds.length > 0 && window.FollowSeriesCloud && window.FollowSeriesCloud.isConnected()) {
+      if (AUTO_CLOUD_SYNC_ENABLED && removedIds.length > 0 && window.FollowSeriesCloud && window.FollowSeriesCloud.isConnected()) {
         removedIds.forEach((rid) => window.FollowSeriesCloud.deleteItem(rid).catch(() => {}));
       }
     }
@@ -2024,8 +2029,8 @@
     if (btn) { btn.disabled = false; btn.textContent = "Sync status & runtime"; }
     saveItems("Saved locally (IndexedDB)");
 
-    // Persist all API updates to Firebase Firestore so reloads never lose them!
-    if (changedItems.length > 0 && window.FollowSeriesCloud && window.FollowSeriesCloud.isConnected()) {
+    // Persist all API updates to Firebase Firestore only when auto cloud sync is enabled
+    if (AUTO_CLOUD_SYNC_ENABLED && changedItems.length > 0 && window.FollowSeriesCloud && window.FollowSeriesCloud.isConnected()) {
       try {
         await window.FollowSeriesCloud.pushAllItems(changedItems);
       } catch (_) {}
@@ -2136,7 +2141,7 @@
 
     if (batch.length > 0) {
       saveItems("Saved locally (IndexedDB)");
-      if (window.FollowSeriesCloud && window.FollowSeriesCloud.isConnected()) {
+      if (AUTO_CLOUD_SYNC_ENABLED && window.FollowSeriesCloud && window.FollowSeriesCloud.isConnected()) {
         window.FollowSeriesCloud.pushAllItems(batch).catch(() => {});
       }
       renderCurrentView();
@@ -2228,7 +2233,7 @@
     });
 
     saveItems("Episodes synced");
-    if (changedItems.length > 0 && window.FollowSeriesCloud && window.FollowSeriesCloud.isConnected()) {
+    if (AUTO_CLOUD_SYNC_ENABLED && changedItems.length > 0 && window.FollowSeriesCloud && window.FollowSeriesCloud.isConnected()) {
       try {
         await window.FollowSeriesCloud.pushAllItems(changedItems);
       } catch (_) {}
@@ -2374,7 +2379,7 @@
       return;
     }
     saveItems("Runtimes updated");
-    if (window.FollowSeriesCloud && window.FollowSeriesCloud.isConnected()) {
+    if (AUTO_CLOUD_SYNC_ENABLED && window.FollowSeriesCloud && window.FollowSeriesCloud.isConnected()) {
       window.FollowSeriesCloud.pushAllItems(items).catch(() => {});
     }
     renderCurrentView();
@@ -2473,7 +2478,7 @@
         showToast(`Merged: ${added} added, ${updated} updated.`);
       }
       saveItems("Import saved");
-      if (window.FollowSeriesCloud && window.FollowSeriesCloud.isConnected()) {
+      if (AUTO_CLOUD_SYNC_ENABLED && window.FollowSeriesCloud && window.FollowSeriesCloud.isConnected()) {
         window.FollowSeriesCloud.pushAllItems(items).catch(() => {});
       }
       renderCurrentView();
@@ -2627,10 +2632,23 @@
         showToast(`Sign-in failed: ${err?.message || "cancelled"}`);
       }
     });
+    async function runManualDatabaseSync() {
+      const deletedMap = loadDeletedMap();
+      const tombstones = Object.entries(deletedMap).map(([id, deletedAt]) => ({
+        id,
+        deleted: true,
+        deletedAt,
+        updatedAt: deletedAt
+      }));
+      const payload = [...items, ...tombstones];
+      await window.FollowSeriesCloud.pushAllItems(payload);
+      return { titles: items.length, deletions: tombstones.length };
+    }
+
     $("btnCloudPushAll").addEventListener("click", async () => {
       try {
-        await window.FollowSeriesCloud.pushAllItems(items);
-        showToast(`Pushed ${items.length} titles to Firestore.`);
+        const res = await runManualDatabaseSync();
+        showToast(`Pushed ${res.titles} titles${res.deletions ? ` and ${res.deletions} deletions` : ""} to Firestore.`);
       } catch (err) {
         showToast(`Push failed: ${err?.message || "unknown error"}`);
       }
@@ -2647,8 +2665,8 @@
         btnSidebarSync.disabled = true;
         if (label) label.textContent = "Syncing...";
         try {
-          await window.FollowSeriesCloud.pushAllItems(items);
-          showToast(`Database synced (${items.length} titles).`);
+          const res = await runManualDatabaseSync();
+          showToast(`Database synced (${res.titles} titles${res.deletions ? `, ${res.deletions} deletions` : ""}).`);
         } catch (err) {
           showToast(`Sync failed: ${err?.message || "unknown error"}`);
         } finally {
@@ -4565,7 +4583,7 @@
     }
 
     saveItems(`Imported ${added.length} titles`);
-    if (window.FollowSeriesCloud && window.FollowSeriesCloud.isConnected() && !cloudQuotaExhausted) {
+    if (AUTO_CLOUD_SYNC_ENABLED && window.FollowSeriesCloud && window.FollowSeriesCloud.isConnected() && !cloudQuotaExhausted) {
       window.FollowSeriesCloud.pushAllItems(added).catch(() => {});
     }
     populateFranchiseFilters();
