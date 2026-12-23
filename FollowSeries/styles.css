@@ -4158,10 +4158,122 @@ body {
   white-space: nowrap;
 }
 
+.bento-spark-wrap {
+  margin-top: 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.bento-spark-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--text-subtle);
+}
+
+.bento-spark-kicker {
+  letter-spacing: 0.02em;
+}
+
+.bento-spark-peak {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(34, 211, 238, 0.12);
+  border: 1px solid rgba(34, 211, 238, 0.28);
+  color: #bae6fd;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.bento-spark-peak strong {
+  color: #fff;
+  font-weight: 600;
+}
+
+.bento-spark-stage {
+  position: relative;
+  width: 100%;
+  height: 64px;
+}
+
 .bento-sparkline {
   width: 100%;
-  height: 58px;
+  height: 100%;
   display: block;
+  overflow: visible;
+}
+
+.spark-dot {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1.5px solid #0b101c;
+  background: #7dd3fc;
+  transform: translate(-50%, -50%);
+  cursor: pointer;
+  transition: transform 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+  box-shadow: 0 0 0 0 rgba(56, 189, 248, 0);
+}
+
+.spark-dot.is-peak {
+  width: 10px;
+  height: 10px;
+  background: #22d3ee;
+  box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.22), 0 0 12px rgba(34, 211, 238, 0.65);
+}
+
+.spark-dot:hover,
+.spark-dot:focus-visible {
+  transform: translate(-50%, -50%) scale(1.38);
+  background: #ffffff;
+  box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.30);
+  outline: none;
+  z-index: 4;
+}
+
+.spark-tooltip {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%) translateY(4px);
+  padding: 3px 8px;
+  border-radius: 7px;
+  background: rgba(11, 16, 28, 0.96);
+  border: 1px solid rgba(56, 189, 248, 0.38);
+  color: #f1f5f9;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.14s ease, transform 0.14s ease;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+}
+
+.spark-dot:hover .spark-tooltip,
+.spark-dot:focus-visible .spark-tooltip {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+.bento-spark-xlabels {
+  display: flex;
+  justify-content: space-between;
+  padding: 0 4px;
+  font-size: 10px;
+  color: var(--text-subtle);
+  font-variant-numeric: tabular-nums;
+}
+
+.spark-xlabel.is-peak {
+  color: #7dd3fc;
+  font-weight: 600;
 }
 
 .bento-ring-card {

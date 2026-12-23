@@ -200,35 +200,88 @@
       const hr = now.getHours();
       const greeting = hr < 12 ? "Good morning" : (hr < 19 ? "Good afternoon" : "Good evening");
       const timeStr = now.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
-      const vals = rows.map((r) => r[1]);
-      let sparkSvg = "";
-      if (vals.length >= 2) {
-        const w = 260;
-        const h = 54;
+
+      // Exclude "Unk" from the chronological trend curve so missing dates don't fake a drop
+      const trendRows = rows.filter(([lbl]) => lbl !== "Unk");
+      let sparkHtml = "";
+      if (trendRows.length >= 2) {
+        const vals = trendRows.map((r) => r[1]);
         const maxV = Math.max(1, ...vals);
+        const peakIdx = vals.indexOf(Math.max(...vals));
+        const peakLabel = trendRows[peakIdx][0];
+        const peakHours = fmtNum(vals[peakIdx] / 60, 0);
+
+        const w = 320;
+        const h = 64;
+        const padX = 10;
+        const padTop = 10;
+        const padBottom = 8;
         const pts = vals.map((v, i) => [
-          (i / (vals.length - 1)) * (w - 16) + 8,
-          h - 8 - (v / maxV) * (h - 18)
+          padX + (i / (vals.length - 1)) * (w - padX * 2),
+          h - padBottom - (v / maxV) * (h - padTop - padBottom)
         ]);
-        const d = pts.map((p, i) => `${i === 0 ? "M" : "L"}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(" ");
-        const area = `${d} L${pts[pts.length - 1][0].toFixed(1)},${h} L${pts[0][0].toFixed(1)},${h} Z`;
-        const dots = pts.map((p) => `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="2.6" fill="#93c5fd"/>`).join("");
-        sparkSvg = `
-          <svg class="bento-sparkline" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">
-            <defs>
-              <linearGradient id="sparkLineGrad" x1="0" y1="0" x2="1" y2="0">
-                <stop offset="0%" stop-color="#3b82f6"/>
-                <stop offset="100%" stop-color="#22d3ee"/>
-              </linearGradient>
-              <linearGradient id="sparkFillGrad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stop-color="rgba(59,130,246,0.34)"/>
-                <stop offset="100%" stop-color="rgba(59,130,246,0)"/>
-              </linearGradient>
-            </defs>
-            <path d="${area}" fill="url(#sparkFillGrad)"/>
-            <path d="${d}" fill="none" stroke="url(#sparkLineGrad)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-            ${dots}
-          </svg>`;
+
+        // Smooth monotone cubic Bezier path (no overshooting below baseline)
+        let d = `M${pts[0][0].toFixed(2)},${pts[0][1].toFixed(2)}`;
+        for (let i = 0; i < pts.length - 1; i++) {
+          const p0 = pts[i];
+          const p1 = pts[i + 1];
+          const cx = ((p0[0] + p1[0]) / 2).toFixed(2);
+          d += ` C${cx},${p0[1].toFixed(2)} ${cx},${p1[1].toFixed(2)} ${p1[0].toFixed(2)},${p1[1].toFixed(2)}`;
+        }
+        const area = `${d} L${pts[pts.length - 1][0].toFixed(2)},${h} L${pts[0][0].toFixed(2)},${h} Z`;
+
+        // Crisp circular HTML markers (avoids SVG preserveAspectRatio="none" oval distortion)
+        const markersHtml = pts.map((p, i) => {
+          const [lbl, mins] = trendRows[i];
+          const leftPct = (p[0] / w) * 100;
+          const topPct = (p[1] / h) * 100;
+          const isPeak = i === peakIdx;
+          const tip = `${lbl} · ${fmtHours(mins)}`;
+          return `<button type="button" class="spark-dot${isPeak ? " is-peak" : ""}" style="left:${leftPct.toFixed(2)}%;top:${topPct.toFixed(2)}%" data-spark-decade="${escapeHtml(lbl)}" aria-label="Filter Library by ${escapeHtml(tip)}"><span class="spark-tooltip">${escapeHtml(tip)}</span></button>`;
+        }).join("");
+
+        const xLabelsHtml = trendRows.map(([lbl], i) => {
+          const isPeak = i === peakIdx;
+          return `<span class="spark-xlabel${isPeak ? " is-peak" : ""}">${escapeHtml(lbl)}</span>`;
+        }).join("");
+
+        sparkHtml = `
+          <div class="bento-spark-wrap">
+            <div class="bento-spark-meta">
+              <span class="bento-spark-kicker">Hours by decade</span>
+              <span class="bento-spark-peak">Peak: <strong>${escapeHtml(peakLabel)}</strong> · ${peakHours} h</span>
+            </div>
+            <div class="bento-spark-stage">
+              <svg class="bento-sparkline" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">
+                <defs>
+                  <linearGradient id="sparkLineGrad" x1="0" y1="0" x2="1" y2="0">
+                    <stop offset="0%" stop-color="#60a5fa"/>
+                    <stop offset="55%" stop-color="#38bdf8"/>
+                    <stop offset="100%" stop-color="#22d3ee"/>
+                  </linearGradient>
+                  <linearGradient id="sparkFillGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="rgba(56,189,248,0.34)"/>
+                    <stop offset="65%" stop-color="rgba(59,130,246,0.10)"/>
+                    <stop offset="100%" stop-color="rgba(59,130,246,0)"/>
+                  </linearGradient>
+                  <filter id="sparkGlow" x="-10%" y="-40%" width="120%" height="180%">
+                    <feGaussianBlur stdDeviation="2.6" result="blur"/>
+                    <feMerge>
+                      <feMergeNode in="blur"/>
+                      <feMergeNode in="SourceGraphic"/>
+                    </feMerge>
+                  </filter>
+                </defs>
+                <line x1="${padX}" y1="${(h - padBottom).toFixed(1)}" x2="${w - padX}" y2="${(h - padBottom).toFixed(1)}" stroke="rgba(148,163,184,0.16)" stroke-width="1"/>
+                <line x1="${padX}" y1="${(padTop + (h - padTop - padBottom) * 0.5).toFixed(1)}" x2="${w - padX}" y2="${(padTop + (h - padTop - padBottom) * 0.5).toFixed(1)}" stroke="rgba(148,163,184,0.1)" stroke-dasharray="3 4" stroke-width="1"/>
+                <path d="${area}" fill="url(#sparkFillGrad)"/>
+                <path d="${d}" fill="none" stroke="url(#sparkLineGrad)" stroke-width="2.4" stroke-linecap="round" filter="url(#sparkGlow)"/>
+              </svg>
+              ${markersHtml}
+            </div>
+            <div class="bento-spark-xlabels">${xLabelsHtml}</div>
+          </div>`;
       }
       greetEl.innerHTML = `
         <div class="bento-greet-top">
@@ -239,8 +292,19 @@
           <span class="bento-time-pill" id="bentoLiveClock">${escapeHtml(timeStr)}</span>
         </div>
         <div class="bento-ring-sub">${fmtNum(s.watchedMin / 1440, 1)} days · ${fmtNum(s.watchedMin / 1440 / 30, 2)} months · ${fmtNum(s.watchedMin / 1440 / 365, 2)} years continuous</div>
-        ${sparkSvg}
+        ${sparkHtml}
       `;
+      greetEl.querySelectorAll("[data-spark-decade]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const dec = btn.dataset.sparkDecade;
+          const decSel = $("filterDecade");
+          if (decSel) {
+            decSel.value = dec;
+            saveLibraryPrefs();
+          }
+          switchView("catalog");
+        });
+      });
     }
 
     const buildRingSvg = (pct, gradId, c1, c2) => {
