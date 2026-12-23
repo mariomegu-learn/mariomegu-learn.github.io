@@ -820,7 +820,103 @@
   }
 
   // Dashboard
+  let spotlightIndex = 0;
+
+  function renderSpotlightAndContinue() {
+    const spotWrap = $("overviewSpotlight");
+    const cwSec = $("continueWatchingSection");
+    const cwRow = $("continueWatchingRow");
+    if (!spotWrap && !cwRow) return;
+
+    const active = items
+      .filter((i) => {
+        const m = computeMetrics(i);
+        return i.category !== "movie" && m.remaining > 0 && (i.status === "watching" || m.watched > 0);
+      })
+      .sort((a, b) => {
+        const aArt = a.posterUrl || episodeGuideCache.get(a.id)?.posterUrl ? 1 : 0;
+        const bArt = b.posterUrl || episodeGuideCache.get(b.id)?.posterUrl ? 1 : 0;
+        if (bArt !== aArt) return bArt - aArt;
+        return computeMetrics(b).pct - computeMetrics(a).pct;
+      });
+
+    const spotItems = active.slice(0, 5);
+    if (spotWrap) {
+      if (!spotItems.length) {
+        spotWrap.hidden = true;
+      } else {
+        if (spotlightIndex >= spotItems.length) spotlightIndex = 0;
+        if (spotlightIndex < 0) spotlightIndex = spotItems.length - 1;
+        const cur = spotItems[spotlightIndex];
+        const m = computeMetrics(cur);
+        const art = cur.posterUrl || episodeGuideCache.get(cur.id)?.posterUrl || "";
+        const rating = cur.officialRating != null ? Number(cur.officialRating).toFixed(1) : (cur.rating > 0 ? `${cur.rating}/5` : "");
+        const summary = cur.summary || episodeGuideCache.get(cur.id)?.summary || `${fmtNum(m.remaining)} episodes left (${fmtHours(m.remainingMin)} remaining).`;
+        const dotsHtml = spotItems.length > 1
+          ? `<div class="spotlight-dots">${spotItems.map((_, idx) => `<button class="spotlight-dot${idx === spotlightIndex ? " active" : ""}" type="button" data-spot-idx="${idx}" aria-label="Show slide ${idx + 1}"></button>`).join("")}</div>`
+          : "";
+        const navHtml = spotItems.length > 1
+          ? `<button class="spotlight-nav-btn prev" type="button" data-spot-step="-1" aria-label="Previous">‹</button>
+             <button class="spotlight-nav-btn next" type="button" data-spot-step="1" aria-label="Next">›</button>`
+          : "";
+        spotWrap.hidden = false;
+        spotWrap.innerHTML = `
+          <div class="spotlight-card">
+            ${art ? `<div class="spotlight-backdrop" style="--spot-art: url('${escapeHtml(art.replace(/'/g, "%27"))}')"></div>` : ""}
+            <div class="spotlight-scrim"></div>
+            ${navHtml}
+            <div class="spotlight-content">
+              <span class="spotlight-eyebrow">Continue watching · ${escapeHtml(CAT_LABELS[cur.category] || cur.category)}</span>
+              <h2 class="spotlight-title">${escapeHtml(cur.title)}</h2>
+              <div class="spotlight-meta">
+                ${rating ? `<span class="spotlight-star">★ ${escapeHtml(rating)}</span>` : ""}
+                ${cur.airYears ? `<span>${escapeHtml(cur.airYears)}</span>` : ""}
+                ${cur.network ? `<span>${escapeHtml(cur.network)}</span>` : ""}
+                ${cur.airStatus && AIR_LABELS[cur.airStatus] ? `<span class="air-pill air-${cur.airStatus}">${AIR_LABELS[cur.airStatus]}</span>` : ""}
+              </div>
+              <p class="spotlight-summary">${escapeHtml(summary)}</p>
+              <div class="spotlight-progress">
+                <span>${fmtNum(m.watched)} / ${fmtNum(m.total)} eps · ${fmtNum(m.pct, 0)}%</span>
+                <div class="progress-track"><div class="progress-fill ${cur.category}" style="width:${m.pct.toFixed(1)}%"></div></div>
+              </div>
+              <div class="spotlight-actions">
+                <button class="btn btn-primary" type="button" data-open-id="${escapeHtml(cur.id)}">Open episodes →</button>
+                <button class="btn btn-ghost" type="button" data-step-id="${escapeHtml(cur.id)}" data-delta="1" ${m.watched >= m.total ? "disabled" : ""}>+1 episode</button>
+              </div>
+            </div>
+          </div>
+          ${dotsHtml}
+        `;
+      }
+    }
+
+    if (cwSec && cwRow) {
+      const cwItems = active.slice(0, 10);
+      if (!cwItems.length) {
+        cwSec.hidden = true;
+      } else {
+        cwSec.hidden = false;
+        cwRow.innerHTML = cwItems.map((it) => {
+          const m = computeMetrics(it);
+          const art = it.posterUrl || episodeGuideCache.get(it.id)?.posterUrl || "";
+          const initials = (it.title || "?").split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
+          return `
+            <button class="cw-card" type="button" data-open-id="${escapeHtml(it.id)}">
+              <div class="cw-media">
+                ${art ? `<img src="${escapeHtml(art)}" alt="" loading="lazy">` : `<div class="cw-media-fallback">${escapeHtml(initials)}</div>`}
+                <div class="cw-bar"><div class="cw-bar-fill" style="width:${m.pct.toFixed(1)}%"></div></div>
+              </div>
+              <div class="cw-title">${escapeHtml(it.title)}</div>
+              <div class="cw-sub">${fmtNum(m.watched)}/${fmtNum(m.total)} eps · ${fmtNum(m.pct, 0)}%</div>
+            </button>
+          `;
+        }).join("");
+      }
+    }
+  }
+
   function renderDashboard() {
+    renderSpotlightAndContinue();
     const s = getStats();
     const totalHours = s.watchedMin / 60;
     const totalDays = totalHours / 24;
@@ -1266,26 +1362,31 @@
       $("catalogGridWrap").innerHTML = list.map((item) => {
         const m = computeMetrics(item);
         const art = item.posterUrl || episodeGuideCache.get(item.id)?.posterUrl || "";
-        const artStyle = art ? ` style="--card-art: url('${escapeHtml(art.replace(/'/g, "%27"))}')"` : "";
+        const rating = item.officialRating != null ? Number(item.officialRating).toFixed(1) : (item.rating > 0 ? `${item.rating}/5` : "");
+        const yearMatch = String(item.airYears || "").match(/(19\d{2}|20\d{2})/);
+        const yearLabel = yearMatch ? yearMatch[1] : (item.category === "movie" ? "Movie" : `${fmtNum(m.watched)}/${fmtNum(m.total)}`);
+        const isDone = m.remaining === 0 && m.total > 0;
         return `
-          <article class="media-card${art ? " has-art" : ""}"${artStyle}>
-            <div class="media-card-top">
-              <span class="badge ${item.category}">${CAT_LABELS[item.category] || item.category}</span>
-              <span class="badge status-${item.status}">${STATUS_LABELS[item.status] || item.status}</span>
-            </div>
-            <button class="media-card-title" type="button" data-open-id="${escapeHtml(item.id)}">${escapeHtml(item.title)}</button>
-            <div class="media-card-stats">
-              <span>${fmtNum(m.watched)} / ${fmtNum(m.total)} eps</span>
-              <span>${fmtNum(m.pct, 0)}%</span>
-            </div>
-            <div class="progress-track">
-              <div class="progress-fill ${m.remaining === 0 && m.total > 0 ? "ok" : item.category}" style="width:${m.pct.toFixed(1)}%"></div>
-            </div>
-            <div class="media-card-foot">
-              <span class="title-sub">${fmtHours(m.watchedMin)}${m.min === null ? " · No runtime" : ""}</span>
-              <div class="stepper">
+          <article class="poster-card">
+            <div class="poster-frame" role="button" tabindex="0" data-open-id="${escapeHtml(item.id)}">
+              ${art ? `<img src="${escapeHtml(art)}" alt="${escapeHtml(item.title)}" loading="lazy">` : `<div class="poster-fallback">${escapeHtml(item.title)}</div>`}
+              <div class="poster-badges">
+                <span class="badge ${item.category}">${CAT_LABELS[item.category] || item.category}</span>
+                ${isDone ? `<span class="badge status-completed">✓</span>` : (item.status === "watching" ? `<span class="badge status-watching">${fmtNum(m.pct, 0)}%</span>` : "")}
+              </div>
+              <div class="poster-progress">
+                <div class="poster-progress-fill${isDone ? " ok" : ""}" style="width:${m.pct.toFixed(1)}%"></div>
+              </div>
+              <div class="poster-quick-step" onclick="event.stopPropagation()">
                 <button class="step-btn" type="button" data-step-id="${escapeHtml(item.id)}" data-delta="-1" ${m.watched <= 0 ? "disabled" : ""} aria-label="Remove 1 episode">−</button>
                 <button class="step-btn" type="button" data-step-id="${escapeHtml(item.id)}" data-delta="1" ${m.watched >= m.total ? "disabled" : ""} aria-label="Add 1 episode">+</button>
+              </div>
+            </div>
+            <div class="poster-meta">
+              <button class="poster-title" type="button" data-open-id="${escapeHtml(item.id)}">${escapeHtml(item.title)}</button>
+              <div class="poster-sub">
+                <span>${escapeHtml(yearLabel)}${item.category !== "movie" ? ` · ${fmtNum(m.watched)}/${fmtNum(m.total)}` : ""}</span>
+                ${rating ? `<span class="poster-star">★ ${escapeHtml(rating)}</span>` : ""}
               </div>
             </div>
           </article>
@@ -2576,6 +2677,18 @@
         $("filterStatus").value = "all";
         $("filterFranchise").value = "all";
         switchView("catalog");
+        return;
+      }
+      const spotStep = e.target.closest("[data-spot-step]");
+      if (spotStep) {
+        spotlightIndex += Number(spotStep.dataset.spotStep);
+        renderSpotlightAndContinue();
+        return;
+      }
+      const spotDot = e.target.closest("[data-spot-idx]");
+      if (spotDot) {
+        spotlightIndex = Number(spotDot.dataset.spotIdx);
+        renderSpotlightAndContinue();
         return;
       }
       const franBtn = e.target.closest("[data-filter-franchise]");
