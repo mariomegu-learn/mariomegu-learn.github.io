@@ -3247,7 +3247,6 @@
     const playBtn = $("nfHoverPlayBtn");
     const playLabel = $("nfHoverPlayLabel");
     const stepBtn = $("nfHoverStepBtn");
-    const moreBtn = $("nfHoverMoreBtn");
     const metaEl = $("nfHoverMeta");
     const genresEl = $("nfHoverGenres");
 
@@ -3388,19 +3387,22 @@
     window.addEventListener("scroll", hideCard, { passive: true });
     document.addEventListener("keydown", (e) => { if (e.key === "Escape") hideCard(); });
 
-    playBtn.addEventListener("click", () => {
+    playBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
       if (!activeId) return;
       const id = activeId;
       hideCard();
       openDetailPage(id);
     });
-    moreBtn.addEventListener("click", () => {
+    card.addEventListener("click", (e) => {
+      if (e.target.closest("#nfHoverStepBtn")) return;
       if (!activeId) return;
       const id = activeId;
       hideCard();
       openDetailPage(id);
     });
-    stepBtn.addEventListener("click", () => {
+    stepBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
       if (!activeId) return;
       const id = activeId;
       stepEpisode(id, 1);
