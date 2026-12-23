@@ -177,9 +177,50 @@
     }
   }
 
+  const DELETED_IDS_KEY = "watchlog_deleted_ids_v1";
+
+  function loadDeletedMap() {
+    try {
+      const raw = localStorage.getItem(DELETED_IDS_KEY);
+      const parsed = raw ? JSON.parse(raw) : {};
+      return parsed && typeof parsed === "object" ? parsed : {};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  function saveDeletedMap(map) {
+    try {
+      localStorage.setItem(DELETED_IDS_KEY, JSON.stringify(map));
+    } catch (_) {}
+  }
+
+  function recordDeletedId(id, atIso = new Date().toISOString()) {
+    if (!id) return atIso;
+    const map = loadDeletedMap();
+    map[id] = atIso;
+    saveDeletedMap(map);
+    return atIso;
+  }
+
+  function unrecordDeletedId(id) {
+    if (!id) return;
+    const map = loadDeletedMap();
+    if (id in map) {
+      delete map[id];
+      saveDeletedMap(map);
+    }
+  }
+
   function deleteItemFromCloud(id) {
-    if (window.FollowSeriesCloud && window.FollowSeriesCloud.isConnected() && id) {
-      window.FollowSeriesCloud.deleteItem(id).catch(() => {});
+    if (!id) return;
+    const deletedAt = recordDeletedId(id);
+    if (window.FollowSeriesCloud && window.FollowSeriesCloud.isConnected()) {
+      if (typeof window.FollowSeriesCloud.softDeleteItem === "function") {
+        window.FollowSeriesCloud.softDeleteItem(id, deletedAt).catch(() => {});
+      } else {
+        window.FollowSeriesCloud.deleteItem(id).catch(() => {});
+      }
     }
   }
 
@@ -230,22 +271,61 @@
     }
     if (meta.hasPendingWrites || !Array.isArray(remoteDocs) || !remoteDocs.length) return;
 
-    // Smart merge: keep whichever copy (local vs cloud) has the newer updatedAt timestamp
+    // Smart merge with soft-delete tombstones so deletions propagate to EVERY device
+    const deletedMap = loadDeletedMap();
     const localById = new Map(items.map((i) => [i.id, i]));
     const merged = [];
     const localNewer = [];
     const seen = new Set();
+    let deletedMapDirty = false;
+    let deletedAnyVisible = false;
 
     remoteDocs.forEach((remote) => {
       if (!remote || !remote.id) return;
       seen.add(remote.id);
       const local = localById.get(remote.id);
+      const rTime = Date.parse(remote.updatedAt || remote.deletedAt || "") || 0;
+      const lTime = local ? (Date.parse(local.updatedAt || "") || 0) : 0;
+
+      // Remote tombstone (deleted on another device)
+      if (remote.deleted === true) {
+        if (!local || rTime >= lTime) {
+          deletedMap[remote.id] = remote.deletedAt || remote.updatedAt || new Date().toISOString();
+          deletedMapDirty = true;
+          episodeGuideCache.delete(remote.id);
+          if (useIndexedDB && window.FollowSeriesDB) {
+            window.FollowSeriesDB.deleteGuide?.(remote.id)?.catch?.(() => {});
+          }
+          if (local) deletedAnyVisible = true;
+          return;
+        }
+        // Local was explicitly restored more recently than the remote deletion
+        delete deletedMap[remote.id];
+        deletedMapDirty = true;
+        merged.push(local);
+        localNewer.push(local);
+        return;
+      }
+
+      // Local tombstone check (deleted on this device, remote doc may still be older)
+      if (deletedMap[remote.id]) {
+        const dTime = Date.parse(deletedMap[remote.id]) || 0;
+        if (rTime > dTime) {
+          // Restored on another device more recently
+          delete deletedMap[remote.id];
+          deletedMapDirty = true;
+          merged.push(remote);
+        } else if (meta.isServerConfirmed && window.FollowSeriesCloud.isConnected()) {
+          // Ensure tombstone reaches Firestore
+          window.FollowSeriesCloud.softDeleteItem?.(remote.id, deletedMap[remote.id])?.catch?.(() => {});
+        }
+        return;
+      }
+
       if (!local) {
         merged.push(remote);
         return;
       }
-      const rTime = Date.parse(remote.updatedAt || "") || 0;
-      const lTime = Date.parse(local.updatedAt || "") || 0;
       const remoteHasMeta = Boolean(remote.airStatus);
       const localHasMeta = Boolean(local.airStatus);
 
@@ -257,13 +337,21 @@
       }
     });
 
-    // Preserve any local-only items not yet in Firestore
+    // Preserve any local-only items not yet in Firestore (unless locally deleted)
     items.forEach((local) => {
-      if (local && local.id && !seen.has(local.id)) {
+      if (local && local.id && !seen.has(local.id) && !deletedMap[local.id]) {
         merged.push(local);
         localNewer.push(local);
       }
     });
+
+    if (deletedMapDirty) saveDeletedMap(deletedMap);
+
+    // If the currently open title was deleted on another device, leave its detail page
+    if (deletedAnyVisible && detailItemId && !merged.some((i) => i.id === detailItemId)) {
+      detailItemId = null;
+      if (currentView === "detail") switchView("catalog");
+    }
 
     items = merged;
     if (applyCleanSeedTitles()) {
@@ -336,6 +424,7 @@
     const seed = window.NETFLIX_IMPORT_SEED;
     if (!Array.isArray(seed) || !seed.length) return [];
     const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    const deletedMap = loadDeletedMap();
     const existingIds = new Set(items.map((i) => i.id));
     const existingKeys = new Set(items.map((i) => `${i.category}:${norm(i.title)}`));
     const existingTitles = new Set(items.map((i) => norm(i.title)));
@@ -344,8 +433,8 @@
 
     seed.forEach((entry) => {
       const nTitle = norm(entry.title);
-      // Existing DB records ALWAYS prevail!
-      if (existingIds.has(entry.id) || existingKeys.has(`${entry.category}:${nTitle}`) || existingTitles.has(nTitle)) {
+      // Never resurrect deleted titles, and existing DB records ALWAYS prevail!
+      if (deletedMap[entry.id] || existingIds.has(entry.id) || existingKeys.has(`${entry.category}:${nTitle}`) || existingTitles.has(nTitle)) {
         return;
       }
       const copy = {
@@ -2185,15 +2274,30 @@
 
   function handleDeleteTitle() {
     if (!editingId) return;
-    const item = items.find((i) => i.id === editingId);
-    if (!item) return;
-    if (!confirm(`Delete "${item.title}" from your archive?`)) return;
-    items = items.filter((i) => i.id !== editingId);
-    saveItems("Changes saved");
-    deleteItemFromCloud(editingId);
+    const idx = items.findIndex((i) => i.id === editingId);
+    if (idx === -1) return;
+    const item = items[idx];
+    const snapshot = JSON.parse(JSON.stringify(item));
+    const removedId = item.id;
+    items = items.filter((i) => i.id !== removedId);
+    episodeGuideCache.delete(removedId);
+    saveItems("Title deleted");
+    deleteItemFromCloud(removedId);
     closeDrawer();
     renderCurrentView();
-    showToast(`Deleted "${item.title}".`);
+    showToast(`Deleted "${snapshot.title}".`, {
+      onUndo: () => {
+        unrecordDeletedId(snapshot.id);
+        delete snapshot.deleted;
+        delete snapshot.deletedAt;
+        snapshot.updatedAt = new Date().toISOString();
+        items.splice(Math.min(idx, items.length), 0, snapshot);
+        saveItems("Title restored");
+        syncItemToCloud(snapshot);
+        renderCurrentView();
+        showToast(`Restored "${snapshot.title}".`);
+      }
+    });
   }
 
   // Missing durations fix
@@ -2554,6 +2658,10 @@
         detailItemId = null;
         showToast(`Deleted "${target.title}".`, {
           onUndo: () => {
+            unrecordDeletedId(snapshot.id);
+            delete snapshot.deleted;
+            delete snapshot.deletedAt;
+            snapshot.updatedAt = new Date().toISOString();
             items.splice(Math.min(removedIdx, items.length), 0, snapshot);
             saveItems("Title restored");
             syncItemToCloud(snapshot);

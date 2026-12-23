@@ -285,6 +285,22 @@
     }
   }
 
+  async function softDeleteItem(id, deletedAt = new Date().toISOString()) {
+    if (!isConnected() || !id) return false;
+    try {
+      await db.collection("users").doc(currentUser.uid).collection("items").doc(id).set({
+        id,
+        deleted: true,
+        deletedAt,
+        updatedAt: deletedAt
+      });
+      return true;
+    } catch (err) {
+      emitStatus("error", `Sync delete failed: ${err?.message || "unknown"}`);
+      return false;
+    }
+  }
+
   async function pushAllItems(items) {
     if (!isConnected() || !Array.isArray(items)) return false;
     const colRef = db.collection("users").doc(currentUser.uid).collection("items");
@@ -342,6 +358,7 @@
     isConnected,
     pushItem,
     deleteItem,
+    softDeleteItem,
     pushAllItems,
     getUser: () => currentUser
   };
