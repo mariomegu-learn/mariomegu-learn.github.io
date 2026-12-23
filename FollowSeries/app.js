@@ -4725,23 +4725,41 @@
           });
         });
       }
-      lastFixMatchResults = results;
-      if (!results.length) {
+      // Deduplicate series across TVMaze & IMDb Series (prefer TVMaze, enrich missing year/poster from IMDb)
+      const deduped = [];
+      const seenByKey = new Map();
+      results.forEach((r) => {
+        const key = `${r.mediaType || "series"}:${normImportTitle(r.title)}`;
+        if (seenByKey.has(key)) {
+          const existing = seenByKey.get(key);
+          if (!existing.year && r.year) existing.year = r.year;
+          if (!existing.posterUrl && r.posterUrl) existing.posterUrl = r.posterUrl;
+          return;
+        }
+        seenByKey.set(key, r);
+        deduped.push(r);
+      });
+
+      lastFixMatchResults = deduped;
+      if (!deduped.length) {
         statusEl.textContent = `No matches found for "${q}".`;
         resEl.innerHTML = "";
         return;
       }
       statusEl.hidden = true;
-      resEl.innerHTML = results.map((r, idx) => `
+      resEl.innerHTML = deduped.map((r, idx) => {
+        const initials = escapeHtml((r.title || "?").slice(0, 2));
+        return `
         <div class="add-result-card">
-          ${r.posterUrl ? `<img class="add-result-thumb" src="${escapeHtml(r.posterUrl)}" alt="">` : `<div class="add-result-fallback">${escapeHtml((r.title || "?").slice(0, 2))}</div>`}
+          ${r.posterUrl ? `<img class="add-result-thumb" src="${escapeHtml(r.posterUrl)}" alt="" onerror="this.outerHTML='<div class=\\'add-result-fallback\\'>${initials}</div>'">` : `<div class="add-result-fallback">${initials}</div>`}
           <div class="add-result-body">
             <div class="add-result-title">${escapeHtml(r.title)} ${r.year ? `<span class="title-sub">(${escapeHtml(r.year)})</span>` : ""}</div>
             <div class="add-result-meta">${escapeHtml(r.sub)}</div>
           </div>
           <button class="btn btn-sm btn-primary" type="button" data-fix-pick-idx="${idx}">Use match</button>
         </div>
-      `).join("");
+      `;
+      }).join("");
     } catch (err) {
       statusEl.classList.add("error");
       statusEl.textContent = "Search failed. Check your connection.";
