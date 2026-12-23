@@ -645,7 +645,8 @@
           const tsubasaSplit = ensureCaptainTsubasaSplit();
           const postRemoved = cleanupPostDc47bb5Titles({ deleteFromCloud: false });
           const nfAdded = mergeNetflixSeedIfMissing();
-          if (cleaned || pkMerge.changed || tsubasaSplit.length > 0 || postRemoved.length > 0 || nfAdded.length > 0) {
+          const franFilled = autoAssignMissingFranchises();
+          if (cleaned || pkMerge.changed || tsubasaSplit.length > 0 || postRemoved.length > 0 || nfAdded.length > 0 || franFilled > 0) {
             await db.replaceAllItems(items);
           }
           return;
@@ -1134,6 +1135,71 @@
   }
 
   // Catalog
+  const FRANCHISE_DETECT_RULES = [
+    { re: /\bdragon\s*ball\b/i, name: "Dragon Ball" },
+    { re: /\bpok[eé]mon\b|\bpocket\s*monsters?\b/i, name: "Pokémon" },
+    { re: /\bnaruto\b|\bboruto\b/i, name: "Naruto" },
+    { re: /\bdigimon\b|\bdigital\s*monster\b/i, name: "Digimon" },
+    { re: /\bsaint\s*seiya\b|\bcaballeros\s+del\s+zodiaco\b/i, name: "Saint Seiya" },
+    { re: /\bone\s*piece\b/i, name: "One Piece" },
+    { re: /\bfairy\s*tail\b/i, name: "Fairy Tail" },
+    { re: /\bslayers\b/i, name: "Slayers" },
+    { re: /\binu\s*yasha\b|\byashahime\b/i, name: "Inuyasha" },
+    { re: /\bcaptain\s*tsubasa\b|\bsuper\s*campeones\b/i, name: "Captain Tsubasa" },
+    { re: /\bchicago\s*(fire|p\.?d\.?|med|justice)\b/i, name: "One Chicago" },
+    { re: /\bgundam\b/i, name: "Gundam" },
+    { re: /\bcastlevania\b/i, name: "Castlevania" },
+    { re: /\bdemon\s*slayer\b|\bkimetsu\s*no\s*yaiba\b/i, name: "Demon Slayer" },
+    { re: /\battack\s*on\s*titan\b|\bshingeki\s*no\s*kyojin\b|\bataque\s+a\s+los\s+titanes\b/i, name: "Attack on Titan" },
+    { re: /\bmy\s*hero\s*academia\b|\bboku\s*no\s*hero\b/i, name: "My Hero Academia" },
+    { re: /\bthe\s*walking\s*dead\b|\bfear\s+the\s+walking\s+dead\b/i, name: "The Walking Dead" },
+    { re: /\bstranger\s*things\b/i, name: "Stranger Things" },
+    { re: /\bstar\s*wars\b|\bmandalorian\b|\bobi-wan\b|\bandor\b|\bahsoka\b|\bboba\s*fett\b/i, name: "Star Wars" },
+    { re: /\bjames\s*bond\b|\b007\b|\bno\s+time\s+to\s+die\b|\bspectre\b|\bskyfall\b|\bcasino\s+royale\b/i, name: "James Bond" },
+    { re: /\bmission:\s*impossible\b/i, name: "Mission: Impossible" },
+    { re: /\bjohn\s*wick\b/i, name: "John Wick" },
+    { re: /\btransformers\b/i, name: "Transformers" },
+    { re: /\bharry\s*potter\b|\bfantastic\s*beasts\b/i, name: "Harry Potter" },
+    { re: /\bjurassic\s*(park|world)\b/i, name: "Jurassic" },
+    { re: /\bfast\s*&\s*furious\b|\bfast\s+and\s+furious\b|\br[aá]pidos\s+y\s+furiosos\b/i, name: "Fast & Furious" },
+    { re: /\bmarvel\b|\bavengers\b|\biron\s*man\b|\bcaptain\s*america\b|\bcapit[aá]n\s*am[eé]rica\b|\bthor\b|\bspider-?man\b|\bhombre\s*ara[ñn]a\b|\bx-?men\b|\bdeadpool\b|\bloki\b|\bwandavision\b|\bhawkeye\b|\bmoon\s*knight\b|\bdaredevil\b|\bjessica\s*jones\b|\bluke\s*cage\b|\biron\s*fist\b|\bthe\s*punisher\b|\bdefenders\b|\bs\.h\.i\.e\.l\.d\./i, name: "Marvel" },
+    { re: /\bbatman\b|\bsuperman\b|\bwonder\s*woman\b|\baquaman\b|\bjustice\s*league\b|\bthe\s*flash\b|\barrow\b|\bsupergirl\b|\blegends\s+of\s+tomorrow\b|\bpeacemaker\b|\bgotham\b|\bsmallville\b|\bblack\s*lightning\b|\bbatwoman\b/i, name: "DC" }
+  ];
+
+  function detectFranchiseForTitle(title) {
+    const raw = String(title || "").trim();
+    if (!raw) return "";
+    for (const rule of FRANCHISE_DETECT_RULES) {
+      if (rule.re.test(raw)) return rule.name;
+    }
+    // Fallback: match existing user franchises (length >= 4) at word boundary
+    const existingFrans = Array.from(new Set(items.map((i) => (i.franchise || "").trim()).filter((n) => n.length >= 4)))
+      .sort((a, b) => b.length - a.length);
+    const low = raw.toLowerCase();
+    for (const fran of existingFrans) {
+      const escaped = fran.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      if (new RegExp(`(^|\\s|:|-)${escaped}(\\s|:|-|$)`, "i").test(low)) {
+        return fran;
+      }
+    }
+    return "";
+  }
+
+  function autoAssignMissingFranchises() {
+    let changed = 0;
+    const now = new Date().toISOString();
+    items.forEach((it) => {
+      if ((it.franchise || "").trim()) return;
+      const detected = detectFranchiseForTitle(it.title);
+      if (detected) {
+        it.franchise = detected;
+        it.updatedAt = now;
+        changed += 1;
+      }
+    });
+    return changed;
+  }
+
   function populateFranchiseFilters() {
     const names = Array.from(new Set(items.map((i) => (i.franchise || "").trim()).filter(Boolean)))
       .sort((a, b) => a.localeCompare(b, "en"));
@@ -3538,7 +3604,7 @@
       id: `${isSingleMovie ? "movie" : r.category}-${r.source}-${r.externalId}`,
       title: r.title,
       category: isSingleMovie ? "movie" : r.category,
-      franchise: "",
+      franchise: detectFranchiseForTitle(r.title),
       seasons: isSingleMovie ? 0 : 1,
       seasonEpisodes: [],
       totalEpisodes: r.episodes || 1,
@@ -4547,7 +4613,8 @@
     if (!title) return null;
     const category = mapImportCategory(raw.category || raw.type, defaults.category);
     const status = mapImportStatus(raw.status, defaults.status);
-    const franchise = String(raw.franchise ?? defaults.franchise ?? "").trim();
+    const rawFranchise = String(raw.franchise ?? defaults.franchise ?? "").trim();
+    const franchise = rawFranchise || detectFranchiseForTitle(title);
     const isMovie = category === "movie";
     const totalEp = isMovie ? 1 : Math.max(0, Number(raw.totalEpisodes ?? raw.episodes ?? 0) || 0);
     const watchedEp = status === "completed" && totalEp > 0
