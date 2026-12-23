@@ -3362,8 +3362,17 @@
         return;
       }
       if (closeTimer) { clearTimeout(closeTimer); closeTimer = null; }
-      if (openTimer) clearTimeout(openTimer);
-      openTimer = setTimeout(() => showForTarget(target), 220);
+      if (openTimer) { clearTimeout(openTimer); openTimer = null; }
+      const wasOpen = card.classList.contains("is-open");
+      if (wasOpen) {
+        // First shrink back the active card smoothly, then reposition & zoom into the new card
+        card.classList.remove("is-open");
+        card.setAttribute("aria-hidden", "true");
+        activeId = null;
+        openTimer = setTimeout(() => showForTarget(target), 260);
+      } else {
+        openTimer = setTimeout(() => showForTarget(target), 220);
+      }
     });
 
     document.addEventListener("pointerout", (e) => {
