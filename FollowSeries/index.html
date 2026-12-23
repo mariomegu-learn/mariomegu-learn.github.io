@@ -378,7 +378,10 @@
           </div>
         </div>
 
-        <div class="catalog-summary-line" id="catalogSummaryLine"></div>
+        <div class="catalog-summary-row">
+          <div class="catalog-summary-line" id="catalogSummaryLine"></div>
+          <button class="btn btn-ghost btn-sm" id="btnToggleBulkEdit" type="button" aria-pressed="false">Edit</button>
+        </div>
 
         <!-- Bulk Action Bar (shown when 1+ titles selected in Library) -->
         <div class="catalog-bulk-bar" id="catalogBulkBar" hidden role="region" aria-label="Bulk actions">
@@ -398,7 +401,7 @@
           <table class="data-table">
             <thead>
               <tr>
-                <th class="select-col"><input type="checkbox" id="catalogSelectAll" class="bulk-check" aria-label="Select all visible titles"></th>
+                <th class="select-col" id="catalogSelectAllTh" hidden><input type="checkbox" id="catalogSelectAll" class="bulk-check" aria-label="Select all visible titles"></th>
                 <th>Title</th>
                 <th>Category</th>
                 <th>Status</th>

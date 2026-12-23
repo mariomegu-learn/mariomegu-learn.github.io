@@ -835,19 +835,31 @@
   }
 
   const selectedCatalogIds = new Set();
+  let bulkEditMode = false;
 
   function updateBulkBar(visibleList) {
     const bar = $("catalogBulkBar");
     const countEl = $("bulkSelectedCount");
     const selAllBtn = $("btnBulkSelectAll");
     const headerCheck = $("catalogSelectAll");
+    const headerTh = $("catalogSelectAllTh");
+    const editBtn = $("btnToggleBulkEdit");
     const existingSet = new Set(items.map((i) => i.id));
     for (const id of Array.from(selectedCatalogIds)) {
       if (!existingSet.has(id)) selectedCatalogIds.delete(id);
     }
+    if (headerTh) headerTh.hidden = !bulkEditMode;
+    if (editBtn) {
+      editBtn.textContent = bulkEditMode ? "Done" : "Edit";
+      editBtn.setAttribute("aria-pressed", bulkEditMode ? "true" : "false");
+      editBtn.classList.toggle("btn-primary", bulkEditMode);
+      editBtn.classList.toggle("btn-ghost", !bulkEditMode);
+    }
     const n = selectedCatalogIds.size;
-    if (bar) bar.hidden = n === 0;
+    if (bar) bar.hidden = !bulkEditMode;
     if (countEl) countEl.textContent = `${fmtNum(n)} selected`;
+    if ($("btnBulkMarkWatched")) $("btnBulkMarkWatched").disabled = n === 0;
+    if ($("btnBulkDelete")) $("btnBulkDelete").disabled = n === 0;
     const visibleCount = Array.isArray(visibleList) ? visibleList.length : 0;
     if (selAllBtn) selAllBtn.textContent = visibleCount > 0 ? `Select all visible (${fmtNum(visibleCount)})` : "Select all visible";
     if (headerCheck) {
@@ -896,7 +908,7 @@
     if (catalogLayout === "table") {
       $("catalogTableBody").innerHTML = list.map((item) => {
         const m = computeMetrics(item);
-        const isSelected = selectedCatalogIds.has(item.id);
+        const isSelected = bulkEditMode && selectedCatalogIds.has(item.id);
         const subParts = [];
         if (item.franchise) subParts.push(item.franchise);
         if (item.seasons > 0) subParts.push(`${item.seasons} ${item.seasons === 1 ? "season" : "seasons"}`);
@@ -906,9 +918,7 @@
           : "";
         return `
           <tr class="${isSelected ? "is-selected" : ""}">
-            <td class="select-col">
-              <input type="checkbox" class="bulk-check" data-bulk-select-id="${escapeHtml(item.id)}" ${isSelected ? "checked" : ""} aria-label="Select ${escapeHtml(item.title)}">
-            </td>
+            ${bulkEditMode ? `<td class="select-col"><input type="checkbox" class="bulk-check" data-bulk-select-id="${escapeHtml(item.id)}" ${isSelected ? "checked" : ""} aria-label="Select ${escapeHtml(item.title)}"></td>` : ""}
             <td>
               <div class="title-cell">
                 <div>
@@ -944,7 +954,7 @@
         `;
       }).join("");
     } else {
-      $("catalogGridWrap").innerHTML = list.map((item) => renderQueueCard(item, { selectable: true })).join("");
+      $("catalogGridWrap").innerHTML = list.map((item) => renderQueueCard(item, { selectable: bulkEditMode })).join("");
     }
   }
 
@@ -1332,7 +1342,13 @@
       clearSelection() {
         selectedCatalogIds.clear();
         renderCatalog();
-      }
+      },
+      toggleBulkEditMode() {
+        bulkEditMode = !bulkEditMode;
+        if (!bulkEditMode) selectedCatalogIds.clear();
+        renderCatalog();
+      },
+      isBulkEditMode() { return bulkEditMode; }
     };
   };
 })();

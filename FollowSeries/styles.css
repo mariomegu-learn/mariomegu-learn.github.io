@@ -1845,10 +1845,18 @@ select option {
   font-weight: 500;
 }
 
+.catalog-summary-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
 .catalog-summary-line {
   font-size: 12.5px;
   color: var(--text-subtle);
-  margin-bottom: 10px;
+  margin-bottom: 0;
   font-variant-numeric: tabular-nums;
 }
 

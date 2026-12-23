@@ -2258,6 +2258,8 @@
     });
 
     // Library Bulk Actions
+    const btnToggleBulkEdit = $("btnToggleBulkEdit");
+    if (btnToggleBulkEdit) btnToggleBulkEdit.addEventListener("click", () => views.toggleBulkEditMode());
     const catalogSelectAll = $("catalogSelectAll");
     if (catalogSelectAll) {
       catalogSelectAll.addEventListener("change", (e) => {
