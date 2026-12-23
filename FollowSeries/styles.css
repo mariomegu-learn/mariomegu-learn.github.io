@@ -2114,6 +2114,201 @@ select option {
   background: rgba(37, 99, 235, 0.14);
 }
 
+.nf-hover-card[hidden] {
+  display: none !important;
+}
+
+@keyframes nfHoverIn {
+  from {
+    opacity: 0;
+    transform: scale(0.88);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.nf-hover-card {
+  position: fixed;
+  z-index: 95;
+  width: 320px;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #141b28;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  box-shadow: 0 26px 60px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(0, 0, 0, 0.35);
+  transform-origin: center center;
+  animation: nfHoverIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  pointer-events: auto;
+}
+
+.nf-hover-media {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: linear-gradient(135deg, #1b2436, #0d1320);
+  overflow: hidden;
+}
+
+.nf-hover-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.nf-hover-media-grad {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(20, 27, 40, 0.04) 40%, rgba(20, 27, 40, 0.96) 100%);
+  pointer-events: none;
+}
+
+.nf-hover-rating {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(11, 15, 24, 0.82);
+  border: 1px solid rgba(250, 204, 21, 0.35);
+  color: #fde047;
+  font-size: 11.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.nf-hover-progress-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.nf-hover-progress-fill {
+  height: 100%;
+  background: #22d3ee;
+  width: 0%;
+}
+
+.nf-hover-progress-fill.is-done {
+  background: #4ade80;
+}
+
+.nf-hover-body {
+  padding: 12px 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.nf-hover-title {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 700;
+  color: #fff;
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nf-hover-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.nf-hover-actions-left {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.nf-btn-play {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 15px;
+  border-radius: 999px;
+  border: none;
+  background: #ffffff;
+  color: #0b0f18;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.12s ease, background 0.14s ease;
+}
+
+.nf-btn-play:hover {
+  background: #e2e8f0;
+  transform: scale(1.03);
+}
+
+.nf-btn-circle {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(148, 163, 184, 0.55);
+  background: rgba(15, 22, 36, 0.65);
+  color: #f1f5f9;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease, transform 0.12s ease;
+}
+
+.nf-btn-circle:hover {
+  border-color: #fff;
+  background: rgba(30, 41, 59, 0.92);
+  transform: scale(1.06);
+}
+
+.nf-btn-circle:disabled {
+  opacity: 0.38;
+  cursor: default;
+  transform: none;
+}
+
+.nf-hover-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.nf-meta-box {
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  color: #e2e8f0;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.nf-hover-genres {
+  font-size: 12px;
+  color: #cbd5e1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (hover: none), (max-width: 860px) {
+  .nf-hover-card {
+    display: none !important;
+  }
+}
+
 /* Custom Confirmation Modal */
 @keyframes confirmBackdropIn {
   from { opacity: 0; }

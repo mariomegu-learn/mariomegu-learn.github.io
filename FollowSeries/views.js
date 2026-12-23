@@ -166,7 +166,7 @@
           const art = rawArt.replace("/medium_portrait/", "/original_untouched/");
           const initials = (it.title || "?").split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
           return `
-            <button class="cw-card" type="button" data-open-id="${escapeHtml(it.id)}">
+            <button class="cw-card" type="button" data-open-id="${escapeHtml(it.id)}" data-preview-id="${escapeHtml(it.id)}">
               <div class="cw-media">
                 ${art ? `<img src="${escapeHtml(art)}" alt="" loading="lazy" onerror="if(this.src!=='${escapeHtml(rawArt)}')this.src='${escapeHtml(rawArt)}'">` : `<div class="cw-media-fallback">${escapeHtml(initials)}</div>`}
                 <div class="cw-bar"><div class="cw-bar-fill" style="width:${m.pct.toFixed(1)}%"></div></div>
@@ -980,7 +980,7 @@
       ? `<label class="card-select-wrap" aria-label="Select ${escapeHtml(item.title)}"><input type="checkbox" class="bulk-check" data-bulk-select-id="${escapeHtml(item.id)}" ${isSelected ? "checked" : ""}></label>`
       : "";
     return `
-      <article class="queue-card${art ? " has-art" : ""}${isSelected ? " is-selected" : ""}"${artStyle}>
+      <article class="queue-card${art ? " has-art" : ""}${isSelected ? " is-selected" : ""}" data-preview-id="${escapeHtml(item.id)}"${artStyle}>
         <div class="media-card-top">
           <span class="media-card-badges">${checkHtml}<span class="badge ${item.category}">${CAT_LABELS[item.category] || item.category}</span></span>
           ${topRight}

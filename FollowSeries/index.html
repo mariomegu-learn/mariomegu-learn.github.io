@@ -993,6 +993,40 @@ service cloud.firestore {
     <div class="add-modal-results" id="fixMatchResults"></div>
   </div>
 
+  <!-- Netflix-style Floating Hover Preview Card (desktop pointer only) -->
+  <div class="nf-hover-card" id="nfHoverCard" role="region" aria-label="Quick preview" hidden>
+    <div class="nf-hover-media" id="nfHoverMedia">
+      <img id="nfHoverImg" alt="" loading="lazy">
+      <div class="nf-hover-media-grad"></div>
+      <span class="nf-hover-rating" id="nfHoverRating" hidden></span>
+      <div class="nf-hover-progress-track">
+        <div class="nf-hover-progress-fill" id="nfHoverProgressFill"></div>
+      </div>
+    </div>
+    <div class="nf-hover-body">
+      <div class="nf-hover-title" id="nfHoverTitle"></div>
+      <div class="nf-hover-actions">
+        <div class="nf-hover-actions-left">
+          <button class="nf-btn-play" id="nfHoverPlayBtn" type="button" aria-label="Open details">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"></path></svg>
+            <span id="nfHoverPlayLabel">Open</span>
+          </button>
+          <button class="nf-btn-circle" id="nfHoverStepBtn" type="button" title="Mark +1 episode watched" aria-label="Mark +1 episode watched">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
+          </button>
+          <button class="nf-btn-circle" id="nfHoverEditBtn" type="button" title="Edit title" aria-label="Edit title">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
+          </button>
+        </div>
+        <button class="nf-btn-circle" id="nfHoverMoreBtn" type="button" title="More info" aria-label="More info">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg>
+        </button>
+      </div>
+      <div class="nf-hover-meta" id="nfHoverMeta"></div>
+      <div class="nf-hover-genres" id="nfHoverGenres" hidden></div>
+    </div>
+  </div>
+
   <!-- Rename / Merge Franchise Modal -->
   <div class="modal-backdrop confirm-backdrop" id="renameFranchiseBackdrop" hidden></div>
   <div class="confirm-modal" id="renameFranchiseModal" role="dialog" aria-modal="true" aria-labelledby="renameFranchiseTitle" hidden>
