@@ -978,7 +978,7 @@
             <div class="bento-greet-label">${greeting}</div>
             <div class="bento-greet-name">${fmtHours(s.watchedMin)} watched</div>
           </div>
-          <span class="bento-time-pill">${escapeHtml(timeStr)}</span>
+          <span class="bento-time-pill" id="bentoLiveClock">${escapeHtml(timeStr)}</span>
         </div>
         <div class="bento-ring-sub">${fmtNum(s.watchedMin / 1440, 1)} days · ${fmtNum(s.watchedMin / 1440 / 30, 2)} months · ${fmtNum(s.watchedMin / 1440 / 365, 2)} years continuous</div>
         ${sparkSvg}
@@ -3321,6 +3321,13 @@
     if (!handleHashRoute() || currentView === "dashboard") {
       renderCurrentView();
     }
+    // Keep Bento greeting clock updated in real time
+    setInterval(() => {
+      const clockEl = $("bentoLiveClock");
+      if (clockEl) {
+        clockEl.textContent = new Date().toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
+      }
+    }, 1000);
     initCloudSync();
     if (localStorage.getItem(AUTO_SYNC_KEY) !== "false") {
       setTimeout(() => syncAllLinked({ onlyDue: true, silent: true }), 800);
