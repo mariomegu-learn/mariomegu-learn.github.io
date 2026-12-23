@@ -622,6 +622,20 @@ service cloud.firestore {
             </div>
           </section>
 
+          <section class="panel">
+            <h2>Automatic episode sync</h2>
+            <p class="panel-copy" id="syncSummaryText">Automatically updates aired episode counts for titles linked with TVMaze or AniList.</p>
+            <div class="form-group" style="margin-bottom:12px">
+              <label class="checkbox-label">
+                <input type="checkbox" id="toggleAutoSync" checked>
+                <span>Auto-sync on app startup (linked airing titles)</span>
+              </label>
+            </div>
+            <div class="btn-row">
+              <button class="btn btn-primary" id="btnSyncAllLinked" type="button">Sync aired episodes now</button>
+            </div>
+          </section>
+
           <section class="panel span-2" id="batchListImportPanel">
             <h2>Import title list (TXT / CSV / JSON)</h2>
             <p class="panel-copy">Load titles from a file without overwriting existing entries. For <strong>.txt</strong>, put one title per line or separate them with semicolons (<code>;</code>).</p>
@@ -660,20 +674,6 @@ service cloud.firestore {
             <div class="btn-row" style="margin-top:12px">
               <button class="btn btn-primary" id="btnRunBatchListImport" type="button" disabled>Import new titles</button>
               <button class="btn btn-ghost" id="btnClearBatchListImport" type="button" hidden>Clear selection</button>
-            </div>
-          </section>
-
-          <section class="panel">
-            <h2>Automatic episode sync</h2>
-            <p class="panel-copy" id="syncSummaryText">Automatically updates aired episode counts for titles linked with TVMaze or AniList.</p>
-            <div class="form-group" style="margin-bottom:12px">
-              <label class="checkbox-label">
-                <input type="checkbox" id="toggleAutoSync" checked>
-                <span>Auto-sync on app startup (linked airing titles)</span>
-              </label>
-            </div>
-            <div class="btn-row">
-              <button class="btn btn-primary" id="btnSyncAllLinked" type="button">Sync aired episodes now</button>
             </div>
           </section>
         </div>
