@@ -1,0 +1,1210 @@
+/* Watchlog — View Renderers, Filters & Franchise Detection */
+(function () {
+  "use strict";
+
+  const { fmtNum, fmtHours, escapeHtml, stripHtml, computeMetrics } = window.WatchlogUtils;
+  const $ = (id) => document.getElementById(id);
+
+  window.createWatchlogViews = function (ctx) {
+    const CAT_LABELS = ctx.CAT_LABELS;
+    const STATUS_LABELS = ctx.STATUS_LABELS;
+    const AIR_LABELS = ctx.AIR_LABELS;
+    const LIBRARY_PREFS_KEY = ctx.LIBRARY_PREFS_KEY;
+    const CROSSOVER_LINKS = ctx.CROSSOVER_LINKS;
+    const FRANCHISE_CONTINUATIONS = ctx.FRANCHISE_CONTINUATIONS;
+    const episodeGuideCache = ctx.episodeGuideCache;
+    const getItems = ctx.getItems;
+    const getStats = ctx.getStats;
+    const getFranchises = ctx.getFranchises;
+    const inferStatus = ctx.inferStatus;
+    const getCurrentView = ctx.getCurrentView;
+    const getCatalogLayout = ctx.getCatalogLayout;
+    const getDetailItemId = ctx.getDetailItemId;
+    const getActiveSeasonNum = ctx.getActiveSeasonNum;
+    const setActiveSeasonNum = ctx.setActiveSeasonNum;
+    const getPendingJumpTarget = ctx.getPendingJumpTarget;
+    const setPendingJumpTarget = ctx.setPendingJumpTarget;
+    const switchView = ctx.switchView;
+    const openDetailPage = ctx.openDetailPage;
+    const openDrawer = ctx.openDrawer;
+    const stepEpisode = ctx.stepEpisode;
+    const openAddModal = ctx.openAddModal;
+    const openCmdPalette = ctx.openCmdPalette;
+    const loadEpisodeGuide = ctx.loadEpisodeGuide;
+    const toggleEpisodeWatched = ctx.toggleEpisodeWatched;
+    const setSeasonWatchedState = ctx.setSeasonWatchedState;
+    const setDetailRating = ctx.setDetailRating;
+    const jumpToNextEpisode = ctx.jumpToNextEpisode;
+    const toggleMovieWatched = ctx.toggleMovieWatched;
+    const showToast = ctx.showToast;
+    const formatAirYears = window.WatchlogApi.formatAirYears;
+
+    // Convenience proxy aliases (updated on every render via helper calls inside bodies)
+    let items = [];
+    let currentView = "dashboard";
+    let catalogLayout = "table";
+    let detailItemId = null;
+    let activeSeasonNum = null;
+    let pendingJumpTarget = null;
+
+    function syncCtx() {
+      items = getItems();
+      currentView = getCurrentView();
+      catalogLayout = getCatalogLayout();
+      detailItemId = getDetailItemId();
+      activeSeasonNum = getActiveSeasonNum();
+      pendingJumpTarget = getPendingJumpTarget();
+    }
+
+  let spotlightIndex = 0;
+  let spotlightTimer = null;
+  let spotlightPaused = false;
+
+  function ensureSpotlightAutoPlay(count) {
+    if (spotlightTimer) {
+      clearInterval(spotlightTimer);
+      spotlightTimer = null;
+    }
+    if (count <= 1) return;
+    spotlightTimer = setInterval(() => {
+      if (spotlightPaused || currentView !== "queue") return;
+      spotlightIndex = (spotlightIndex + 1) % count;
+      renderSpotlightAndContinue();
+    }, 6000);
+  }
+
+  function renderSpotlightAndContinue() {
+      syncCtx();
+    const spotWrap = $("overviewSpotlight");
+    const cwSec = $("continueWatchingSection");
+    const cwRow = $("continueWatchingRow");
+    if (!spotWrap && !cwRow) return;
+
+    const active = items
+      .filter((i) => {
+        const m = computeMetrics(i);
+        return i.category !== "movie" && m.remaining > 0 && (i.status === "watching" || m.watched > 0);
+      })
+      .sort((a, b) => {
+        const aArt = a.posterUrl || episodeGuideCache.get(a.id)?.posterUrl ? 1 : 0;
+        const bArt = b.posterUrl || episodeGuideCache.get(b.id)?.posterUrl ? 1 : 0;
+        if (bArt !== aArt) return bArt - aArt;
+        return computeMetrics(b).pct - computeMetrics(a).pct;
+      });
+
+    const spotItems = active.slice(0, 5);
+    if (spotWrap) {
+      if (!spotItems.length) {
+        spotWrap.hidden = true;
+      } else {
+        if (spotlightIndex >= spotItems.length) spotlightIndex = 0;
+        if (spotlightIndex < 0) spotlightIndex = spotItems.length - 1;
+        const cur = spotItems[spotlightIndex];
+        const m = computeMetrics(cur);
+        const rawArt = cur.posterUrl || episodeGuideCache.get(cur.id)?.posterUrl || "";
+        const art = rawArt.replace("/medium_portrait/", "/original_untouched/");
+        const rating = cur.officialRating != null ? Number(cur.officialRating).toFixed(1) : (cur.rating > 0 ? `${cur.rating}/5` : "");
+        const summary = cur.summary || episodeGuideCache.get(cur.id)?.summary || `${fmtNum(m.remaining)} episodes left (${fmtHours(m.remainingMin)} remaining).`;
+        const dotsHtml = spotItems.length > 1
+          ? `<div class="spotlight-dots">${spotItems.map((_, idx) => `<button class="spotlight-dot${idx === spotlightIndex ? " active" : ""}" type="button" data-spot-idx="${idx}" aria-label="Show slide ${idx + 1}"></button>`).join("")}</div>`
+          : "";
+        const navHtml = spotItems.length > 1
+          ? `<button class="spotlight-nav-btn prev" type="button" data-spot-step="-1" aria-label="Previous">‹</button>
+             <button class="spotlight-nav-btn next" type="button" data-spot-step="1" aria-label="Next">›</button>`
+          : "";
+        spotWrap.hidden = false;
+        spotWrap.innerHTML = `
+          <div class="spotlight-card">
+            ${art ? `<div class="spotlight-backdrop" style="--spot-art: url('${escapeHtml(art.replace(/'/g, "%27"))}')"></div>` : ""}
+            <div class="spotlight-scrim"></div>
+            ${navHtml}
+            <div class="spotlight-content">
+              <span class="spotlight-eyebrow">Continue watching · ${escapeHtml(CAT_LABELS[cur.category] || cur.category)}</span>
+              <h2 class="spotlight-title">${escapeHtml(cur.title)}</h2>
+              <div class="spotlight-meta">
+                ${rating ? `<span class="spotlight-star">★ ${escapeHtml(rating)}</span>` : ""}
+                ${cur.airYears ? `<span>${escapeHtml(cur.airYears)}</span>` : ""}
+                ${cur.network ? `<span>${escapeHtml(cur.network)}</span>` : ""}
+                ${cur.airStatus && AIR_LABELS[cur.airStatus] ? `<span class="air-pill air-${cur.airStatus}">${AIR_LABELS[cur.airStatus]}</span>` : ""}
+              </div>
+              <p class="spotlight-summary">${escapeHtml(summary)}</p>
+              <div class="spotlight-progress">
+                <span>${fmtNum(m.watched)} / ${fmtNum(m.total)} eps · ${fmtNum(m.pct, 0)}%</span>
+                <div class="progress-track"><div class="progress-fill ${cur.category}" style="width:${m.pct.toFixed(1)}%"></div></div>
+              </div>
+              <div class="spotlight-actions">
+                <button class="btn btn-primary" type="button" data-open-id="${escapeHtml(cur.id)}">Open episodes →</button>
+                <button class="btn btn-ghost" type="button" data-step-id="${escapeHtml(cur.id)}" data-delta="1" ${m.watched >= m.total ? "disabled" : ""}>+1 episode</button>
+              </div>
+            </div>
+            ${art ? `<div class="spotlight-poster-wrap"><img src="${escapeHtml(art)}" alt="${escapeHtml(cur.title)}" onerror="if(this.src!=='${escapeHtml(rawArt)}')this.src='${escapeHtml(rawArt)}'"></div>` : ""}
+          </div>
+          ${dotsHtml}
+        `;
+        ensureSpotlightAutoPlay(spotItems.length);
+        if (!spotWrap.dataset.hoverBound) {
+          spotWrap.dataset.hoverBound = "1";
+          spotWrap.addEventListener("mouseenter", () => { spotlightPaused = true; });
+          spotWrap.addEventListener("mouseleave", () => { spotlightPaused = false; });
+        }
+      }
+    }
+
+    if (cwSec && cwRow) {
+      const cwItems = active.slice(0, 10);
+      if (!cwItems.length) {
+        cwSec.hidden = true;
+      } else {
+        cwSec.hidden = false;
+        cwRow.innerHTML = cwItems.map((it) => {
+          const m = computeMetrics(it);
+          const rawArt = it.posterUrl || episodeGuideCache.get(it.id)?.posterUrl || "";
+          const art = rawArt.replace("/medium_portrait/", "/original_untouched/");
+          const initials = (it.title || "?").split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
+          return `
+            <button class="cw-card" type="button" data-open-id="${escapeHtml(it.id)}">
+              <div class="cw-media">
+                ${art ? `<img src="${escapeHtml(art)}" alt="" loading="lazy" onerror="if(this.src!=='${escapeHtml(rawArt)}')this.src='${escapeHtml(rawArt)}'">` : `<div class="cw-media-fallback">${escapeHtml(initials)}</div>`}
+                <div class="cw-bar"><div class="cw-bar-fill" style="width:${m.pct.toFixed(1)}%"></div></div>
+              </div>
+              <div class="cw-title">${escapeHtml(it.title)}</div>
+              <div class="cw-sub">${fmtNum(m.watched)}/${fmtNum(m.total)} eps · ${fmtNum(m.pct, 0)}%</div>
+            </button>
+          `;
+        }).join("");
+      }
+    }
+  }
+
+  function renderBentoOverview(s) {
+      syncCtx();
+    const greetEl = $("bentoGreetingCard");
+    const libEl = $("bentoLibraryRing");
+    const epEl = $("bentoEpisodesRing");
+    const chartEl = $("bentoDecadeChart");
+    if (!greetEl && !libEl && !epEl && !chartEl) return;
+
+    // Decade buckets (shared by sparkline & vertical bar chart)
+    const buckets = new Map();
+    items.forEach((it) => {
+      const m = computeMetrics(it);
+      if (m.watchedMin <= 0) return;
+      const yrMatch = String(it.airYears || "").match(/(19\d{2}|20\d{2})/);
+      const label = yrMatch ? `${Math.floor(Number(yrMatch[1]) / 10) * 10}s` : "Unk";
+      buckets.set(label, (buckets.get(label) || 0) + m.watchedMin);
+    });
+    const rows = Array.from(buckets.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+
+    if (greetEl) {
+      const now = new Date();
+      const hr = now.getHours();
+      const greeting = hr < 12 ? "Good morning" : (hr < 19 ? "Good afternoon" : "Good evening");
+      const timeStr = now.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
+      const vals = rows.map((r) => r[1]);
+      let sparkSvg = "";
+      if (vals.length >= 2) {
+        const w = 260;
+        const h = 54;
+        const maxV = Math.max(1, ...vals);
+        const pts = vals.map((v, i) => [
+          (i / (vals.length - 1)) * (w - 16) + 8,
+          h - 8 - (v / maxV) * (h - 18)
+        ]);
+        const d = pts.map((p, i) => `${i === 0 ? "M" : "L"}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(" ");
+        const area = `${d} L${pts[pts.length - 1][0].toFixed(1)},${h} L${pts[0][0].toFixed(1)},${h} Z`;
+        const dots = pts.map((p) => `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="2.6" fill="#93c5fd"/>`).join("");
+        sparkSvg = `
+          <svg class="bento-sparkline" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">
+            <defs>
+              <linearGradient id="sparkLineGrad" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0%" stop-color="#3b82f6"/>
+                <stop offset="100%" stop-color="#22d3ee"/>
+              </linearGradient>
+              <linearGradient id="sparkFillGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="rgba(59,130,246,0.34)"/>
+                <stop offset="100%" stop-color="rgba(59,130,246,0)"/>
+              </linearGradient>
+            </defs>
+            <path d="${area}" fill="url(#sparkFillGrad)"/>
+            <path d="${d}" fill="none" stroke="url(#sparkLineGrad)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+            ${dots}
+          </svg>`;
+      }
+      greetEl.innerHTML = `
+        <div class="bento-greet-top">
+          <div>
+            <div class="bento-greet-label">${greeting}</div>
+            <div class="bento-greet-name">${fmtHours(s.watchedMin)} watched</div>
+          </div>
+          <span class="bento-time-pill" id="bentoLiveClock">${escapeHtml(timeStr)}</span>
+        </div>
+        <div class="bento-ring-sub">${fmtNum(s.watchedMin / 1440, 1)} days · ${fmtNum(s.watchedMin / 1440 / 30, 2)} months · ${fmtNum(s.watchedMin / 1440 / 365, 2)} years continuous</div>
+        ${sparkSvg}
+      `;
+    }
+
+    const buildRingSvg = (pct, gradId, c1, c2) => {
+      const r = 42;
+      const circ = 2 * Math.PI * r;
+      const clamped = Math.max(0, Math.min(100, pct));
+      const offset = circ * (1 - clamped / 100);
+      return `
+        <svg class="bento-ring-svg" viewBox="0 0 100 100" aria-hidden="true">
+          <defs>
+            <linearGradient id="${gradId}" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="${c1}"/>
+              <stop offset="100%" stop-color="${c2}"/>
+            </linearGradient>
+          </defs>
+          <circle cx="50" cy="50" r="${r}" fill="none" stroke="rgba(148,163,184,0.16)" stroke-width="9"/>
+          <circle cx="50" cy="50" r="${r}" fill="none" stroke="url(#${gradId})" stroke-width="9"
+            stroke-linecap="round" stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${offset.toFixed(1)}"
+            transform="rotate(-90 50 50)"/>
+        </svg>`;
+    };
+
+    if (libEl) {
+      const compPct = items.length > 0 ? (s.totalCompleted / items.length) * 100 : 0;
+      libEl.innerHTML = `
+        <div class="bento-ring-left">
+          <span class="bento-ring-kicker">Library completion</span>
+          <span class="bento-ring-pct">${fmtNum(compPct, 0)}%</span>
+          <span class="bento-ring-sub">${compPct >= 60 ? "Great progress!" : "Keep watching!"}</span>
+          <div class="bento-ring-stats">
+            <div>Completed<strong>${fmtNum(s.totalCompleted)}</strong></div>
+            <div>Tracked<strong>${fmtNum(items.length)}</strong></div>
+          </div>
+        </div>
+        ${buildRingSvg(compPct, "libRingGrad", "#38bdf8", "#a855f7")}
+      `;
+    }
+
+    if (epEl) {
+      const epPct = s.totalEps > 0 ? (s.watchedEps / s.totalEps) * 100 : 0;
+      epEl.innerHTML = `
+        <div class="bento-ring-left">
+          <span class="bento-ring-kicker">Episodes progress</span>
+          <span class="bento-ring-pct">${fmtNum(epPct, 0)}%</span>
+          <span class="bento-ring-sub">${fmtHours(s.remainingMin)} left</span>
+          <div class="bento-ring-stats">
+            <div>Watched<strong>${fmtNum(s.watchedEps)}</strong></div>
+            <div>Total<strong>${fmtNum(s.totalEps)}</strong></div>
+          </div>
+        </div>
+        ${buildRingSvg(epPct, "epRingGrad", "#f59e0b", "#fb7185")}
+      `;
+    }
+
+    if (chartEl) {
+      if (!rows.length) {
+        chartEl.innerHTML = `<p class="panel-meta">No decade data yet.</p>`;
+      } else {
+        const rows = Array.from(buckets.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+        const maxMin = Math.max(1, ...rows.map((r) => r[1]));
+        const peakIdx = rows.reduce((best, cur, i) => (cur[1] > rows[best][1] ? i : best), 0);
+        chartEl.innerHTML = rows.map(([label, mins], idx) => {
+          const hPct = Math.max(6, (mins / maxMin) * 100);
+          const isPeak = idx === peakIdx;
+          const decKey = label === "Unk" ? "unknown" : label;
+          return `
+            <button class="bento-vbar-btn${isPeak ? " is-peak" : ""}" type="button" data-filter-decade="${escapeHtml(decKey)}" title="Filter Library: ${escapeHtml(label)} (${fmtHours(mins)})">
+              <div class="bento-vbar-track">
+                ${isPeak ? `<span class="bento-vbar-tip">${fmtHours(mins)}</span>` : ""}
+                <div class="bento-vbar-pill" style="height:${hPct.toFixed(1)}%"></div>
+              </div>
+              <span class="bento-vbar-label">${escapeHtml(label)}</span>
+            </button>
+          `;
+        }).join("");
+      }
+    }
+  }
+
+  function renderDashboard() {
+      syncCtx();
+    const s = getStats();
+    renderBentoOverview(s);
+    const totalHours = s.watchedMin / 60;
+    const totalDays = totalHours / 24;
+    const totalMonths = totalDays / 30;
+    const totalYears = totalMonths / 12;
+
+    $("statTotalHours").textContent = fmtNum(totalHours, 1);
+    $("statTotalEquiv").textContent =
+      `${fmtNum(totalDays, 1)} days · ${fmtNum(totalMonths, 2)} months · ${fmtNum(totalYears, 2)} years continuous`;
+
+    // Audit banner
+    const banner = $("auditBanner");
+    if (s.missingDuration > 0) {
+      banner.hidden = false;
+      $("auditCount").textContent = s.missingDuration;
+      const missingNames = items
+        .filter((i) => computeMetrics(i).min === null)
+        .map((i) => i.title)
+        .slice(0, 6)
+        .join(", ");
+      $("auditDetail").textContent = `Titles missing runtime: ${missingNames}.`;
+    } else {
+      banner.hidden = true;
+    }
+
+    // Hero breakdown
+    const safeTotal = s.watchedMin || 1;
+    const pctAnime = (s.byCat.anime.watchedMin / safeTotal) * 100;
+    const pctTv = (s.byCat.tv.watchedMin / safeTotal) * 100;
+    const pctMovie = (s.byCat.movie.watchedMin / safeTotal) * 100;
+    const pctDoc = (s.byCat.doc.watchedMin / safeTotal) * 100;
+
+    $("heroBreakdown").innerHTML = `
+      <div class="stack-bar" role="img" aria-label="Watch time breakdown by category">
+        <div class="stack-seg anime" style="width:${pctAnime.toFixed(2)}%" title="Anime: ${fmtNum(pctAnime, 1)}%"></div>
+        <div class="stack-seg tv" style="width:${pctTv.toFixed(2)}%" title="TV Series: ${fmtNum(pctTv, 1)}%"></div>
+        <div class="stack-seg doc" style="width:${pctDoc.toFixed(2)}%" title="Documentaries: ${fmtNum(pctDoc, 1)}%"></div>
+        <div class="stack-seg movie" style="width:${pctMovie.toFixed(2)}%" title="Movies: ${fmtNum(pctMovie, 1)}%"></div>
+      </div>
+      <div class="legend-grid">
+        <button class="legend-card clickable" type="button" data-filter-category="anime">
+          <div class="legend-top"><span class="dot anime"></span>Anime</div>
+          <strong class="legend-val">${fmtHours(s.byCat.anime.watchedMin)}</strong>
+          <span class="legend-pct">${fmtNum(pctAnime, 1)}% · ${s.byCat.anime.count} titles</span>
+        </button>
+        <button class="legend-card clickable" type="button" data-filter-category="tv">
+          <div class="legend-top"><span class="dot tv"></span>TV Series</div>
+          <strong class="legend-val">${fmtHours(s.byCat.tv.watchedMin)}</strong>
+          <span class="legend-pct">${fmtNum(pctTv, 1)}% · ${s.byCat.tv.count} titles</span>
+        </button>
+        <button class="legend-card clickable" type="button" data-filter-category="doc">
+          <div class="legend-top"><span class="dot doc"></span>Docs</div>
+          <strong class="legend-val">${fmtHours(s.byCat.doc.watchedMin)}</strong>
+          <span class="legend-pct">${fmtNum(pctDoc, 1)}% · ${s.byCat.doc.count} titles</span>
+        </button>
+        <button class="legend-card clickable" type="button" data-filter-category="movie">
+          <div class="legend-top"><span class="dot movie"></span>Movies</div>
+          <strong class="legend-val">${fmtHours(s.byCat.movie.watchedMin)}</strong>
+          <span class="legend-pct">${fmtNum(pctMovie, 1)}% · ${s.byCat.movie.count} titles</span>
+        </button>
+      </div>
+    `;
+
+    // KPIs
+    $("kpiTotalTitles").textContent = fmtNum(s.totalTitles);
+    $("kpiSplitTitles").textContent = `${s.byCat.tv.count} TV · ${s.byCat.anime.count} Anime · ${s.byCat.doc.count} Docs · ${s.byCat.movie.count} Movies`;
+    $("kpiCompletedTitles").textContent = fmtNum(s.totalCompleted);
+    $("kpiCompletedPct").textContent = `${fmtNum((s.totalCompleted / Math.max(1, s.totalTitles)) * 100, 1)}% of library`;
+    $("kpiWatchedEps").textContent = fmtNum(s.watchedEps);
+    $("kpiTotalEps").textContent = `of ${fmtNum(s.totalEps)} tracked`;
+    $("kpiRemainingHours").textContent = fmtHours(s.remainingMin);
+    $("kpiRemainingDays").textContent = `${fmtNum(s.remainingMin / 60 / 24, 1)} days left`;
+
+    // Category bars
+    const cats = [
+      { key: "anime", label: "Anime", data: s.byCat.anime },
+      { key: "tv", label: "TV Series", data: s.byCat.tv },
+      { key: "doc", label: "Documentaries", data: s.byCat.doc },
+      { key: "movie", label: "Movies", data: s.byCat.movie }
+    ];
+    $("categoryBars").innerHTML = cats.map(({ key, label, data }) => {
+      const epPct = data.totalEps > 0 ? (data.watchedEps / data.totalEps) * 100 : 0;
+      return `
+        <button class="cat-row-btn" type="button" data-filter-category="${key}">
+          <div class="cat-row-head">
+            <span class="cat-row-title"><span class="dot ${key}"></span>${label}</span>
+            <span class="cat-row-stats">${fmtNum(data.watchedEps)} / ${fmtNum(data.totalEps)} eps · ${fmtNum(epPct, 1)}% · ${fmtHours(data.remainingMin)} left</span>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill ${key}" style="width:${epPct.toFixed(1)}%"></div>
+          </div>
+        </button>
+      `;
+    }).join("");
+
+    // Top 8 titles by hours watched
+    const top = [...items]
+      .map((item) => ({ item, m: computeMetrics(item) }))
+      .sort((a, b) => b.m.watchedMin - a.m.watchedMin)
+      .slice(0, 8);
+    const maxMin = top[0]?.m.watchedMin || 1;
+
+    $("topTitlesList").innerHTML = top.map(({ item, m }) => {
+      const w = (m.watchedMin / maxMin) * 100;
+      const poster = item.posterUrl || episodeGuideCache.get(item.id)?.posterUrl || "";
+      const initials = item.title.split(/\s+/).slice(0, 2).map((p) => p[0] || "").join("").toUpperCase();
+      const airPill = item.airStatus && AIR_LABELS[item.airStatus]
+        ? `<span class="air-pill air-${escapeHtml(item.airStatus)}" style="margin-left:0">${escapeHtml(AIR_LABELS[item.airStatus])}</span>`
+        : "";
+      const years = item.airYears ? `<span class="top-years">${escapeHtml(item.airYears)}</span>` : "";
+      return `
+        <button class="top-item" type="button" data-open-id="${escapeHtml(item.id)}">
+          ${poster
+            ? `<img class="top-thumb" src="${escapeHtml(poster)}" alt="" loading="lazy">`
+            : `<div class="top-thumb-fallback">${escapeHtml(initials)}</div>`}
+          <div class="top-body">
+            <div class="top-title-row">
+              <span class="top-name">${escapeHtml(item.title)}</span>
+              <span class="top-air-meta">${airPill}${years}</span>
+            </div>
+            <div class="top-meta-bar">
+              <div class="top-mini-track">
+                <div class="top-mini-fill" style="width:${w.toFixed(1)}%; background: var(--${item.category})"></div>
+              </div>
+              <span class="title-sub">${fmtNum(m.watched)} eps</span>
+            </div>
+          </div>
+          <div class="top-hours">
+            ${fmtHours(m.watchedMin)}
+            <small>${fmtNum(m.pct, 0)}%</small>
+          </div>
+        </button>
+      `;
+    }).join("");
+
+    // Mini franchises
+    const getFranchiseArt = (f) => {
+      const sorted = [...f.items].sort((a, b) => computeMetrics(b).watchedMin - computeMetrics(a).watchedMin);
+      for (const it of sorted) {
+        const art = it.posterUrl || episodeGuideCache.get(it.id)?.posterUrl || "";
+        if (art) return art;
+      }
+      return "";
+    };
+    const franchises = getFranchises().slice(0, 6);
+    $("franchiseMiniGrid").innerHTML = franchises.map((f) => {
+      const pct = f.total > 0 ? (f.completed / f.total) * 100 : 0;
+      const art = getFranchiseArt(f);
+      const artStyle = art ? ` style="--card-art: url('${escapeHtml(art.replace(/'/g, "%27"))}')"` : "";
+      return `
+        <button class="franchise-card${art ? " has-art" : ""}" type="button" data-filter-franchise="${escapeHtml(f.name)}"${artStyle}>
+          <div class="franchise-head">
+            <span class="franchise-name">${escapeHtml(f.name)}</span>
+          </div>
+          <div class="franchise-sub">${f.completed}/${f.total} completed · ${fmtHours(f.watchedMin)}</div>
+          <div class="progress-track" style="margin-top:10px">
+            <div class="progress-fill ok" style="width:${pct.toFixed(1)}%"></div>
+          </div>
+        </button>
+      `;
+    }).join("");
+
+    // Recently updated activity
+    const recentEl = $("recentActivityList");
+    if (recentEl) {
+      const recent = [...items]
+        .filter((i) => i.updatedAt)
+        .sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || "")))
+        .slice(0, 6);
+      recentEl.innerHTML = recent.length
+        ? recent.map((it) => {
+            const m = computeMetrics(it);
+            const art = it.posterUrl || episodeGuideCache.get(it.id)?.posterUrl || "";
+            const prog = it.category === "movie"
+              ? (m.watched >= m.total && m.total > 0 ? "Watched" : "Pending")
+              : `${fmtNum(m.watched)}/${fmtNum(m.total)} eps`;
+            return `
+              <button class="recent-row" type="button" data-open-id="${escapeHtml(it.id)}">
+                <div class="recent-left">
+                  ${art ? `<img class="recent-thumb" src="${escapeHtml(art)}" alt="">` : ""}
+                  <span class="recent-title">${escapeHtml(it.title)}</span>
+                </div>
+                <span class="recent-meta">${escapeHtml(prog)}</span>
+              </button>
+            `;
+          }).join("")
+        : `<p class="panel-meta">No recent updates yet.</p>`;
+    }
+
+    // Watch time by decade
+    const decadeEl = $("decadeBars");
+    if (decadeEl) {
+      const buckets = new Map();
+      items.forEach((it) => {
+        const m = computeMetrics(it);
+        if (m.watchedMin <= 0) return;
+        const yrMatch = String(it.airYears || "").match(/(19\d{2}|20\d{2})/);
+        const label = yrMatch ? `${Math.floor(Number(yrMatch[1]) / 10) * 10}s` : "Unknown";
+        buckets.set(label, (buckets.get(label) || 0) + m.watchedMin);
+      });
+      const rows = Array.from(buckets.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+      const maxMin = Math.max(1, ...rows.map((r) => r[1]));
+      decadeEl.innerHTML = rows.length
+        ? rows.map(([dec, mins]) => `
+            <button class="decade-row-btn" type="button" data-filter-decade="${escapeHtml(dec === "Unknown" ? "unknown" : dec)}">
+              <div class="decade-head"><span>${escapeHtml(dec)}</span><strong>${fmtHours(mins)}</strong></div>
+              <div class="progress-track"><div class="progress-fill anime" style="width:${((mins / maxMin) * 100).toFixed(1)}%"></div></div>
+            </button>
+          `).join("")
+        : `<p class="panel-meta">Sync titles to populate release-decade stats.</p>`;
+    }
+  }
+
+  // Catalog
+  const FRANCHISE_DETECT_RULES = [
+    { re: /\bdragon\s*ball\b/i, name: "Dragon Ball" },
+    { re: /\bpok[eé]mon\b|\bpocket\s*monsters?\b/i, name: "Pokémon" },
+    { re: /\bnaruto\b|\bboruto\b/i, name: "Naruto" },
+    { re: /\bdigimon\b|\bdigital\s*monster\b/i, name: "Digimon" },
+    { re: /\bsaint\s*seiya\b|\bcaballeros\s+del\s+zodiaco\b/i, name: "Saint Seiya" },
+    { re: /\bone\s*piece\b/i, name: "One Piece" },
+    { re: /\bfairy\s*tail\b/i, name: "Fairy Tail" },
+    { re: /\bslayers\b/i, name: "Slayers" },
+    { re: /\binu\s*yasha\b|\byashahime\b/i, name: "Inuyasha" },
+    { re: /\bcaptain\s*tsubasa\b|\bsuper\s*campeones\b/i, name: "Captain Tsubasa" },
+    { re: /\bchicago\s*(fire|p\.?d\.?|med|justice)\b/i, name: "One Chicago" },
+    { re: /\bgundam\b/i, name: "Gundam" },
+    { re: /\bcastlevania\b/i, name: "Castlevania" },
+    { re: /\bdemon\s*slayer\b|\bkimetsu\s*no\s*yaiba\b/i, name: "Demon Slayer" },
+    { re: /\battack\s*on\s*titan\b|\bshingeki\s*no\s*kyojin\b|\bataque\s+a\s+los\s+titanes\b/i, name: "Attack on Titan" },
+    { re: /\bmy\s*hero\s*academia\b|\bboku\s*no\s*hero\b/i, name: "My Hero Academia" },
+    { re: /\bthe\s*walking\s*dead\b|\bfear\s+the\s+walking\s+dead\b/i, name: "The Walking Dead" },
+    { re: /\bstranger\s*things\b/i, name: "Stranger Things" },
+    { re: /\bstar\s*wars\b|\bmandalorian\b|\bobi-wan\b|\bandor\b|\bahsoka\b|\bboba\s*fett\b/i, name: "Star Wars" },
+    { re: /\bjames\s*bond\b|\b007\b|\bno\s+time\s+to\s+die\b|\bspectre\b|\bskyfall\b|\bcasino\s+royale\b/i, name: "James Bond" },
+    { re: /\bmission:\s*impossible\b/i, name: "Mission: Impossible" },
+    { re: /\bjohn\s*wick\b/i, name: "John Wick" },
+    { re: /\btransformers\b/i, name: "Transformers" },
+    { re: /\bharry\s*potter\b|\bfantastic\s*beasts\b/i, name: "Harry Potter" },
+    { re: /\bjurassic\s*(park|world)\b/i, name: "Jurassic" },
+    { re: /\bfast\s*&\s*furious\b|\bfast\s+and\s+furious\b|\br[aá]pidos\s+y\s+furiosos\b/i, name: "Fast & Furious" },
+    { re: /\bmarvel\b|\bavengers\b|\biron\s*man\b|\bcaptain\s*america\b|\bcapit[aá]n\s*am[eé]rica\b|\bthor\b|\bspider-?man\b|\bhombre\s*ara[ñn]a\b|\bx-?men\b|\bdeadpool\b|\bloki\b|\bwandavision\b|\bhawkeye\b|\bmoon\s*knight\b|\bdaredevil\b|\bjessica\s*jones\b|\bluke\s*cage\b|\biron\s*fist\b|\bthe\s*punisher\b|\bdefenders\b|\bs\.h\.i\.e\.l\.d\./i, name: "Marvel" },
+    { re: /\bbatman\b|\bsuperman\b|\bwonder\s*woman\b|\baquaman\b|\bjustice\s*league\b|\bthe\s*flash\b|\barrow\b|\bsupergirl\b|\blegends\s+of\s+tomorrow\b|\bpeacemaker\b|\bgotham\b|\bsmallville\b|\bblack\s*lightning\b|\bbatwoman\b/i, name: "DC" }
+  ];
+
+  function detectFranchiseForTitle(title) {
+    const raw = String(title || "").trim();
+    if (!raw) return "";
+    for (const rule of FRANCHISE_DETECT_RULES) {
+      if (rule.re.test(raw)) return rule.name;
+    }
+    // Fallback: match existing user franchises (length >= 4) at word boundary
+    const existingFrans = Array.from(new Set(items.map((i) => (i.franchise || "").trim()).filter((n) => n.length >= 4)))
+      .sort((a, b) => b.length - a.length);
+    const low = raw.toLowerCase();
+    for (const fran of existingFrans) {
+      const escaped = fran.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      if (new RegExp(`(^|\\s|:|-)${escaped}(\\s|:|-|$)`, "i").test(low)) {
+        return fran;
+      }
+    }
+    return "";
+  }
+
+  function autoAssignMissingFranchises() {
+      syncCtx();
+    let changed = 0;
+    const now = new Date().toISOString();
+    items.forEach((it) => {
+      if ((it.franchise || "").trim()) return;
+      const detected = detectFranchiseForTitle(it.title);
+      if (detected) {
+        it.franchise = detected;
+        it.updatedAt = now;
+        changed += 1;
+      }
+    });
+    return changed;
+  }
+
+  function populateFranchiseFilters() {
+      syncCtx();
+    const names = Array.from(new Set(items.map((i) => (i.franchise || "").trim()).filter(Boolean)))
+      .sort((a, b) => a.localeCompare(b, "en"));
+
+    const sel = $("filterFranchise");
+    const prev = sel.value || "all";
+    sel.innerHTML = `<option value="all">All franchises</option>` +
+      names.map((n) => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join("");
+    if (names.includes(prev) || prev === "all") sel.value = prev;
+
+    const dl = $("franchiseSuggestions");
+    dl.innerHTML = names.map((n) => `<option value="${escapeHtml(n)}"></option>`).join("");
+
+    const optsHtml = `<option value="">None</option>` +
+      names.map((n) => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join("") +
+      `<option value="__new__">+ New franchise…</option>`;
+
+    const batchSel = $("batchDefaultFranchise");
+    if (batchSel) {
+      const bPrev = batchSel.value || "";
+      batchSel.innerHTML = optsHtml;
+      if (bPrev === "__new__" || names.includes(bPrev)) batchSel.value = bPrev;
+    }
+
+    const fixSel = $("fixMatchFranchise");
+    if (fixSel) {
+      const fPrev = fixSel.value || "";
+      fixSel.innerHTML = optsHtml;
+      if (fPrev === "__new__" || names.includes(fPrev)) fixSel.value = fPrev;
+    }
+  }
+
+  function populateNetworkFilters() {
+      syncCtx();
+    const sel = $("filterNetwork");
+    if (!sel) return;
+    const prev = sel.value || "all";
+    const names = Array.from(new Set(items.map((i) => (i.network || "").trim()).filter(Boolean)))
+      .sort((a, b) => a.localeCompare(b, "en"));
+    sel.innerHTML = `<option value="all">All networks</option>` +
+      names.map((n) => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join("");
+    if (names.includes(prev)) sel.value = prev;
+  }
+
+  function saveLibraryPrefs() {
+    try {
+      localStorage.setItem(LIBRARY_PREFS_KEY, JSON.stringify({
+        layout: catalogLayout,
+        sort: $("sortSelect")?.value || "hours-desc",
+        category: $("filterCategory")?.value || "all",
+        status: $("filterStatus")?.value || "all",
+        airStatus: $("filterAirStatus")?.value || "all",
+        minRating: $("filterRating")?.value || "0",
+        network: $("filterNetwork")?.value || "all",
+        decade: $("filterDecade")?.value || "all"
+      }));
+    } catch (_) {}
+  }
+
+  function restoreLibraryPrefs() {
+    try {
+      const raw = localStorage.getItem(LIBRARY_PREFS_KEY);
+      if (!raw) return;
+      const p = JSON.parse(raw);
+      if (p.layout === "table" || p.layout === "grid") {
+        catalogLayout = p.layout;
+        document.querySelectorAll(".toggle-btn[data-layout]").forEach((b) => {
+          b.classList.toggle("active", b.dataset.layout === catalogLayout);
+        });
+      }
+      if (p.sort && $("sortSelect")) $("sortSelect").value = p.sort;
+      if (p.category && $("filterCategory")) $("filterCategory").value = p.category;
+      if (p.status && $("filterStatus")) $("filterStatus").value = p.status;
+      if (p.airStatus && $("filterAirStatus")) $("filterAirStatus").value = p.airStatus;
+      if (p.minRating && $("filterRating")) $("filterRating").value = String(p.minRating);
+      if (p.network && $("filterNetwork")) $("filterNetwork").value = p.network;
+      if (p.decade && $("filterDecade")) $("filterDecade").value = p.decade;
+    } catch (_) {}
+  }
+
+  function getFilteredItems() {
+      syncCtx();
+    const q = ($("searchInput").value || "").trim().toLowerCase();
+    const cat = $("filterCategory").value;
+    const status = $("filterStatus").value;
+    const franchise = $("filterFranchise").value;
+    const airStatus = $("filterAirStatus")?.value || "all";
+    const minRating = Number($("filterRating")?.value || 0);
+    const network = $("filterNetwork")?.value || "all";
+    const decade = $("filterDecade")?.value || "all";
+    const sort = $("sortSelect").value;
+
+    let list = items.filter((item) => {
+      if (cat !== "all" && item.category !== cat) return false;
+      if (franchise !== "all" && (item.franchise || "") !== franchise) return false;
+      if (airStatus !== "all" && (item.airStatus || "") !== airStatus) return false;
+      if (minRating > 0 && (Number(item.rating) || 0) < minRating) return false;
+      if (network !== "all" && (item.network || "") !== network) return false;
+      if (decade !== "all") {
+        const ym = String(item.airYears || "").match(/(19\d{2}|20\d{2})/);
+        const itemDec = ym ? `${Math.floor(Number(ym[1]) / 10) * 10}s` : "unknown";
+        if (itemDec !== decade) return false;
+      }
+      const m = computeMetrics(item);
+      if (status === "missing-duration") {
+        if (m.min !== null) return false;
+      } else if (status !== "all" && item.status !== status) {
+        return false;
+      }
+      if (q) {
+        const hay = `${item.title} ${item.originalTitle || ""} ${item.franchise || ""} ${item.notes || ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    list.sort((a, b) => {
+      const ma = computeMetrics(a);
+      const mb = computeMetrics(b);
+      switch (sort) {
+        case "hours-desc": return mb.watchedMin - ma.watchedMin || mb.watched - ma.watched;
+        case "progress-desc": return mb.pct - ma.pct || a.title.localeCompare(b.title, "es");
+        case "remaining-desc": return mb.remainingMin - ma.remainingMin || mb.remaining - ma.remaining;
+        case "remaining-asc":
+          if (ma.remaining === 0 && mb.remaining > 0) return 1;
+          if (mb.remaining === 0 && ma.remaining > 0) return -1;
+          return ma.remaining - mb.remaining;
+        case "year-desc": {
+          const getYear = (it) => {
+            const m = String(it.airYears || "").match(/(19\d{2}|20\d{2})/);
+            return m ? Number(m[1]) : null;
+          };
+          const ya = getYear(a);
+          const yb = getYear(b);
+          if (ya === null && yb === null) return a.title.localeCompare(b.title, "en");
+          if (ya === null) return 1;
+          if (yb === null) return -1;
+          return yb - ya || a.title.localeCompare(b.title, "en");
+        }
+        case "year-asc": {
+          const getYear = (it) => {
+            const m = String(it.airYears || "").match(/(19\d{2}|20\d{2})/);
+            return m ? Number(m[1]) : null;
+          };
+          const ya = getYear(a);
+          const yb = getYear(b);
+          if (ya === null && yb === null) return a.title.localeCompare(b.title, "en");
+          if (ya === null) return 1;
+          if (yb === null) return -1;
+          return ya - yb || a.title.localeCompare(b.title, "en");
+        }
+        case "updated-desc":
+          return String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""));
+        case "title-asc":
+        default:
+          return a.title.localeCompare(b.title, "es");
+      }
+    });
+
+    return list;
+  }
+
+  function renderCatalog() {
+      syncCtx();
+    populateFranchiseFilters();
+    populateNetworkFilters();
+    const list = getFilteredItems();
+
+    const hasActiveFilters =
+      Boolean($("searchInput").value.trim()) ||
+      $("filterCategory").value !== "all" ||
+      $("filterStatus").value !== "all" ||
+      $("filterFranchise").value !== "all" ||
+      ($("filterAirStatus")?.value || "all") !== "all" ||
+      Number($("filterRating")?.value || 0) > 0 ||
+      ($("filterNetwork")?.value || "all") !== "all" ||
+      ($("filterDecade")?.value || "all") !== "all";
+    const clearBarBtn = $("btnClearFiltersBar");
+    if (clearBarBtn) clearBarBtn.hidden = !hasActiveFilters;
+    saveLibraryPrefs();
+
+    const sumWatchedMin = list.reduce((acc, i) => acc + computeMetrics(i).watchedMin, 0);
+    const sumRemMin = list.reduce((acc, i) => acc + computeMetrics(i).remainingMin, 0);
+    $("catalogSummaryLine").textContent =
+      `Showing ${fmtNum(list.length)} titles · ${fmtHours(sumWatchedMin)} watched · ${fmtHours(sumRemMin)} left`;
+
+    const isEmpty = list.length === 0;
+    $("catalogEmpty").hidden = !isEmpty;
+    $("catalogTableWrap").hidden = isEmpty || catalogLayout !== "table";
+    $("catalogGridWrap").hidden = isEmpty || catalogLayout !== "grid";
+
+    if (isEmpty) return;
+
+    if (catalogLayout === "table") {
+      $("catalogTableBody").innerHTML = list.map((item) => {
+        const m = computeMetrics(item);
+        const subParts = [];
+        if (item.franchise) subParts.push(item.franchise);
+        if (item.seasons > 0) subParts.push(`${item.seasons} ${item.seasons === 1 ? "season" : "seasons"}`);
+        if (item.airYears) subParts.push(item.airYears);
+        const airBadge = item.airStatus && AIR_LABELS[item.airStatus]
+          ? `<span class="air-pill air-${escapeHtml(item.airStatus)}">${escapeHtml(AIR_LABELS[item.airStatus])}</span>`
+          : "";
+        return `
+          <tr>
+            <td>
+              <div class="title-cell">
+                <div>
+                  <button class="title-link" type="button" data-open-id="${escapeHtml(item.id)}">${escapeHtml(item.title)}</button>${airBadge}
+                </div>
+                ${subParts.length ? `<span class="title-sub">${escapeHtml(subParts.join(" · "))}</span>` : ""}
+              </div>
+            </td>
+            <td><span class="badge ${item.category}">${CAT_LABELS[item.category] || item.category}</span></td>
+            <td>
+              <span class="badge status-${item.status}">${STATUS_LABELS[item.status] || item.status}</span>
+              ${m.min === null ? `<span class="badge missing" title="Missing runtime per episode">No min</span>` : ""}
+            </td>
+            <td class="progress-cell">
+              <div class="progress-meta">
+                <span>${fmtNum(m.watched)}/${fmtNum(m.total)}</span>
+                <span>${fmtNum(m.pct, 0)}%</span>
+              </div>
+              <div class="progress-track">
+                <div class="progress-fill ${m.remaining === 0 && m.total > 0 ? "ok" : item.category}" style="width:${m.pct.toFixed(1)}%"></div>
+              </div>
+            </td>
+            <td class="num">${m.min === null ? "—" : `${fmtNum(m.min)} m`}</td>
+            <td class="num">${fmtHours(m.watchedMin)}</td>
+            <td class="num">${m.remaining === 0 ? "—" : fmtHours(m.remainingMin)}</td>
+            <td class="actions-col">
+              <div class="stepper">
+                <button class="step-btn" type="button" data-step-id="${escapeHtml(item.id)}" data-delta="-1" ${m.watched <= 0 ? "disabled" : ""} aria-label="Remove 1 episode">−</button>
+                <button class="step-btn" type="button" data-step-id="${escapeHtml(item.id)}" data-delta="1" ${m.watched >= m.total ? "disabled" : ""} aria-label="Add 1 episode">+</button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join("");
+    } else {
+      $("catalogGridWrap").innerHTML = list.map((item) => renderQueueCard(item)).join("");
+    }
+  }
+
+  // Queue view
+  function renderQueueCard(item) {
+      syncCtx();
+    const m = computeMetrics(item);
+    const isDone = m.remaining === 0 && m.total > 0;
+    const isMovie = item.category === "movie";
+    const art = item.posterUrl || episodeGuideCache.get(item.id)?.posterUrl || "";
+    const artStyle = art ? ` style="--card-art: url('${escapeHtml(art.replace(/'/g, "%27"))}')"` : "";
+    const topRight = isDone
+      ? `<span class="badge status-completed">Completed</span>`
+      : `<span class="title-sub">${fmtNum(m.remaining)} ${m.remaining === 1 ? "ep" : "eps"} left · ${m.min === null ? "no runtime" : fmtHours(m.remainingMin)}</span>`;
+    return `
+      <article class="queue-card${art ? " has-art" : ""}"${artStyle}>
+        <div class="media-card-top">
+          <span class="badge ${item.category}">${CAT_LABELS[item.category] || item.category}</span>
+          ${topRight}
+        </div>
+        <button class="media-card-title" type="button" data-open-id="${escapeHtml(item.id)}">${escapeHtml(item.title)}</button>
+        <div>
+          <div class="progress-meta">
+            <span>${fmtNum(m.watched)} / ${fmtNum(m.total)} watched</span>
+            <span>${fmtNum(m.pct, 1)}%</span>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill ${isDone ? "ok" : item.category}" style="width:${m.pct.toFixed(1)}%"></div>
+          </div>
+        </div>
+        <div class="media-card-foot">
+          <button class="btn btn-sm btn-ghost" type="button" data-open-id="${escapeHtml(item.id)}">${isMovie ? "Details" : "Episodes"}</button>
+        </div>
+      </article>
+    `;
+  }
+
+  function renderQueue() {
+      syncCtx();
+    renderSpotlightAndContinue();
+    const incomplete = items
+      .map((item) => ({ item, m: computeMetrics(item) }))
+      .filter(({ m }) => m.remaining > 0);
+
+    const almost = incomplete
+      .filter(({ m }) => m.watched > 0 && m.pct >= 75)
+      .sort((a, b) => b.m.pct - a.m.pct);
+
+    const active = incomplete
+      .filter(({ m }) => m.watched > 0 && m.pct < 75)
+      .sort((a, b) => b.m.pct - a.m.pct);
+
+    const pending = incomplete
+      .filter(({ m }) => m.watched === 0)
+      .sort((a, b) => a.m.total - b.m.total);
+
+    $("queueAlmostMeta").textContent = `${almost.length} titles`;
+    $("queueActiveMeta").textContent = `${active.length} titles`;
+    $("queuePendingMeta").textContent = `${pending.length} titles`;
+
+    $("queueAlmostList").innerHTML = almost.length
+      ? almost.map(({ item }) => renderQueueCard(item)).join("")
+      : `<p class="panel-meta">No titles above 75% waiting to finish.</p>`;
+    $("queueActiveList").innerHTML = active.length
+      ? active.map(({ item }) => renderQueueCard(item)).join("")
+      : `<p class="panel-meta">No titles currently in mid-progress.</p>`;
+    $("queuePendingList").innerHTML = pending.length
+      ? pending.map(({ item }) => renderQueueCard(item)).join("")
+      : `<p class="panel-meta">No pending titles waiting to start.</p>`;
+  }
+
+  // Franchises view
+  function renderFranchises() {
+      syncCtx();
+    const franchises = getFranchises();
+    $("franchiseFullGrid").innerHTML = franchises.map((f) => {
+      const pct = f.total > 0 ? (f.completed / f.total) * 100 : 0;
+      const sortedForArt = [...f.items].sort((a, b) => computeMetrics(b).watchedMin - computeMetrics(a).watchedMin);
+      let art = "";
+      for (const it of sortedForArt) {
+        art = it.posterUrl || episodeGuideCache.get(it.id)?.posterUrl || "";
+        if (art) break;
+      }
+      const artStyle = art ? ` style="--card-art: url('${escapeHtml(art.replace(/'/g, "%27"))}')"` : "";
+      const previewTags = f.items.slice(0, 5).map((i) =>
+        `<button class="chip clickable" type="button" data-open-id="${escapeHtml(i.id)}">${escapeHtml(i.title)}</button>`
+      ).join("");
+      const more = f.items.length > 5
+        ? `<button class="chip clickable" type="button" data-filter-franchise="${escapeHtml(f.name)}">+${f.items.length - 5} more</button>`
+        : "";
+      return `
+        <article class="franchise-full-card clickable${art ? " has-art" : ""}" data-filter-franchise="${escapeHtml(f.name)}" role="button" tabindex="0"${artStyle}>
+          <div class="franchise-head">
+            <h2 class="franchise-name">${escapeHtml(f.name)}</h2>
+            <span class="franchise-hours">${fmtHours(f.watchedMin)}</span>
+          </div>
+          <div class="franchise-sub">${f.completed} of ${f.total} completed (${fmtNum(pct, 0)}%) · ${fmtHours(f.remainingMin)} left</div>
+          <div class="progress-track">
+            <div class="progress-fill ok" style="width:${pct.toFixed(1)}%"></div>
+          </div>
+          <div class="franchise-tags">${previewTags}${more}</div>
+        </article>
+      `;
+    }).join("");
+  }
+
+  function renderDetailView() {
+      syncCtx();
+    const item = items.find((i) => i.id === detailItemId);
+    if (!item) return;
+
+    const isMovie = item.category === "movie";
+    const m = computeMetrics(item);
+    const guide = episodeGuideCache.get(item.id);
+    const posterUrl = guide?.posterUrl || item.posterUrl || "";
+    const initials = item.title.split(/\s+/).slice(0, 2).map((w) => w[0] || "").join("").toUpperCase();
+    const airBadge = !isMovie && item.airStatus && AIR_LABELS[item.airStatus]
+      ? `<span class="badge air-${escapeHtml(item.airStatus)}">${escapeHtml(AIR_LABELS[item.airStatus])}</span>`
+      : "";
+    const officialRating = guide?.officialRating ?? item.officialRating ?? null;
+    const ratingLabel = isMovie || item.externalSource === "cinemeta"
+      ? "IMDb rating"
+      : (item.externalSource === "anilist" ? "AniList rating" : "TVMaze rating");
+    const network = guide?.network || item.network || "";
+    const genres = (guide?.genres?.length ? guide.genres : item.genres) || [];
+    const personalRating = Number(item.rating) || 0;
+    const starsHtml = [1, 2, 3, 4, 5].map((n) =>
+      `<button class="star-btn ${n <= personalRating ? "filled" : ""}" type="button" data-rate-value="${n}" aria-label="Rate ${n} stars">★</button>`
+    ).join("");
+
+    let nextEpLabel = "";
+    if (!isMovie && guide && m.remaining > 0) {
+      const watchedSetTmp = new Set(Array.isArray(item.watchedEpIds) ? item.watchedEpIds : []);
+      for (const s of guide.seasons) {
+        const ep = s.episodes.find((e) => e.aired && !watchedSetTmp.has(e.id));
+        if (ep) {
+          nextEpLabel = `S${String(s.number).padStart(2, "0")}E${String(ep.number).padStart(2, "0")}`;
+          break;
+        }
+      }
+    }
+
+    const movieWatched = isMovie && m.total > 0 && m.watched >= m.total;
+
+    $("detailHero").innerHTML = `
+      ${posterUrl
+        ? `<img class="detail-poster" src="${escapeHtml(posterUrl)}" alt="${escapeHtml(item.title)}">`
+        : `<div class="detail-poster-fallback">${escapeHtml(initials)}</div>`}
+      <div class="detail-info">
+        <div class="detail-badges">
+          <span class="badge ${item.category}">${CAT_LABELS[item.category] || item.category}</span>
+          <span class="badge status-${item.status}">${STATUS_LABELS[item.status] || item.status}</span>
+          ${airBadge}
+          ${item.airYears ? `<span class="title-sub">${escapeHtml(item.airYears)}</span>` : ""}
+          ${item.franchise ? `<button class="chip clickable" type="button" data-filter-franchise="${escapeHtml(item.franchise)}">${escapeHtml(item.franchise)}</button>` : ""}
+        </div>
+        <h1 class="detail-title" id="detailTitle">${escapeHtml(item.title)}</h1>
+        ${item.originalTitle && item.originalTitle.trim().toLowerCase() !== item.title.trim().toLowerCase() ? `<p class="detail-orig-title">${escapeHtml(item.originalTitle)}</p>` : ""}
+        ${(guide?.summary || item.summary) ? `<p class="detail-summary">${escapeHtml(guide?.summary || item.summary)}</p>` : ""}
+        <div class="detail-progress-box">
+          <div class="progress-meta">
+            <span>${isMovie ? (movieWatched ? "Movie watched" : "Not watched yet") : `${fmtNum(m.watched)} / ${fmtNum(m.total)} episodes watched`}</span>
+            <span>${fmtNum(m.pct, 1)}%</span>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill ${m.remaining === 0 && m.total > 0 ? "ok" : item.category}" style="width:${m.pct.toFixed(1)}%"></div>
+          </div>
+        </div>
+        <div class="detail-stats-row">
+          <span>Watched: <strong>${fmtHours(m.watchedMin)}</strong></span>
+          <span>Remaining: <strong>${m.min === null ? "no runtime" : fmtHours(m.remainingMin)}</strong></span>
+          <span>${isMovie ? "Runtime" : "Runtime/ep"}: <strong>${m.min === null ? "—" : `${fmtNum(m.min)} min`}</strong></span>
+          ${!isMovie ? `<span>Seasons: <strong>${fmtNum(item.seasons || (guide?.seasons.length || 0))}</strong></span>` : ""}
+        </div>
+      </div>
+      <aside class="detail-side" aria-label="Show details">
+        ${officialRating != null ? `
+          <div class="detail-side-row">
+            <span class="detail-side-label">${ratingLabel}</span>
+            <span class="detail-side-val detail-rating-score">★ ${fmtNum(officialRating, 1)} / 10</span>
+          </div>
+        ` : ""}
+        ${network && !isMovie ? `
+          <div class="detail-side-row">
+            <span class="detail-side-label">Network</span>
+            <span class="detail-side-val">${escapeHtml(network)}</span>
+          </div>
+        ` : ""}
+        <div class="detail-side-row">
+          <span class="detail-side-label">My rating</span>
+          <span class="star-picker" role="group" aria-label="Personal rating">${starsHtml}</span>
+        </div>
+        ${genres.length ? `
+          <div class="detail-genres">
+            ${genres.slice(0, 4).map((g) => `<span class="genre-chip">${escapeHtml(g)}</span>`).join("")}
+          </div>
+        ` : ""}
+        ${isMovie ? `
+          <button class="btn ${movieWatched ? "btn-ghost" : "btn-primary"} btn-sm btn-block" id="btnToggleMovieWatched" type="button">
+            ${movieWatched ? "✓ Watched (click to unmark)" : "Mark as watched"}
+          </button>
+        ` : (nextEpLabel ? `
+          <button class="btn btn-primary btn-sm btn-block" id="btnJumpNextEp" type="button">Next episode (${nextEpLabel})</button>
+        ` : (m.remaining === 0 && m.total > 0 ? `
+          <span class="badge status-completed" style="justify-content:center">All aired episodes watched</span>
+        ` : ""))}
+      </aside>
+    `;
+
+    // Seasons & episodes
+    const grid = $("seasonCardsGrid");
+    const panel = $("seasonEpisodesPanel");
+    const btnSyncDetail = $("btnSyncDetail");
+    if (btnSyncDetail) btnSyncDetail.hidden = isMovie;
+    const sectionHead = document.querySelector(".detail-section-head");
+    if (sectionHead) sectionHead.hidden = isMovie;
+    if (!guide || !guide.seasons.length) {
+      $("detailSeasonsMeta").textContent = "";
+      grid.innerHTML = "";
+      panel.hidden = true;
+      return;
+    }
+
+    const watchedSet = new Set(Array.isArray(item.watchedEpIds) ? item.watchedEpIds : []);
+    $("detailSeasonsMeta").textContent = `${guide.seasons.length} seasons · ${guide.airedTotal} aired episodes`;
+
+    grid.innerHTML = guide.seasons.map((s) => {
+      const airedEps = s.episodes.filter((e) => e.aired);
+      const seenCount = airedEps.filter((e) => watchedSet.has(e.id)).length;
+      const pct = airedEps.length > 0 ? (seenCount / airedEps.length) * 100 : 0;
+      const isComplete = airedEps.length > 0 && seenCount === airedEps.length;
+      const isActive = s.number === activeSeasonNum;
+      const label = `Season ${s.number}`;
+      return `
+        <button class="season-card ${isActive ? "active" : ""} ${isComplete ? "complete" : ""}" type="button" data-season-num="${s.number}">
+          <div class="season-card-head">
+            <span class="season-card-name">${label}</span>
+            <span class="season-card-count">${seenCount}/${airedEps.length}</span>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill ${isComplete ? "ok" : item.category}" style="width:${pct.toFixed(1)}%"></div>
+          </div>
+        </button>
+      `;
+    }).join("");
+
+    const activeSeason = guide.seasons.find((s) => s.number === activeSeasonNum);
+    if (!activeSeason) {
+      panel.hidden = true;
+      return;
+    }
+
+    panel.hidden = false;
+    const airedCount = activeSeason.episodes.filter((e) => e.aired).length;
+    const seenInSeason = activeSeason.episodes.filter((e) => e.aired && watchedSet.has(e.id)).length;
+    $("activeSeasonTitle").textContent = `Season ${activeSeason.number}`;
+    $("activeSeasonMeta").textContent = `${seenInSeason} of ${airedCount} aired episodes watched`;
+
+    $("episodeList").innerHTML = activeSeason.episodes.map((ep) => {
+      const checked = watchedSet.has(ep.id);
+      const meta = [];
+      if (ep.airdate) meta.push(ep.airdate);
+      if (ep.runtime) meta.push(`${ep.runtime} min`);
+      const xKey = `${item.id}:S${activeSeason.number}E${ep.number}`;
+      const xLink = CROSSOVER_LINKS[xKey];
+      const targetItem = xLink
+        ? (items.find((it) => it.id === xLink.targetId) || (xLink.targetTitle ? items.find((it) => normImportTitle(it.title) === normImportTitle(xLink.targetTitle)) : null))
+        : null;
+      const xEpCode = xLink ? `S${String(xLink.season).padStart(2, "0")}E${String(xLink.ep).padStart(2, "0")}` : "";
+      const xBtnHtml = xLink
+        ? (targetItem
+            ? `<button class="crossover-link-btn" type="button" data-crossover-target="${escapeHtml(targetItem.id)}" data-crossover-season="${xLink.season}" data-crossover-ep="${xLink.ep}">
+                ↪ ${escapeHtml(xLink.label)}: continues in ${escapeHtml(targetItem.title)} ${xEpCode}
+              </button>`
+            : `<span class="crossover-link-btn external" title="Not in your library yet">
+                ↪ ${escapeHtml(xLink.label)}: continues in ${escapeHtml(xLink.targetTitle || xLink.targetId)} ${xEpCode} <small>(not in library)</small>
+              </span>`)
+        : "";
+      return `
+        <article class="episode-row ${checked ? "watched" : ""}" data-ep-row-id="${ep.id}" data-ep-s="${activeSeason.number}" data-ep-n="${ep.number}">
+          <div class="episode-num">
+            E${String(ep.number).padStart(2, "0")}
+            <small>#${ep.globalNumber}</small>
+          </div>
+          <div class="episode-body">
+            <div class="episode-title-row">
+              <span class="episode-title">${escapeHtml(ep.name)}</span>
+              ${!ep.aired ? `<span class="air-pill air-upcoming">Upcoming</span>` : ""}
+              ${meta.length ? `<span class="episode-meta">${escapeHtml(meta.join(" · "))}</span>` : ""}
+            </div>
+            <p class="episode-desc">${escapeHtml(ep.summary)}</p>
+            ${xBtnHtml}
+          </div>
+          <label class="ep-switch" title="${checked ? "Mark as unwatched" : "Mark as watched"}">
+            <input type="checkbox" data-ep-toggle-id="${ep.id}" ${checked ? "checked" : ""}>
+            <span class="ep-slider" aria-hidden="true"></span>
+            <span class="ep-switch-label">${checked ? "Watched" : "Pending"}</span>
+          </label>
+        </article>
+      `;
+    }).join("") + (() => {
+      const seasonCont = FRANCHISE_CONTINUATIONS[`${item.id}:S${activeSeason.number}`];
+      const isLastSeason = activeSeason.number === guide.seasons[guide.seasons.length - 1].number;
+      const cont = seasonCont || (isLastSeason ? FRANCHISE_CONTINUATIONS[item.id] : null);
+      if (!cont) return "";
+      const nextSeries = items.find((it) => it.id === cont.targetId);
+      if (!nextSeries) return "";
+      return `
+        <div class="series-continuation-bar">
+          <span class="series-continuation-text">${escapeHtml(cont.note)} <strong>${escapeHtml(nextSeries.title)}</strong> (S${String(cont.season).padStart(2, "0")}E${String(cont.ep).padStart(2, "0")})</span>
+          <button class="btn btn-sm btn-primary" type="button" data-crossover-target="${escapeHtml(cont.targetId)}" data-crossover-season="${cont.season}" data-crossover-ep="${cont.ep}">Open ${escapeHtml(nextSeries.title)}</button>
+        </div>
+      `;
+    })();
+
+    // Scroll & highlight crossover destination episode if navigated via link
+    if (pendingJumpTarget && pendingJumpTarget.itemId === item.id && pendingJumpTarget.season === activeSeason.number) {
+      const targetEpNum = pendingJumpTarget.ep;
+      pendingJumpTarget = null; setPendingJumpTarget(pendingJumpTarget);
+      requestAnimationFrame(() => {
+        const row = document.querySelector(`[data-ep-s="${activeSeason.number}"][data-ep-n="${targetEpNum}"]`);
+        if (row) {
+          row.scrollIntoView({ behavior: "smooth", block: "center" });
+          row.classList.add("highlight-next");
+          setTimeout(() => row.classList.remove("highlight-next"), 2600);
+        }
+      });
+    }
+  }
+
+    return {
+      FRANCHISE_DETECT_RULES,
+      detectFranchiseForTitle,
+      autoAssignMissingFranchises,
+      populateFranchiseFilters,
+      populateNetworkFilters,
+      saveLibraryPrefs,
+      restoreLibraryPrefs,
+      getFilteredItems,
+      ensureSpotlightAutoPlay,
+      renderSpotlightAndContinue,
+      renderBentoOverview,
+      renderDashboard,
+      renderCatalog,
+      renderQueueCard,
+      renderQueue,
+      renderFranchises,
+      renderDetailView,
+      setSpotlightPaused(val) { spotlightPaused = Boolean(val); },
+      isSpotlightPaused() { return spotlightPaused; },
+      stepSpotlight(delta) {
+        const cur = spotlightIndex + delta;
+        spotlightIndex = cur;
+        renderSpotlightAndContinue();
+      },
+      setSpotlightIndex(idx) {
+        spotlightIndex = Number(idx) || 0;
+        renderSpotlightAndContinue();
+      },
+      getSpotlightIndex() { return spotlightIndex; }
+    };
+  };
+})();
