@@ -1487,6 +1487,17 @@ button, input, select, textarea {
   transition: background 140ms var(--ease), border-color 140ms var(--ease);
 }
 
+.crossover-link-btn.external {
+  cursor: default;
+  border-style: dashed;
+  opacity: 0.85;
+}
+
+.crossover-link-btn.external small {
+  opacity: 0.72;
+  font-weight: 500;
+}
+
 .crossover-link-btn:hover {
   background: rgba(56, 189, 248, 0.22);
   border-color: var(--accent);

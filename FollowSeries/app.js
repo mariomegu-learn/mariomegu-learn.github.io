@@ -55,19 +55,20 @@
     "tv-dc-supergirl:S5E9": { targetId: "tv-dc-flash", season: 6, ep: 9, label: "Crisis on Infinite Earths" },
     "tv-dc-flash:S6E9": { targetId: "tv-dc-arrow", season: 8, ep: 8, label: "Crisis on Infinite Earths" },
     "tv-dc-arrow:S8E8": { targetId: "tv-dc-legends", season: 5, ep: 1, label: "Crisis on Infinite Earths" },
-    // One Chicago — Chicago Fire ↔ Chicago P.D. (verified via TVMaze 59 / 56)
-    "tv-chicago-fire:S2E20": { targetId: "tv-chicago-pd", season: 1, ep: 12, label: "One Chicago Crossover" },
-    "tv-chicago-fire:S3E7": { targetId: "tv-chicago-pd", season: 2, ep: 7, label: "One Chicago Crossover" },
-    "tv-chicago-fire:S3E21": { targetId: "tv-chicago-pd", season: 2, ep: 20, label: "One Chicago Crossover" },
-    "tv-chicago-fire:S4E10": { targetId: "tv-chicago-pd", season: 3, ep: 10, label: "One Chicago (via Med S01E05)" },
-    "tv-chicago-fire:S5E9": { targetId: "tv-chicago-pd", season: 4, ep: 9, label: "One Chicago Crossover" },
-    "tv-chicago-fire:S5E15": { targetId: "tv-chicago-pd", season: 4, ep: 16, label: "Deathtrap Crossover" },
-    "tv-chicago-fire:S6E13": { targetId: "tv-chicago-pd", season: 5, ep: 16, label: "One Chicago Crossover" },
-    "tv-chicago-fire:S7E2": { targetId: "tv-chicago-pd", season: 6, ep: 2, label: "One Chicago (via Med S04E02)" },
-    "tv-chicago-fire:S7E15": { targetId: "tv-chicago-pd", season: 6, ep: 15, label: "One Chicago Crossover" },
-    "tv-chicago-fire:S8E4": { targetId: "tv-chicago-pd", season: 7, ep: 4, label: "Infection (via Med S05E04)" },
-    "tv-chicago-fire:S8E15": { targetId: "tv-chicago-pd", season: 7, ep: 15, label: "One Chicago Crossover" },
-    "tv-chicago-fire:S13E11": { targetId: "tv-chicago-pd", season: 12, ep: 11, label: "In the Trenches (via Med S10E11)" }
+    // One Chicago — Chicago Fire ↔ Chicago Med ↔ Chicago P.D. (verified via TVMaze 59 / 56)
+    "tv-chicago-fire:S2E20": { targetId: "tv-chicago-pd", targetTitle: "Chicago P.D.", season: 1, ep: 12, label: "One Chicago Crossover" },
+    "tv-chicago-fire:S3E7": { targetId: "tv-chicago-pd", targetTitle: "Chicago P.D.", season: 2, ep: 7, label: "One Chicago Crossover" },
+    "tv-chicago-fire:S3E21": { targetId: "tv-chicago-pd", targetTitle: "Chicago P.D.", season: 2, ep: 20, label: "One Chicago Crossover" },
+    "tv-chicago-fire:S4E10": { targetId: "tv-chicago-med", targetTitle: "Chicago Med", season: 1, ep: 5, label: "One Chicago Crossover" },
+    "tv-chicago-fire:S5E9": { targetId: "tv-chicago-pd", targetTitle: "Chicago P.D.", season: 4, ep: 9, label: "One Chicago Crossover" },
+    "tv-chicago-fire:S5E15": { targetId: "tv-chicago-pd", targetTitle: "Chicago P.D.", season: 4, ep: 16, label: "Deathtrap Crossover" },
+    "tv-chicago-pd:S4E16": { targetId: "tv-chicago-justice", targetTitle: "Chicago Justice", season: 1, ep: 1, label: "Deathtrap Crossover" },
+    "tv-chicago-fire:S6E13": { targetId: "tv-chicago-pd", targetTitle: "Chicago P.D.", season: 5, ep: 16, label: "One Chicago Crossover" },
+    "tv-chicago-fire:S7E2": { targetId: "tv-chicago-med", targetTitle: "Chicago Med", season: 4, ep: 2, label: "One Chicago Crossover" },
+    "tv-chicago-fire:S7E15": { targetId: "tv-chicago-pd", targetTitle: "Chicago P.D.", season: 6, ep: 15, label: "One Chicago Crossover" },
+    "tv-chicago-fire:S8E4": { targetId: "tv-chicago-med", targetTitle: "Chicago Med", season: 5, ep: 4, label: "Infection Crossover" },
+    "tv-chicago-fire:S8E15": { targetId: "tv-chicago-pd", targetTitle: "Chicago P.D.", season: 7, ep: 15, label: "One Chicago Crossover" },
+    "tv-chicago-fire:S13E11": { targetId: "tv-chicago-med", targetTitle: "Chicago Med", season: 10, ep: 11, label: "In the Trenches Crossover" }
   };
 
   // Sequential franchise continuations (shown at the end of a season / series)
@@ -4303,11 +4304,18 @@
       if (ep.runtime) meta.push(`${ep.runtime} min`);
       const xKey = `${item.id}:S${activeSeason.number}E${ep.number}`;
       const xLink = CROSSOVER_LINKS[xKey];
-      const targetItem = xLink ? items.find((it) => it.id === xLink.targetId) : null;
-      const xBtnHtml = xLink && targetItem
-        ? `<button class="crossover-link-btn" type="button" data-crossover-target="${escapeHtml(xLink.targetId)}" data-crossover-season="${xLink.season}" data-crossover-ep="${xLink.ep}">
-            ↪ ${escapeHtml(xLink.label)}: continues in ${escapeHtml(targetItem.title)} S${String(xLink.season).padStart(2, "0")}E${String(xLink.ep).padStart(2, "0")}
-          </button>`
+      const targetItem = xLink
+        ? (items.find((it) => it.id === xLink.targetId) || (xLink.targetTitle ? items.find((it) => normImportTitle(it.title) === normImportTitle(xLink.targetTitle)) : null))
+        : null;
+      const xEpCode = xLink ? `S${String(xLink.season).padStart(2, "0")}E${String(xLink.ep).padStart(2, "0")}` : "";
+      const xBtnHtml = xLink
+        ? (targetItem
+            ? `<button class="crossover-link-btn" type="button" data-crossover-target="${escapeHtml(targetItem.id)}" data-crossover-season="${xLink.season}" data-crossover-ep="${xLink.ep}">
+                ↪ ${escapeHtml(xLink.label)}: continues in ${escapeHtml(targetItem.title)} ${xEpCode}
+              </button>`
+            : `<span class="crossover-link-btn external" title="Not in your library yet">
+                ↪ ${escapeHtml(xLink.label)}: continues in ${escapeHtml(xLink.targetTitle || xLink.targetId)} ${xEpCode} <small>(not in library)</small>
+              </span>`)
         : "";
       return `
         <article class="episode-row ${checked ? "watched" : ""}" data-ep-row-id="${ep.id}" data-ep-s="${activeSeason.number}" data-ep-n="${ep.number}">
