@@ -537,7 +537,13 @@
     };
     const franchises = getFranchises().slice(0, 6);
     $("franchiseMiniGrid").innerHTML = franchises.map((f) => {
-      const pct = f.total > 0 ? (f.completed / f.total) * 100 : 0;
+      const totalWatchedEps = f.items.reduce((acc, it) => acc + computeMetrics(it).watched, 0);
+      const totalAllEps = f.items.reduce((acc, it) => acc + computeMetrics(it).total, 0);
+      const totalTimeMin = f.watchedMin + f.remainingMin;
+      const pct = totalTimeMin > 0
+        ? (f.watchedMin / totalTimeMin) * 100
+        : (totalAllEps > 0 ? (totalWatchedEps / totalAllEps) * 100 : 0);
+      const isDone = f.completed === f.total && f.total > 0;
       const art = getFranchiseArt(f);
       const artStyle = art ? ` style="--card-art: url('${escapeHtml(art.replace(/'/g, "%27"))}')"` : "";
       return `
@@ -545,9 +551,9 @@
           <div class="franchise-head">
             <span class="franchise-name">${escapeHtml(f.name)}</span>
           </div>
-          <div class="franchise-sub">${f.completed}/${f.total} completed · ${fmtHours(f.watchedMin)}</div>
+          <div class="franchise-sub">${f.completed}/${f.total} completed · ${fmtNum(pct, 0)}% · ${fmtHours(f.watchedMin)}</div>
           <div class="progress-track" style="margin-top:10px">
-            <div class="progress-fill ok" style="width:${pct.toFixed(1)}%"></div>
+            <div class="progress-fill ${isDone ? "ok" : "anime"}" style="width:${pct.toFixed(1)}%"></div>
           </div>
         </button>
       `;
