@@ -164,6 +164,7 @@
     inferStatus,
     getCurrentView: () => currentView,
     getCatalogLayout: () => catalogLayout,
+    setCatalogLayout: (v) => { catalogLayout = v; },
     getDetailItemId: () => detailItemId,
     getActiveSeasonNum: () => activeSeasonNum,
     setActiveSeasonNum: (v) => { activeSeasonNum = v; },
