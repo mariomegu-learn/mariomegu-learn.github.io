@@ -53,15 +53,24 @@
   display: none !important;
 }
 
+html {
+  background: var(--bg);
+}
+
 html, body {
   margin: 0;
   padding: 0;
-  background: var(--bg);
   color: var(--text);
   font-family: var(--font-sans);
   font-size: 14px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+}
+
+body {
+  background: transparent;
+  position: relative;
+  z-index: 0;
 }
 
 /* Static cinema wallpaper (uses fixed pseudo-element for smooth Android scrolling) */
