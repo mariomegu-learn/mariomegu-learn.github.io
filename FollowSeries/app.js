@@ -822,6 +822,21 @@
 
   // Dashboard
   let spotlightIndex = 0;
+  let spotlightTimer = null;
+  let spotlightPaused = false;
+
+  function ensureSpotlightAutoPlay(count) {
+    if (spotlightTimer) {
+      clearInterval(spotlightTimer);
+      spotlightTimer = null;
+    }
+    if (count <= 1) return;
+    spotlightTimer = setInterval(() => {
+      if (spotlightPaused || currentView !== "queue") return;
+      spotlightIndex = (spotlightIndex + 1) % count;
+      renderSpotlightAndContinue();
+    }, 6000);
+  }
 
   function renderSpotlightAndContinue() {
     const spotWrap = $("overviewSpotlight");
@@ -890,6 +905,12 @@
           </div>
           ${dotsHtml}
         `;
+        ensureSpotlightAutoPlay(spotItems.length);
+        if (!spotWrap.dataset.hoverBound) {
+          spotWrap.dataset.hoverBound = "1";
+          spotWrap.addEventListener("mouseenter", () => { spotlightPaused = true; });
+          spotWrap.addEventListener("mouseleave", () => { spotlightPaused = false; });
+        }
       }
     }
 
