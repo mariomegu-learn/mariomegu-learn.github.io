@@ -545,6 +545,10 @@
     if (sagasAdded.length > 0) {
       sagasAdded.forEach((it) => localNewer.push(it));
     }
+    const dedupRemoved = deduplicateLibraryItems();
+    if (dedupRemoved.length > 0 && window.FollowSeriesDB && useIndexedDB) {
+      dedupRemoved.forEach((rid) => window.FollowSeriesDB.deleteGuide?.(rid)?.catch?.(() => {}));
+    }
     if (useIndexedDB && window.FollowSeriesDB) {
       window.FollowSeriesDB.replaceAllItems(items).catch(() => {});
     } else {
@@ -714,6 +718,70 @@
     return added;
   }
 
+  // Automatic anti-duplication guard: merges exact duplicates (same id, or same category+title+year)
+  // while preserving the most complete record (watched progress, rating, poster, notes, externalId).
+  function deduplicateLibraryItems() {
+    const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    const yearOf = (s) => {
+      const m = String(s || "").match(/(19\d{2}|20\d{2})/);
+      return m ? m[1] : "";
+    };
+    const score = (it) => {
+      let s = 0;
+      if (!String(it.id || "").startsWith("saga-mov-")) s += 40; // preserve original user/seed IDs
+      if (it.watchedEpisodes > 0) s += 20 + Math.min(20, it.watchedEpisodes);
+      if (Array.isArray(it.watchedEpIds) && it.watchedEpIds.length > 0) s += 25;
+      if (it.rating > 0) s += 15;
+      if (it.notes) s += 10;
+      if (it.posterUrl) s += 8;
+      if (it.externalId) s += 8;
+      if (it.franchise) s += 5;
+      if (it.minutesPerEpisode != null) s += 4;
+      if (it.airYears) s += 3;
+      return s;
+    };
+    const mergeMissing = (winner, loser) => {
+      if (!winner.posterUrl && loser.posterUrl) winner.posterUrl = loser.posterUrl;
+      if (!winner.externalId && loser.externalId) {
+        winner.externalSource = loser.externalSource;
+        winner.externalId = loser.externalId;
+      }
+      if (!winner.franchise && loser.franchise) winner.franchise = loser.franchise;
+      if (!winner.airYears && loser.airYears) winner.airYears = loser.airYears;
+      if (winner.minutesPerEpisode == null && loser.minutesPerEpisode != null) winner.minutesPerEpisode = loser.minutesPerEpisode;
+      if (!winner.summary && loser.summary) winner.summary = loser.summary;
+      if (winner.officialRating == null && loser.officialRating != null) winner.officialRating = loser.officialRating;
+      if (!winner.notes && loser.notes) winner.notes = loser.notes;
+      if (!winner.rating && loser.rating > 0) winner.rating = loser.rating;
+    };
+
+    const byKey = new Map();
+    const removedIds = [];
+    items.forEach((it) => {
+      if (!it || !it.id) return;
+      const key = `${it.category || "tv"}:${norm(it.title)}:${yearOf(it.airYears)}`;
+      if (!byKey.has(key)) {
+        byKey.set(key, it);
+        return;
+      }
+      const existing = byKey.get(key);
+      if (score(it) > score(existing)) {
+        mergeMissing(it, existing);
+        removedIds.push(existing.id);
+        byKey.set(key, it);
+      } else {
+        mergeMissing(existing, it);
+        removedIds.push(it.id);
+      }
+    });
+
+    if (removedIds.length > 0) {
+      const removedSet = new Set(removedIds);
+      items = Array.from(byKey.values()).filter((it) => !removedSet.has(it.id));
+    }
+    return removedIds;
+  }
+
   function consolidatePokemonSeries() {
     const oldEntries = items.filter((i) => /^an-pk-\d+$/.test(i.id || ""));
     if (!oldEntries.length) return { changed: false, removedIds: [], unified: null };
@@ -877,8 +945,9 @@
           const postRemoved = cleanupPostDc47bb5Titles({ deleteFromCloud: false });
           const nfAdded = mergeNetflixSeedIfMissing();
           const sagasAdded = mergeSagasSeedIfMissing();
+          const dedupRemoved = deduplicateLibraryItems();
           const franFilled = autoAssignMissingFranchises();
-          if (cleaned || pkMerge.changed || tsubasaSplit.length > 0 || postRemoved.length > 0 || nfAdded.length > 0 || sagasAdded.length > 0 || franFilled > 0) {
+          if (cleaned || pkMerge.changed || tsubasaSplit.length > 0 || postRemoved.length > 0 || nfAdded.length > 0 || sagasAdded.length > 0 || dedupRemoved.length > 0 || franFilled > 0) {
             await db.replaceAllItems(items);
           }
           return;
@@ -889,6 +958,7 @@
         applyCleanSeedTitles();
         mergeNetflixSeedIfMissing();
         mergeSagasSeedIfMissing();
+        deduplicateLibraryItems();
         await db.replaceAllItems(items);
         await db.setMeta("migratedFromLocalStorageAt", new Date().toISOString());
         return;
