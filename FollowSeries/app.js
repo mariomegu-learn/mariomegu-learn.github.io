@@ -919,8 +919,150 @@
     }
   }
 
+  function renderBentoOverview(s) {
+    const greetEl = $("bentoGreetingCard");
+    const libEl = $("bentoLibraryRing");
+    const epEl = $("bentoEpisodesRing");
+    const chartEl = $("bentoDecadeChart");
+    if (!greetEl && !libEl && !epEl && !chartEl) return;
+
+    // Decade buckets (shared by sparkline & vertical bar chart)
+    const buckets = new Map();
+    items.forEach((it) => {
+      const m = computeMetrics(it);
+      if (m.watchedMin <= 0) return;
+      const yrMatch = String(it.airYears || "").match(/(19\d{2}|20\d{2})/);
+      const label = yrMatch ? `${Math.floor(Number(yrMatch[1]) / 10) * 10}s` : "Unk";
+      buckets.set(label, (buckets.get(label) || 0) + m.watchedMin);
+    });
+    const rows = Array.from(buckets.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+
+    if (greetEl) {
+      const now = new Date();
+      const hr = now.getHours();
+      const greeting = hr < 12 ? "Good morning" : (hr < 19 ? "Good afternoon" : "Good evening");
+      const timeStr = now.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
+      const vals = rows.map((r) => r[1]);
+      let sparkSvg = "";
+      if (vals.length >= 2) {
+        const w = 260;
+        const h = 54;
+        const maxV = Math.max(1, ...vals);
+        const pts = vals.map((v, i) => [
+          (i / (vals.length - 1)) * (w - 16) + 8,
+          h - 8 - (v / maxV) * (h - 18)
+        ]);
+        const d = pts.map((p, i) => `${i === 0 ? "M" : "L"}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(" ");
+        const area = `${d} L${pts[pts.length - 1][0].toFixed(1)},${h} L${pts[0][0].toFixed(1)},${h} Z`;
+        const dots = pts.map((p) => `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="2.6" fill="#93c5fd"/>`).join("");
+        sparkSvg = `
+          <svg class="bento-sparkline" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">
+            <defs>
+              <linearGradient id="sparkLineGrad" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0%" stop-color="#3b82f6"/>
+                <stop offset="100%" stop-color="#22d3ee"/>
+              </linearGradient>
+              <linearGradient id="sparkFillGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="rgba(59,130,246,0.34)"/>
+                <stop offset="100%" stop-color="rgba(59,130,246,0)"/>
+              </linearGradient>
+            </defs>
+            <path d="${area}" fill="url(#sparkFillGrad)"/>
+            <path d="${d}" fill="none" stroke="url(#sparkLineGrad)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+            ${dots}
+          </svg>`;
+      }
+      greetEl.innerHTML = `
+        <div class="bento-greet-top">
+          <div>
+            <div class="bento-greet-label">${greeting}</div>
+            <div class="bento-greet-name">${fmtHours(s.totalWatchedMin)} watched</div>
+          </div>
+          <span class="bento-time-pill">${escapeHtml(timeStr)}</span>
+        </div>
+        <div class="bento-ring-sub">${fmtNum(s.totalWatchedMin / 1440, 1)} days · ${fmtNum(s.totalCompleted)} completed across ${fmtNum(items.length)} titles</div>
+        ${sparkSvg}
+      `;
+    }
+
+    const buildRingSvg = (pct, gradId, c1, c2) => {
+      const r = 42;
+      const circ = 2 * Math.PI * r;
+      const clamped = Math.max(0, Math.min(100, pct));
+      const offset = circ * (1 - clamped / 100);
+      return `
+        <svg class="bento-ring-svg" viewBox="0 0 100 100" aria-hidden="true">
+          <defs>
+            <linearGradient id="${gradId}" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="${c1}"/>
+              <stop offset="100%" stop-color="${c2}"/>
+            </linearGradient>
+          </defs>
+          <circle cx="50" cy="50" r="${r}" fill="none" stroke="rgba(148,163,184,0.16)" stroke-width="9"/>
+          <circle cx="50" cy="50" r="${r}" fill="none" stroke="url(#${gradId})" stroke-width="9"
+            stroke-linecap="round" stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${offset.toFixed(1)}"
+            transform="rotate(-90 50 50)"/>
+        </svg>`;
+    };
+
+    if (libEl) {
+      const compPct = items.length > 0 ? (s.totalCompleted / items.length) * 100 : 0;
+      libEl.innerHTML = `
+        <div class="bento-ring-left">
+          <span class="bento-ring-kicker">Library completion</span>
+          <span class="bento-ring-pct">${fmtNum(compPct, 0)}%</span>
+          <span class="bento-ring-sub">${compPct >= 60 ? "Great progress!" : "Keep watching!"}</span>
+          <div class="bento-ring-stats">
+            <div>Completed<strong>${fmtNum(s.totalCompleted)}</strong></div>
+            <div>Tracked<strong>${fmtNum(items.length)}</strong></div>
+          </div>
+        </div>
+        ${buildRingSvg(compPct, "libRingGrad", "#38bdf8", "#a855f7")}
+      `;
+    }
+
+    if (epEl) {
+      const epPct = s.totalEps > 0 ? (s.watchedEps / s.totalEps) * 100 : 0;
+      epEl.innerHTML = `
+        <div class="bento-ring-left">
+          <span class="bento-ring-kicker">Episodes progress</span>
+          <span class="bento-ring-pct">${fmtNum(epPct, 0)}%</span>
+          <span class="bento-ring-sub">${fmtHours(s.totalRemainingMin)} left</span>
+          <div class="bento-ring-stats">
+            <div>Watched<strong>${fmtNum(s.watchedEps)}</strong></div>
+            <div>Total<strong>${fmtNum(s.totalEps)}</strong></div>
+          </div>
+        </div>
+        ${buildRingSvg(epPct, "epRingGrad", "#f59e0b", "#fb7185")}
+      `;
+    }
+
+    if (chartEl) {
+      if (!rows.length) {
+        chartEl.innerHTML = `<p class="panel-meta">No decade data yet.</p>`;
+      } else {
+        const maxMin = Math.max(1, ...rows.map((r) => r[1]));
+        const peakIdx = rows.reduce((best, cur, i) => (cur[1] > rows[best][1] ? i : best), 0);
+        chartEl.innerHTML = rows.map(([label, mins], idx) => {
+          const hPct = Math.max(6, (mins / maxMin) * 100);
+          const isPeak = idx === peakIdx;
+          return `
+            <div class="bento-vbar-col${isPeak ? " is-peak" : ""}">
+              <div class="bento-vbar-track">
+                ${isPeak ? `<span class="bento-vbar-tip">${fmtHours(mins)}</span>` : ""}
+                <div class="bento-vbar-pill" style="height:${hPct.toFixed(1)}%" title="${escapeHtml(label)}: ${fmtHours(mins)}"></div>
+              </div>
+              <span class="bento-vbar-label">${escapeHtml(label)}</span>
+            </div>
+          `;
+        }).join("");
+      }
+    }
+  }
+
   function renderDashboard() {
     const s = getStats();
+    renderBentoOverview(s);
     const totalHours = s.watchedMin / 60;
     const totalDays = totalHours / 24;
     const totalMonths = totalDays / 30;
@@ -2734,6 +2876,14 @@
       if (spotDot) {
         spotlightIndex = Number(spotDot.dataset.spotIdx);
         renderSpotlightAndContinue();
+        return;
+      }
+      const bentoAct = e.target.closest("[data-bento-action]");
+      if (bentoAct) {
+        const act = bentoAct.dataset.bentoAction;
+        if (act === "add") openAddModal();
+        else if (act === "search") openCmdPalette();
+        else if (act === "sync") $("btnSidebarSyncDb")?.click();
         return;
       }
       const franBtn = e.target.closest("[data-filter-franchise]");

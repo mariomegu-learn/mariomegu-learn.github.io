@@ -4005,3 +4005,284 @@ body {
     transform: none;
   }
 }
+
+/* =====================================================================
+   BENTO OVERVIEW ANALYTICS (Glassmorphic dark-glow cards + SVG rings)
+   ===================================================================== */
+.bento-top-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.bento-mid-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.bento-card {
+  position: relative;
+  overflow: hidden;
+  padding: 20px 22px;
+  border-radius: 18px;
+  background: linear-gradient(155deg, rgba(24, 34, 53, 0.72), rgba(13, 19, 32, 0.88));
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.bento-greeting {
+  background:
+    radial-gradient(circle at 85% 95%, rgba(59, 130, 246, 0.24), transparent 55%),
+    linear-gradient(155deg, rgba(24, 34, 53, 0.8), rgba(11, 16, 28, 0.94));
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 176px;
+}
+
+.bento-greet-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.bento-greet-label {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.bento-greet-name {
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 700;
+  color: #fff;
+  line-height: 1.15;
+  margin-top: 2px;
+}
+
+.bento-time-pill {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(11, 15, 24, 0.6);
+  color: #cbd5e1;
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.bento-sparkline {
+  width: 100%;
+  height: 58px;
+  display: block;
+}
+
+.bento-ring-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 176px;
+  background:
+    radial-gradient(circle at 82% 50%, rgba(99, 102, 241, 0.20), transparent 58%),
+    linear-gradient(155deg, rgba(24, 34, 53, 0.78), rgba(11, 16, 28, 0.94));
+}
+
+.bento-ring-card.bento-amber {
+  background:
+    radial-gradient(circle at 82% 50%, rgba(245, 158, 11, 0.20), transparent 58%),
+    linear-gradient(155deg, rgba(30, 26, 36, 0.78), rgba(11, 16, 28, 0.94));
+}
+
+.bento-ring-left {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.bento-ring-kicker {
+  font-size: 12px;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.bento-ring-pct {
+  font-family: var(--font-display);
+  font-size: 36px;
+  font-weight: 800;
+  line-height: 1.05;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+}
+
+.bento-ring-sub {
+  font-size: 12px;
+  color: var(--text-subtle);
+}
+
+.bento-ring-stats {
+  display: flex;
+  gap: 14px;
+  margin-top: 8px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.bento-ring-stats strong {
+  display: block;
+  font-size: 14px;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+}
+
+.bento-ring-svg {
+  width: 108px;
+  height: 108px;
+  flex-shrink: 0;
+  filter: drop-shadow(0 0 12px rgba(99, 102, 241, 0.28));
+}
+
+.bento-amber .bento-ring-svg {
+  filter: drop-shadow(0 0 12px rgba(245, 158, 11, 0.28));
+}
+
+/* Vertical glowing bar chart */
+.bento-vbars {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  height: 162px;
+  padding: 26px 8px 4px;
+}
+
+.bento-vbar-col {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.bento-vbar-track {
+  position: relative;
+  width: 14px;
+  max-width: 100%;
+  flex: 1;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.bento-vbar-pill {
+  width: 100%;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #60a5fa, #2563eb);
+  box-shadow: 0 0 14px rgba(59, 130, 246, 0.45);
+  min-height: 8px;
+  transition: height 400ms var(--ease);
+}
+
+.bento-vbar-col.is-peak .bento-vbar-pill {
+  background: linear-gradient(180deg, #22d3ee, #3b82f6);
+  box-shadow: 0 0 18px rgba(34, 211, 238, 0.55);
+}
+
+.bento-vbar-tip {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(24, 34, 53, 0.95);
+  border: 1px solid rgba(96, 165, 250, 0.45);
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.bento-vbar-label {
+  font-size: 11px;
+  color: var(--text-subtle);
+  white-space: nowrap;
+}
+
+.bento-vbar-col.is-peak .bento-vbar-label {
+  color: #fff;
+  font-weight: 600;
+}
+
+/* Shortcuts 2x3 glass tiles */
+.bento-shortcuts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.bento-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 15px 8px;
+  border-radius: 13px;
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+  color: #cbd5e1;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 140ms var(--ease), background 140ms var(--ease), border-color 140ms var(--ease), color 140ms var(--ease);
+}
+
+.bento-tile:hover {
+  transform: translateY(-2px);
+  background: rgba(59, 130, 246, 0.16);
+  border-color: rgba(96, 165, 250, 0.45);
+  color: #fff;
+}
+
+@media (max-width: 1040px) {
+  .bento-top-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+  .bento-greeting {
+    grid-column: 1 / -1;
+  }
+  .bento-mid-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .bento-top-grid {
+    grid-template-columns: 1fr;
+  }
+  .bento-ring-svg {
+    width: 90px;
+    height: 90px;
+  }
+  .bento-ring-pct {
+    font-size: 30px;
+  }
+  .bento-vbars {
+    gap: 6px;
+    padding: 24px 2px 2px;
+  }
+}
