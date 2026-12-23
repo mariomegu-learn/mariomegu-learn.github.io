@@ -2462,6 +2462,9 @@
     const franSort = $("franchiseSortSelect");
     if (franSort) franSort.addEventListener("change", () => renderFranchises());
 
+    // Netflix-style Hover Preview Card (desktop pointer only)
+    initNetflixHoverPreview();
+
     // Library Bulk Actions
     const btnToggleBulkEdit = $("btnToggleBulkEdit");
     if (btnToggleBulkEdit) btnToggleBulkEdit.addEventListener("click", () => views.toggleBulkEditMode());
@@ -3230,6 +3233,184 @@
     cancelBtn.addEventListener("click", cleanup);
     backdrop.addEventListener("click", cleanup);
     document.addEventListener("keydown", onKey);
+  }
+
+  function initNetflixHoverPreview() {
+    const card = $("nfHoverCard");
+    if (!card) return;
+    if (window.matchMedia && !window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+
+    const imgSlot = $("nfHoverImgSlot");
+    const ratingEl = $("nfHoverRating");
+    const fillEl = $("nfHoverProgressFill");
+    const titleEl = $("nfHoverTitle");
+    const playBtn = $("nfHoverPlayBtn");
+    const playLabel = $("nfHoverPlayLabel");
+    const stepBtn = $("nfHoverStepBtn");
+    const editBtn = $("nfHoverEditBtn");
+    const moreBtn = $("nfHoverMoreBtn");
+    const metaEl = $("nfHoverMeta");
+    const genresEl = $("nfHoverGenres");
+
+    let openTimer = null;
+    let closeTimer = null;
+    let activeId = null;
+
+    const hideCard = () => {
+      if (openTimer) { clearTimeout(openTimer); openTimer = null; }
+      if (closeTimer) { clearTimeout(closeTimer); closeTimer = null; }
+      card.classList.remove("is-open");
+      card.setAttribute("aria-hidden", "true");
+      activeId = null;
+    };
+
+    const scheduleHide = () => {
+      if (openTimer) { clearTimeout(openTimer); openTimer = null; }
+      if (closeTimer) clearTimeout(closeTimer);
+      closeTimer = setTimeout(hideCard, 110);
+    };
+
+    const showForTarget = (target) => {
+      if (views.isBulkEditMode && views.isBulkEditMode() && currentView === "catalog") return;
+      const id = target.dataset.previewId;
+      const item = items.find((i) => i.id === id);
+      if (!item) return;
+
+      const m = computeMetrics(item);
+      const guide = episodeGuideCache.get(item.id);
+      const rawArt = item.posterUrl || guide?.posterUrl || "";
+      const hdArt = rawArt.replace("/medium_portrait/", "/original_untouched/");
+      const isDone = m.total > 0 && m.remaining === 0;
+      const isMovie = item.category === "movie";
+
+      activeId = item.id;
+      titleEl.textContent = item.title || "";
+      if (imgSlot) {
+        imgSlot.innerHTML = hdArt
+          ? `<img src="${escapeHtml(hdArt)}" alt="" loading="lazy" onerror="if(this.src!=='${escapeHtml(rawArt)}'){this.src='${escapeHtml(rawArt)}';}else{this.remove();}">`
+          : "";
+      }
+
+      const rating = item.officialRating != null ? Number(item.officialRating).toFixed(1) : (item.rating > 0 ? `${item.rating}/5` : "");
+      if (rating) {
+        ratingEl.textContent = `★ ${rating}`;
+        ratingEl.hidden = false;
+      } else {
+        ratingEl.hidden = true;
+      }
+
+      fillEl.style.width = `${m.pct.toFixed(1)}%`;
+      fillEl.classList.toggle("is-done", isDone);
+
+      playLabel.textContent = isMovie ? "Details" : "Episodes";
+      stepBtn.disabled = isDone;
+      stepBtn.title = isMovie ? (isDone ? "Already watched" : "Mark movie watched") : (isDone ? "All episodes watched" : "Mark +1 episode watched");
+
+      const year = String(item.airYears || "").match(/(19\d{2}|20\d{2})/)?.[1] || "";
+      const countLabel = isMovie
+        ? (m.min ? `${fmtNum(m.min)} min` : "Movie")
+        : `${fmtNum(m.total)} ${m.total === 1 ? "Episode" : "Episodes"}`;
+      const parts = [
+        `<span class="nf-meta-box">${escapeHtml(CAT_LABELS[item.category] || item.category)}</span>`,
+        year ? `<span>${escapeHtml(year)}</span>` : "",
+        `<span>${escapeHtml(countLabel)}</span>`,
+        `<span class="nf-meta-box">${escapeHtml(STATUS_LABELS[item.status] || item.status)}</span>`
+      ].filter(Boolean);
+      metaEl.innerHTML = parts.join("");
+
+      const genres = Array.isArray(item.genres) && item.genres.length ? item.genres : (guide?.genres || []);
+      if (genres.length) {
+        genresEl.textContent = genres.slice(0, 4).join(" · ");
+        genresEl.hidden = false;
+      } else if (item.franchise) {
+        genresEl.textContent = item.franchise;
+        genresEl.hidden = false;
+      } else {
+        genresEl.hidden = true;
+      }
+
+      // Position directly over hovered card, clamped cleanly to viewport
+      const rect = target.getBoundingClientRect();
+      const cardW = 320;
+      const estH = 310;
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      let left = rect.left + rect.width / 2 - cardW / 2;
+      let top = rect.top + rect.height / 2 - estH / 2;
+      left = Math.max(12, Math.min(vw - cardW - 12, left));
+      top = Math.max(12, Math.min(vh - estH - 12, top));
+      card.style.left = `${Math.round(left)}px`;
+      card.style.top = `${Math.round(top)}px`;
+
+      // Trigger GPU-composited fade + scale-up on next paint frame
+      requestAnimationFrame(() => {
+        if (activeId !== item.id) return;
+        card.classList.add("is-open");
+        card.setAttribute("aria-hidden", "false");
+      });
+    };
+
+    document.addEventListener("pointerover", (e) => {
+      if (e.pointerType && e.pointerType !== "mouse") return;
+      if (e.target.closest("#nfHoverCard")) {
+        if (closeTimer) { clearTimeout(closeTimer); closeTimer = null; }
+        return;
+      }
+      const target = e.target.closest("[data-preview-id]");
+      if (!target) return;
+      if (target.dataset.previewId === activeId && card.classList.contains("is-open")) {
+        if (closeTimer) { clearTimeout(closeTimer); closeTimer = null; }
+        return;
+      }
+      if (closeTimer) { clearTimeout(closeTimer); closeTimer = null; }
+      if (openTimer) clearTimeout(openTimer);
+      openTimer = setTimeout(() => showForTarget(target), 220);
+    });
+
+    document.addEventListener("pointerout", (e) => {
+      const leavingPreview = e.target.closest("[data-preview-id], #nfHoverCard");
+      if (!leavingPreview) return;
+      const rel = e.relatedTarget;
+      if (rel && rel.closest && (rel.closest("#nfHoverCard") || rel.closest("[data-preview-id]") === leavingPreview)) {
+        return;
+      }
+      scheduleHide();
+    });
+
+    window.addEventListener("scroll", hideCard, { passive: true });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") hideCard(); });
+
+    playBtn.addEventListener("click", () => {
+      if (!activeId) return;
+      const id = activeId;
+      hideCard();
+      openDetailPage(id);
+    });
+    moreBtn.addEventListener("click", () => {
+      if (!activeId) return;
+      const id = activeId;
+      hideCard();
+      openDetailPage(id);
+    });
+    editBtn.addEventListener("click", () => {
+      if (!activeId) return;
+      const id = activeId;
+      hideCard();
+      openDrawer(id);
+    });
+    stepBtn.addEventListener("click", () => {
+      if (!activeId) return;
+      const id = activeId;
+      stepEpisode(id, 1);
+      const item = items.find((i) => i.id === id);
+      if (item) {
+        const m = computeMetrics(item);
+        const isDone = m.total > 0 && m.remaining === 0;
+        fillEl.style.width = `${m.pct.toFixed(1)}%`;
+        fillEl.classList.toggle("is-done", isDone);
+        stepBtn.disabled = isDone;
+      }
+    });
   }
 
   function showConfirmDialog({ title, message, previewTitles = [], confirmLabel = "Confirm", cancelLabel = "Cancel", variant = "primary" } = {}) {
