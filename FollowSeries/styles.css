@@ -2151,6 +2151,73 @@ select option {
     margin-top: -14px;
     margin-bottom: -18px;
   }
+
+  .nf-card-reveal {
+    max-height: 0;
+    opacity: 0;
+    overflow: hidden;
+    margin-top: 0;
+    padding-top: 0;
+    border-top: 1px solid transparent;
+    transform: translateY(-4px);
+    transition:
+      max-height 280ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 220ms ease,
+      margin-top 240ms ease,
+      padding-top 240ms ease,
+      border-color 220ms ease,
+      transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .queue-card:hover .nf-card-reveal {
+    max-height: 64px;
+    opacity: 1;
+    margin-top: 4px;
+    padding-top: 8px;
+    border-top-color: rgba(148, 163, 184, 0.16);
+    transform: translateY(0);
+  }
+}
+
+.nf-card-reveal {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 0;
+  opacity: 0;
+  overflow: hidden;
+}
+
+.nf-rev-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.nf-rev-star {
+  color: #fde047;
+  font-weight: 700;
+}
+
+.nf-rev-pill {
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  color: #e2e8f0;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.nf-rev-genres {
+  font-size: 11.5px;
+  color: #cbd5e1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Custom Confirmation Modal */

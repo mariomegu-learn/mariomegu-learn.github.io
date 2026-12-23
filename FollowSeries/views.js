@@ -979,6 +979,20 @@
     const checkHtml = selectable
       ? `<label class="card-select-wrap" aria-label="Select ${escapeHtml(item.title)}"><input type="checkbox" class="bulk-check" data-bulk-select-id="${escapeHtml(item.id)}" ${isSelected ? "checked" : ""}></label>`
       : "";
+    const guide = episodeGuideCache.get(item.id);
+    const year = String(item.airYears || "").match(/(19\d{2}|20\d{2})/)?.[1] || "";
+    const ratingVal = item.officialRating != null ? Number(item.officialRating).toFixed(1) : (item.rating > 0 ? `${item.rating}/5` : "");
+    const runtimeLabel = isMovie
+      ? (m.min ? `${fmtNum(m.min)} min` : "")
+      : `${fmtNum(m.total)} ${m.total === 1 ? "ep" : "eps"}`;
+    const genres = Array.isArray(item.genres) && item.genres.length ? item.genres : (guide?.genres || []);
+    const genreLine = genres.length ? genres.slice(0, 3).join(" · ") : (item.franchise || "");
+    const metaTokens = [
+      ratingVal ? `<span class="nf-rev-star">★ ${escapeHtml(ratingVal)}</span>` : "",
+      year ? `<span>${escapeHtml(year)}</span>` : "",
+      runtimeLabel ? `<span>${escapeHtml(runtimeLabel)}</span>` : "",
+      `<span class="nf-rev-pill">${escapeHtml(STATUS_LABELS[item.status] || item.status)}</span>`
+    ].filter(Boolean).join("");
     return `
       <article class="queue-card${art ? " has-art" : ""}${isSelected ? " is-selected" : ""}" data-preview-id="${escapeHtml(item.id)}"${artStyle}>
         <div class="media-card-top">
@@ -994,6 +1008,10 @@
           <div class="progress-track">
             <div class="progress-fill ${isDone ? "ok" : item.category}" style="width:${m.pct.toFixed(1)}%"></div>
           </div>
+        </div>
+        <div class="nf-card-reveal" aria-hidden="true">
+          <div class="nf-rev-meta">${metaTokens}</div>
+          ${genreLine ? `<div class="nf-rev-genres">${escapeHtml(genreLine)}</div>` : ""}
         </div>
         <div class="media-card-foot">
           <button class="btn btn-sm btn-ghost" type="button" data-open-id="${escapeHtml(item.id)}">${isMovie ? "Details" : "Episodes"}</button>
