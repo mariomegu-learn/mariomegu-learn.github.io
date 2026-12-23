@@ -1927,6 +1927,11 @@
         toggleMovieWatched();
         return;
       }
+      const completeSeriesBtn = e.target.closest("#btnMarkSeriesComplete");
+      if (completeSeriesBtn && detailItemId) {
+        toggleSeriesComplete();
+        return;
+      }
       const stepBtn = e.target.closest("[data-step-id]");
       if (stepBtn) {
         stepEpisode(stepBtn.dataset.stepId, Number(stepBtn.dataset.delta));
@@ -2902,6 +2907,70 @@
     updateNavBadges();
     renderDetailView();
     showToast(isNowWatched ? `Marked "${item.title}" as watched.` : `Marked "${item.title}" as pending.`);
+  }
+
+  function toggleSeriesComplete() {
+    const item = items.find((i) => i.id === detailItemId);
+    if (!item || item.category === "movie") return;
+    const guide = episodeGuideCache.get(detailItemId);
+    const m = computeMetrics(item);
+    const markComplete = !(m.total > 0 && m.remaining === 0);
+
+    const prevWatchedEpIds = Array.isArray(item.watchedEpIds) ? [...item.watchedEpIds] : [];
+    const prevWatchedCount = item.watchedEpisodes;
+    const prevStatus = item.status;
+    const prevLastWatchedAt = item.lastWatchedAt;
+
+    const now = new Date().toISOString();
+    if (markComplete) {
+      if (guide && Array.isArray(guide.seasons) && guide.seasons.length > 0) {
+        const allAiredIds = [];
+        guide.seasons.forEach((s) => {
+          (s.episodes || []).forEach((ep) => {
+            if (ep.aired) allAiredIds.push(ep.id);
+          });
+        });
+        item.watchedEpIds = allAiredIds;
+        if (allAiredIds.length > 0) {
+          item.totalEpisodes = Math.max(Number(item.totalEpisodes) || 0, allAiredIds.length);
+          item.watchedEpisodes = Math.min(item.totalEpisodes, allAiredIds.length);
+        } else {
+          item.watchedEpisodes = item.totalEpisodes;
+        }
+      } else {
+        item.watchedEpisodes = item.totalEpisodes;
+      }
+      item.status = "completed";
+      item.lastWatchedAt = now;
+    } else {
+      item.watchedEpIds = [];
+      item.watchedEpisodes = 0;
+      item.status = "pending";
+    }
+    item.updatedAt = now;
+    saveItems(markComplete ? "Series marked complete" : "Series unmarked");
+    syncItemToCloud(item);
+    updateNavBadges();
+    renderDetailView();
+    showToast(
+      markComplete
+        ? `Marked all episodes of "${item.title}" as watched.`
+        : `Unmarked all episodes of "${item.title}".`,
+      {
+        onUndo: () => {
+          item.watchedEpIds = prevWatchedEpIds;
+          item.watchedEpisodes = prevWatchedCount;
+          item.status = prevStatus;
+          if (prevLastWatchedAt) item.lastWatchedAt = prevLastWatchedAt;
+          else delete item.lastWatchedAt;
+          item.updatedAt = new Date().toISOString();
+          saveItems("Reverted");
+          syncItemToCloud(item);
+          updateNavBadges();
+          renderDetailView();
+        }
+      }
+    );
   }
 
 

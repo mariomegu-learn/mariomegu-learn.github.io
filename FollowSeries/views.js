@@ -1121,11 +1121,13 @@
           <button class="btn ${movieWatched ? "btn-ghost" : "btn-primary"} btn-sm btn-block" id="btnToggleMovieWatched" type="button">
             ${movieWatched ? "✓ Watched (click to unmark)" : "Mark as watched"}
           </button>
-        ` : (nextEpLabel ? `
-          <button class="btn btn-primary btn-sm btn-block" id="btnJumpNextEp" type="button">Next episode (${nextEpLabel})</button>
-        ` : (m.remaining === 0 && m.total > 0 ? `
-          <span class="badge status-completed" style="justify-content:center">All aired episodes watched</span>
-        ` : ""))}
+        ` : `
+          ${nextEpLabel ? `<button class="btn btn-primary btn-sm btn-block" id="btnJumpNextEp" type="button">Next episode (${nextEpLabel})</button>` : ""}
+          ${m.remaining === 0 && m.total > 0 ? `<span class="badge status-completed" style="justify-content:center">All aired episodes watched</span>` : ""}
+          <button class="btn btn-ghost btn-sm btn-block" id="btnMarkSeriesComplete" type="button">
+            ${m.remaining === 0 && m.total > 0 ? "✓ Completed (unmark all)" : "Mark series complete"}
+          </button>
+        `}
       </aside>
     `;
 
