@@ -850,7 +850,7 @@
         const cur = spotItems[spotlightIndex];
         const m = computeMetrics(cur);
         const rawArt = cur.posterUrl || episodeGuideCache.get(cur.id)?.posterUrl || "";
-        const art = rawArt.replace("/medium_portrait/", "/original_portrait/");
+        const art = rawArt.replace("/medium_portrait/", "/original_untouched/");
         const rating = cur.officialRating != null ? Number(cur.officialRating).toFixed(1) : (cur.rating > 0 ? `${cur.rating}/5` : "");
         const summary = cur.summary || episodeGuideCache.get(cur.id)?.summary || `${fmtNum(m.remaining)} episodes left (${fmtHours(m.remainingMin)} remaining).`;
         const dotsHtml = spotItems.length > 1
@@ -885,7 +885,7 @@
                 <button class="btn btn-ghost" type="button" data-step-id="${escapeHtml(cur.id)}" data-delta="1" ${m.watched >= m.total ? "disabled" : ""}>+1 episode</button>
               </div>
             </div>
-            ${art ? `<div class="spotlight-poster-wrap"><img src="${escapeHtml(art)}" alt="${escapeHtml(cur.title)}"></div>` : ""}
+            ${art ? `<div class="spotlight-poster-wrap"><img src="${escapeHtml(art)}" alt="${escapeHtml(cur.title)}" onerror="if(this.src!=='${escapeHtml(rawArt)}')this.src='${escapeHtml(rawArt)}'"></div>` : ""}
           </div>
           ${dotsHtml}
         `;
@@ -901,12 +901,12 @@
         cwRow.innerHTML = cwItems.map((it) => {
           const m = computeMetrics(it);
           const rawArt = it.posterUrl || episodeGuideCache.get(it.id)?.posterUrl || "";
-          const art = rawArt.replace("/medium_portrait/", "/original_portrait/");
+          const art = rawArt.replace("/medium_portrait/", "/original_untouched/");
           const initials = (it.title || "?").split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
           return `
             <button class="cw-card" type="button" data-open-id="${escapeHtml(it.id)}">
               <div class="cw-media">
-                ${art ? `<img src="${escapeHtml(art)}" alt="" loading="lazy">` : `<div class="cw-media-fallback">${escapeHtml(initials)}</div>`}
+                ${art ? `<img src="${escapeHtml(art)}" alt="" loading="lazy" onerror="if(this.src!=='${escapeHtml(rawArt)}')this.src='${escapeHtml(rawArt)}'">` : `<div class="cw-media-fallback">${escapeHtml(initials)}</div>`}
                 <div class="cw-bar"><div class="cw-bar-fill" style="width:${m.pct.toFixed(1)}%"></div></div>
               </div>
               <div class="cw-title">${escapeHtml(it.title)}</div>

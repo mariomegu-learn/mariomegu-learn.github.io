@@ -3386,9 +3386,9 @@ body {
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
-    gap: 14px;
-    padding: 0 22px;
-    background: rgba(11, 15, 24, 0.9);
+    gap: 12px;
+    padding: 0 20px;
+    background: rgba(11, 15, 24, 0.92);
     backdrop-filter: blur(14px);
     -webkit-backdrop-filter: blur(14px);
     border-right: none;
@@ -3398,10 +3398,14 @@ body {
 
   .brand {
     padding: 0;
+    margin: 0;
+    border: none;
+    border-bottom: none;
     flex: 0 0 auto;
     display: flex;
     align-items: center;
     gap: 10px;
+    line-height: 1;
   }
 
   .brand-mark {
@@ -3499,20 +3503,33 @@ body {
   }
 }
 
-@media (min-width: 861px) and (max-width: 1180px) {
-  .cmd-trigger .cmd-kbd,
+@media (min-width: 861px) and (max-width: 1420px) {
+  .cmd-trigger .cmd-trigger-left span,
+  .cmd-trigger .cmd-kbd {
+    display: none;
+  }
+  .cmd-trigger {
+    padding: 7px 9px;
+  }
+  .sidebar-sync-btn {
+    padding: 7px 10px;
+    font-size: 12px;
+  }
+  .nav-item {
+    padding: 6px 10px;
+    font-size: 12.5px;
+  }
+  .nav-badge {
+    display: none;
+  }
+}
+
+@media (min-width: 861px) and (max-width: 1080px) {
   .sidebar-sync-btn span {
     display: none;
   }
   .sidebar-sync-btn {
     padding: 7px 9px;
-  }
-  .nav-item {
-    padding: 7px 9px;
-    font-size: 12.5px;
-  }
-  .nav-badge {
-    display: none;
   }
 }
 
