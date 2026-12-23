@@ -540,6 +540,10 @@
     if (nfAdded.length > 0) {
       nfAdded.forEach((it) => localNewer.push(it));
     }
+    const sagasAdded = mergeSagasSeedIfMissing();
+    if (sagasAdded.length > 0) {
+      sagasAdded.forEach((it) => localNewer.push(it));
+    }
     if (useIndexedDB && window.FollowSeriesDB) {
       window.FollowSeriesDB.replaceAllItems(items).catch(() => {});
     } else {
@@ -617,6 +621,53 @@
       existingIds.add(copy.id);
       existingKeys.add(`${copy.category}:${nTitle}`);
       existingTitles.add(nTitle);
+      added.push(copy);
+    });
+    return added;
+  }
+
+  function mergeSagasSeedIfMissing() {
+    const seed = window.SAGAS_IMPORT_SEED;
+    if (!Array.isArray(seed) || !seed.length) return [];
+    const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    const yearOf = (s) => {
+      const m = String(s || "").match(/(19\d{2}|20\d{2})/);
+      return m ? m[1] : "";
+    };
+    const deletedMap = loadDeletedMap();
+    const existingIds = new Set(items.map((i) => i.id));
+    const existingTitleNoYear = new Set();
+    const existingTitleYear = new Set();
+    items.forEach((i) => {
+      const nt = norm(i.title);
+      const yr = yearOf(i.airYears);
+      if (yr) existingTitleYear.add(`${nt}:${yr}`);
+      else existingTitleNoYear.add(nt);
+    });
+    const added = [];
+    const now = new Date().toISOString();
+
+    seed.forEach((entry) => {
+      const nt = norm(entry.title);
+      const yr = yearOf(entry.airYears);
+      // Never resurrect deleted titles, and NEVER overwrite existing records!
+      if (
+        deletedMap[entry.id] ||
+        existingIds.has(entry.id) ||
+        existingTitleNoYear.has(nt) ||
+        (yr && existingTitleYear.has(`${nt}:${yr}`))
+      ) {
+        return;
+      }
+      const copy = {
+        ...entry,
+        seasonEpisodes: Array.isArray(entry.seasonEpisodes) ? [...entry.seasonEpisodes] : [],
+        updatedAt: now
+      };
+      items.push(copy);
+      existingIds.add(copy.id);
+      if (yr) existingTitleYear.add(`${nt}:${yr}`);
+      else existingTitleNoYear.add(nt);
       added.push(copy);
     });
     return added;
@@ -784,8 +835,9 @@
           const tsubasaSplit = ensureCaptainTsubasaSplit();
           const postRemoved = cleanupPostDc47bb5Titles({ deleteFromCloud: false });
           const nfAdded = mergeNetflixSeedIfMissing();
+          const sagasAdded = mergeSagasSeedIfMissing();
           const franFilled = autoAssignMissingFranchises();
-          if (cleaned || pkMerge.changed || tsubasaSplit.length > 0 || postRemoved.length > 0 || nfAdded.length > 0 || franFilled > 0) {
+          if (cleaned || pkMerge.changed || tsubasaSplit.length > 0 || postRemoved.length > 0 || nfAdded.length > 0 || sagasAdded.length > 0 || franFilled > 0) {
             await db.replaceAllItems(items);
           }
           return;
@@ -795,6 +847,7 @@
         items = legacy;
         applyCleanSeedTitles();
         mergeNetflixSeedIfMissing();
+        mergeSagasSeedIfMissing();
         await db.replaceAllItems(items);
         await db.setMeta("migratedFromLocalStorageAt", new Date().toISOString());
         return;
