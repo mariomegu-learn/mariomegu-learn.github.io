@@ -502,6 +502,44 @@ service cloud.firestore {
             </div>
           </section>
 
+          <section class="panel span-2" id="batchListImportPanel">
+            <h2>Import title list (TXT / CSV / JSON)</h2>
+            <p class="panel-copy">Load titles from a file without overwriting existing entries. For <strong>.txt</strong>, put one title per line or separate them with semicolons (<code>;</code>).</p>
+            <div class="batch-import-grid">
+              <div class="form-group">
+                <label for="batchListFileInput">File (.txt, .csv, .json)</label>
+                <input type="file" id="batchListFileInput" accept=".txt,.csv,.json,text/plain,text/csv,application/json" aria-label="Choose list file">
+              </div>
+              <div class="form-group">
+                <label for="batchDefaultCategory">Default category</label>
+                <select id="batchDefaultCategory">
+                  <option value="anime">Anime</option>
+                  <option value="tv">TV Series</option>
+                  <option value="movie">Movies</option>
+                  <option value="doc">Documentaries</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="batchDefaultFranchise">Default franchise (optional)</label>
+                <input type="text" id="batchDefaultFranchise" list="franchiseSuggestions" placeholder="e.g. Gundam, Digimon">
+              </div>
+              <div class="form-group">
+                <label for="batchDefaultStatus">Default status</label>
+                <select id="batchDefaultStatus">
+                  <option value="pending">Pending</option>
+                  <option value="watching">Watching</option>
+                  <option value="completed">Completed</option>
+                  <option value="paused">Paused</option>
+                </select>
+              </div>
+            </div>
+            <div class="batch-import-preview" id="batchImportPreview" hidden></div>
+            <div class="btn-row" style="margin-top:12px">
+              <button class="btn btn-primary" id="btnRunBatchListImport" type="button" disabled>Import new titles</button>
+              <button class="btn btn-ghost" id="btnClearBatchListImport" type="button" hidden>Clear selection</button>
+            </div>
+          </section>
+
           <section class="panel">
             <h2>Automatic episode sync</h2>
             <p class="panel-copy" id="syncSummaryText">Automatically updates aired episode counts for titles linked with TVMaze or AniList.</p>

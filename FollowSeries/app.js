@@ -2661,6 +2661,15 @@
     });
     $("btnImportReplace").addEventListener("click", () => importJSON("replace"));
     $("btnImportMerge").addEventListener("click", () => importJSON("merge"));
+    const batchFileInput = $("batchListFileInput");
+    if (batchFileInput) {
+      batchFileInput.addEventListener("change", previewBatchListImport);
+      $("batchDefaultCategory").addEventListener("change", previewBatchListImport);
+      $("batchDefaultFranchise").addEventListener("input", previewBatchListImport);
+      $("batchDefaultStatus").addEventListener("change", previewBatchListImport);
+      $("btnRunBatchListImport").addEventListener("click", executeBatchListImport);
+      $("btnClearBatchListImport").addEventListener("click", clearBatchListImport);
+    }
     $("btnSyncQueue").addEventListener("click", () => syncAllLinked({ onlyDue: false, silent: false }));
     $("btnSyncAllLinked").addEventListener("click", () => syncAllLinked({ onlyDue: false, silent: false }));
     $("btnSyncAllMetadata").addEventListener("click", syncAllMetadataLibrary);
@@ -4233,6 +4242,257 @@
         }
       });
     }
+  }
+
+  // === BATCH LIST IMPORT (TXT / CSV / JSON, non-destructive duplicate check) ===
+  let pendingBatchImportEntries = [];
+
+  function normImportTitle(str) {
+    return String(str || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, " ")
+      .trim();
+  }
+
+  function parseCsvLine(line) {
+    const out = [];
+    let cur = "";
+    let inQuotes = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === '"') {
+        if (inQuotes && line[i + 1] === '"') { cur += '"'; i++; }
+        else inQuotes = !inQuotes;
+      } else if (ch === "," && !inQuotes) {
+        out.push(cur.trim());
+        cur = "";
+      } else {
+        cur += ch;
+      }
+    }
+    out.push(cur.trim());
+    return out;
+  }
+
+  function mapImportCategory(val, fallback) {
+    const v = String(val || "").trim().toLowerCase();
+    if (!v) return fallback;
+    if (/^(movie|film|pelicula|película)/.test(v)) return "movie";
+    if (/^(doc|documentary|documental|docuseries)/.test(v)) return "doc";
+    if (/^(anime|ova|ona)/.test(v)) return "anime";
+    if (/^(tv|series|show|serie)/.test(v)) return "tv";
+    return fallback;
+  }
+
+  function mapImportStatus(val, fallback) {
+    const v = String(val || "").trim().toLowerCase();
+    if (!v) return fallback;
+    if (/^(completed|complete|done|watched|completado|visto)/.test(v)) return "completed";
+    if (/^(watching|in progress|viendo|en progreso)/.test(v)) return "watching";
+    if (/^(paused|on hold|pausado)/.test(v)) return "paused";
+    if (/^(pending|plan|planned|pendiente)/.test(v)) return "pending";
+    return fallback;
+  }
+
+  function buildImportItem(raw, defaults, idx) {
+    const title = String(raw.title || raw.name || "").trim();
+    if (!title) return null;
+    const category = mapImportCategory(raw.category || raw.type, defaults.category);
+    const status = mapImportStatus(raw.status, defaults.status);
+    const franchise = String(raw.franchise ?? defaults.franchise ?? "").trim();
+    const isMovie = category === "movie";
+    const totalEp = isMovie ? 1 : Math.max(0, Number(raw.totalEpisodes ?? raw.episodes ?? 0) || 0);
+    const watchedEp = status === "completed" && totalEp > 0
+      ? totalEp
+      : Math.max(0, Number(raw.watchedEpisodes ?? raw.watched ?? (isMovie && status === "completed" ? 1 : 0)) || 0);
+    const minutes = raw.minutesPerEpisode ?? raw.minutes ?? raw.runtime ?? (isMovie ? 100 : (category === "anime" ? 24 : 43));
+    const slug = normImportTitle(title).replace(/\s+/g, "-").slice(0, 42) || `item-${idx}`;
+    const id = raw.id && typeof raw.id === "string" && !raw.id.includes("/")
+      ? raw.id
+      : `imp-${slug}-${Date.now().toString(36).slice(-4)}${idx}`;
+
+    return {
+      id,
+      title,
+      originalTitle: String(raw.originalTitle || "").trim(),
+      category,
+      franchise,
+      seasons: isMovie ? 0 : Math.max(0, Number(raw.seasons ?? 1) || 0),
+      totalEpisodes: totalEp,
+      watchedEpisodes: Math.min(totalEp || watchedEp, watchedEp),
+      minutesPerEpisode: Number.isFinite(Number(minutes)) && Number(minutes) > 0 ? Number(minutes) : null,
+      status,
+      airYears: String(raw.airYears || "").trim(),
+      backupHdd: false,
+      rating: Math.max(0, Math.min(5, Number(raw.rating) || 0)),
+      lastEpisode: String(raw.lastEpisode || "").trim(),
+      notes: String(raw.notes || "Imported from file.").trim(),
+      updatedAt: new Date().toISOString()
+    };
+  }
+
+  function parseImportListFile(fileName, text, defaults) {
+    const ext = String(fileName || "").toLowerCase().split(".").pop();
+    const rawEntries = [];
+    const cleanText = String(text || "").replace(/^\uFEFF/, "").trim();
+    if (!cleanText) return [];
+
+    if (ext === "json") {
+      const parsed = JSON.parse(cleanText);
+      const arr = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.items) ? parsed.items : []);
+      arr.forEach((entry) => {
+        if (typeof entry === "string") rawEntries.push({ title: entry });
+        else if (entry && typeof entry === "object") rawEntries.push(entry);
+      });
+    } else if (ext === "csv") {
+      const lines = cleanText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      if (!lines.length) return [];
+      const firstCols = parseCsvLine(lines[0]).map((h) => h.toLowerCase().replace(/[^a-z0-9]/g, ""));
+      const hasHeader = firstCols.some((h) => ["title", "name", "titulo", "category", "franchise", "status", "episodes"].includes(h));
+      const startRow = hasHeader ? 1 : 0;
+      for (let r = startRow; r < lines.length; r++) {
+        const cols = parseCsvLine(lines[r]);
+        if (!cols.length || !cols[0]) continue;
+        if (hasHeader) {
+          const obj = {};
+          firstCols.forEach((h, ci) => {
+            const val = cols[ci] ?? "";
+            if (h === "title" || h === "name" || h === "titulo") obj.title = val;
+            else if (h === "category" || h === "type" || h === "categoria") obj.category = val;
+            else if (h === "franchise" || h === "franquicia") obj.franchise = val;
+            else if (h === "status" || h === "estado") obj.status = val;
+            else if (h === "totalepisodes" || h === "episodes" || h === "episodios") obj.totalEpisodes = val;
+            else if (h === "watchedepisodes" || h === "watched" || h === "vistos") obj.watchedEpisodes = val;
+            else if (h === "minutesperepisode" || h === "minutes" || h === "runtime") obj.minutesPerEpisode = val;
+            else if (h === "seasons" || h === "temporadas") obj.seasons = val;
+            else if (h === "airyears" || h === "years" || h === "year") obj.airYears = val;
+            else if (h === "notes" || h === "notas") obj.notes = val;
+            else if (h === "id") obj.id = val;
+          });
+          rawEntries.push(obj);
+        } else {
+          rawEntries.push({ title: cols[0] });
+        }
+      }
+    } else {
+      // .txt: split by newlines AND semicolons (;)
+      cleanText.split(/\r?\n/).forEach((line) => {
+        const trimmedLine = line.trim();
+        if (!trimmedLine || trimmedLine.startsWith("#")) return;
+        trimmedLine.split(";").forEach((part) => {
+          const t = part.trim();
+          if (t) rawEntries.push({ title: t });
+        });
+      });
+    }
+
+    return rawEntries
+      .map((entry, idx) => buildImportItem(entry, defaults, idx))
+      .filter(Boolean);
+  }
+
+  async function previewBatchListImport() {
+    const fileInput = $("batchListFileInput");
+    const previewEl = $("batchImportPreview");
+    const runBtn = $("btnRunBatchListImport");
+    const clearBtn = $("btnClearBatchListImport");
+    const file = fileInput?.files?.[0];
+    if (!file) {
+      pendingBatchImportEntries = [];
+      previewEl.hidden = true;
+      runBtn.disabled = true;
+      clearBtn.hidden = true;
+      return;
+    }
+
+    const defaults = {
+      category: $("batchDefaultCategory")?.value || "anime",
+      franchise: ($("batchDefaultFranchise")?.value || "").trim(),
+      status: $("batchDefaultStatus")?.value || "pending"
+    };
+
+    try {
+      const text = await file.text();
+      const parsed = parseImportListFile(file.name, text, defaults);
+      const existingIds = new Set(items.map((i) => i.id));
+      const existingNorms = new Set(items.map((i) => normImportTitle(i.title)));
+      const seenInFile = new Set();
+
+      const toAdd = [];
+      const skipped = [];
+
+      parsed.forEach((entry) => {
+        const norm = normImportTitle(entry.title);
+        if (!norm) return;
+        if (existingIds.has(entry.id) || existingNorms.has(norm) || seenInFile.has(norm)) {
+          skipped.push(entry.title);
+          return;
+        }
+        seenInFile.add(norm);
+        toAdd.push(entry);
+      });
+
+      pendingBatchImportEntries = toAdd;
+      clearBtn.hidden = false;
+      runBtn.disabled = toAdd.length === 0;
+      runBtn.textContent = toAdd.length > 0 ? `Import ${toAdd.length} new titles` : "No new titles to import";
+      previewEl.hidden = false;
+      previewEl.innerHTML = `
+        <div><strong>${escapeHtml(file.name)}</strong> · Found <strong>${parsed.length}</strong> titles: <strong>${toAdd.length}</strong> new, <strong>${skipped.length}</strong> skipped (already exist or duplicate in file).</div>
+        ${skipped.length ? `<div class="batch-import-skipped"><strong>Skipped:</strong> ${escapeHtml(skipped.slice(0, 40).join(", "))}${skipped.length > 40 ? ` (+${skipped.length - 40} more)` : ""}</div>` : ""}
+      `;
+    } catch (err) {
+      pendingBatchImportEntries = [];
+      runBtn.disabled = true;
+      clearBtn.hidden = false;
+      previewEl.hidden = false;
+      previewEl.innerHTML = `<span style="color:#fca5a5">Could not parse file: ${escapeHtml(err?.message || "invalid format")}</span>`;
+    }
+  }
+
+  function executeBatchListImport() {
+    if (!pendingBatchImportEntries.length) return;
+    const existingIds = new Set(items.map((i) => i.id));
+    const existingNorms = new Set(items.map((i) => normImportTitle(i.title)));
+    const added = [];
+
+    pendingBatchImportEntries.forEach((entry) => {
+      const norm = normImportTitle(entry.title);
+      if (existingIds.has(entry.id) || existingNorms.has(norm)) return;
+      unrecordDeletedId(entry.id);
+      items.push(entry);
+      existingIds.add(entry.id);
+      existingNorms.add(norm);
+      added.push(entry);
+    });
+
+    if (!added.length) {
+      showToast("No new titles to add (all already exist).");
+      clearBatchListImport();
+      return;
+    }
+
+    saveItems(`Imported ${added.length} titles`);
+    if (window.FollowSeriesCloud && window.FollowSeriesCloud.isConnected() && !cloudQuotaExhausted) {
+      window.FollowSeriesCloud.pushAllItems(added).catch(() => {});
+    }
+    populateFranchiseFilters();
+    renderCurrentView();
+    showToast(`Added ${added.length} new titles (existing titles untouched).`);
+    clearBatchListImport();
+  }
+
+  function clearBatchListImport() {
+    pendingBatchImportEntries = [];
+    if ($("batchListFileInput")) $("batchListFileInput").value = "";
+    if ($("batchImportPreview")) $("batchImportPreview").hidden = true;
+    if ($("btnRunBatchListImport")) {
+      $("btnRunBatchListImport").disabled = true;
+      $("btnRunBatchListImport").textContent = "Import new titles";
+    }
+    if ($("btnClearBatchListImport")) $("btnClearBatchListImport").hidden = true;
   }
 
   // === FIX MATCH MODAL & SEASON SCOPE ===
