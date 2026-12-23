@@ -521,7 +521,10 @@ service cloud.firestore {
               </div>
               <div class="form-group">
                 <label for="batchDefaultFranchise">Default franchise (optional)</label>
-                <input type="text" id="batchDefaultFranchise" list="franchiseSuggestions" placeholder="e.g. Gundam, Digimon">
+                <select id="batchDefaultFranchise" aria-label="Default franchise">
+                  <option value="">None</option>
+                </select>
+                <input type="text" id="batchNewFranchise" placeholder="New franchise name..." hidden style="margin-top:6px">
               </div>
               <div class="form-group">
                 <label for="batchDefaultStatus">Default status</label>
@@ -836,9 +839,12 @@ service cloud.firestore {
       </button>
     </div>
     <div class="fix-scope-bar">
-      <label for="fixMatchFranchise">Franchise (pick existing or type a new one):</label>
+      <label for="fixMatchFranchise">Franchise:</label>
       <div class="fix-scope-row">
-        <input type="text" id="fixMatchFranchise" list="franchiseSuggestions" placeholder="e.g. Dragon Ball, Marvel, Pokémon">
+        <select id="fixMatchFranchise" aria-label="Select franchise">
+          <option value="">None</option>
+        </select>
+        <input type="text" id="fixMatchNewFranchise" placeholder="New franchise name..." hidden>
         <button class="btn btn-sm btn-ghost" id="btnSaveFranchiseInModal" type="button">Save franchise</button>
       </div>
       <label for="fixMatchSeasonScope" style="margin-top:6px">Season scope (optional, e.g. <code>1-5</code> or <code>6</code> or <code>7,8</code>):</label>

@@ -1025,6 +1025,24 @@
 
     const dl = $("franchiseSuggestions");
     dl.innerHTML = names.map((n) => `<option value="${escapeHtml(n)}"></option>`).join("");
+
+    const optsHtml = `<option value="">None</option>` +
+      names.map((n) => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join("") +
+      `<option value="__new__">+ New franchise…</option>`;
+
+    const batchSel = $("batchDefaultFranchise");
+    if (batchSel) {
+      const bPrev = batchSel.value || "";
+      batchSel.innerHTML = optsHtml;
+      if (bPrev === "__new__" || names.includes(bPrev)) batchSel.value = bPrev;
+    }
+
+    const fixSel = $("fixMatchFranchise");
+    if (fixSel) {
+      const fPrev = fixSel.value || "";
+      fixSel.innerHTML = optsHtml;
+      if (fPrev === "__new__" || names.includes(fPrev)) fixSel.value = fPrev;
+    }
   }
 
   function populateNetworkFilters() {
@@ -2665,7 +2683,16 @@
     if (batchFileInput) {
       batchFileInput.addEventListener("change", previewBatchListImport);
       $("batchDefaultCategory").addEventListener("change", previewBatchListImport);
-      $("batchDefaultFranchise").addEventListener("input", previewBatchListImport);
+      $("batchDefaultFranchise").addEventListener("change", () => {
+        const isNew = $("batchDefaultFranchise").value === "__new__";
+        const newInp = $("batchNewFranchise");
+        if (newInp) {
+          newInp.hidden = !isNew;
+          if (isNew) newInp.focus();
+        }
+        previewBatchListImport();
+      });
+      $("batchNewFranchise")?.addEventListener("input", previewBatchListImport);
       $("batchDefaultStatus").addEventListener("change", previewBatchListImport);
       $("btnRunBatchListImport").addEventListener("click", executeBatchListImport);
       $("btnClearBatchListImport").addEventListener("click", clearBatchListImport);
@@ -2767,7 +2794,15 @@
     });
     $("btnSaveSeasonScope").addEventListener("click", saveSeasonScopeFromModal);
     $("btnSaveFranchiseInModal").addEventListener("click", saveFranchiseFromModal);
-    $("fixMatchFranchise").addEventListener("keydown", (e) => {
+    $("fixMatchFranchise").addEventListener("change", () => {
+      const isNew = $("fixMatchFranchise").value === "__new__";
+      const newInp = $("fixMatchNewFranchise");
+      if (newInp) {
+        newInp.hidden = !isNew;
+        if (isNew) newInp.focus();
+      }
+    });
+    $("fixMatchNewFranchise")?.addEventListener("keydown", (e) => {
       if (e.key === "Enter") { e.preventDefault(); saveFranchiseFromModal(); }
     });
     $("fixMatchResults").addEventListener("click", (e) => {
@@ -4407,9 +4442,13 @@
       return;
     }
 
+    const batchFranSel = $("batchDefaultFranchise")?.value || "";
+    const batchFranVal = batchFranSel === "__new__"
+      ? ($("batchNewFranchise")?.value || "").trim()
+      : batchFranSel.trim();
     const defaults = {
       category: $("batchDefaultCategory")?.value || "anime",
-      franchise: ($("batchDefaultFranchise")?.value || "").trim(),
+      franchise: batchFranVal,
       status: $("batchDefaultStatus")?.value || "pending"
     };
 
@@ -4506,6 +4545,10 @@
     $("fixMatchQuery").value = item.title || "";
     populateFranchiseFilters();
     $("fixMatchFranchise").value = item.franchise || "";
+    if ($("fixMatchNewFranchise")) {
+      $("fixMatchNewFranchise").value = "";
+      $("fixMatchNewFranchise").hidden = true;
+    }
     const curScope = Array.isArray(item.seasonScope) ? item.seasonScope : (TVMAZE_SEASON_SCOPES[item.id]?.seasons || []);
     $("fixMatchSeasonScope").value = formatSeasonScope(curScope);
     $("fixMatchStatus").hidden = true;
@@ -4524,12 +4567,25 @@
   function saveFranchiseFromModal() {
     const item = items.find((i) => i.id === detailItemId);
     if (!item) return;
-    const val = ($("fixMatchFranchise").value || "").trim();
+    const selVal = $("fixMatchFranchise").value || "";
+    const val = selVal === "__new__"
+      ? ($("fixMatchNewFranchise")?.value || "").trim()
+      : selVal.trim();
+    if (selVal === "__new__" && !val) {
+      showToast("Enter a name for the new franchise.");
+      $("fixMatchNewFranchise")?.focus();
+      return;
+    }
     item.franchise = val;
     item.updatedAt = new Date().toISOString();
     saveItems("Franchise updated");
     syncItemToCloud(item);
     populateFranchiseFilters();
+    $("fixMatchFranchise").value = val;
+    if ($("fixMatchNewFranchise")) {
+      $("fixMatchNewFranchise").value = "";
+      $("fixMatchNewFranchise").hidden = true;
+    }
     renderDetailView();
     showToast(val ? `Added to "${val}" franchise.` : "Removed from franchise.");
   }
