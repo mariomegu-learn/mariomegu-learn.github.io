@@ -1362,52 +1362,28 @@
         `;
       }).join("");
     } else {
-      $("catalogGridWrap").innerHTML = list.map((item) => {
-        const m = computeMetrics(item);
-        const art = item.posterUrl || episodeGuideCache.get(item.id)?.posterUrl || "";
-        const rating = item.officialRating != null ? Number(item.officialRating).toFixed(1) : (item.rating > 0 ? `${item.rating}/5` : "");
-        const yearMatch = String(item.airYears || "").match(/(19\d{2}|20\d{2})/);
-        const yearLabel = yearMatch ? yearMatch[1] : (item.category === "movie" ? "Movie" : `${fmtNum(m.watched)}/${fmtNum(m.total)}`);
-        const isDone = m.remaining === 0 && m.total > 0;
-        return `
-          <article class="poster-card">
-            <div class="poster-frame" role="button" tabindex="0" data-open-id="${escapeHtml(item.id)}">
-              ${art ? `<img src="${escapeHtml(art)}" alt="${escapeHtml(item.title)}" loading="lazy">` : `<div class="poster-fallback">${escapeHtml(item.title)}</div>`}
-              <div class="poster-badges">
-                <span class="badge ${item.category}">${CAT_LABELS[item.category] || item.category}</span>
-                ${isDone ? `<span class="badge status-completed">✓</span>` : (item.status === "watching" ? `<span class="badge status-watching">${fmtNum(m.pct, 0)}%</span>` : "")}
-              </div>
-              <div class="poster-progress">
-                <div class="poster-progress-fill${isDone ? " ok" : ""}" style="width:${m.pct.toFixed(1)}%"></div>
-              </div>
-              <div class="poster-quick-step" onclick="event.stopPropagation()">
-                <button class="step-btn" type="button" data-step-id="${escapeHtml(item.id)}" data-delta="-1" ${m.watched <= 0 ? "disabled" : ""} aria-label="Remove 1 episode">−</button>
-                <button class="step-btn" type="button" data-step-id="${escapeHtml(item.id)}" data-delta="1" ${m.watched >= m.total ? "disabled" : ""} aria-label="Add 1 episode">+</button>
-              </div>
-            </div>
-            <div class="poster-meta">
-              <button class="poster-title" type="button" data-open-id="${escapeHtml(item.id)}">${escapeHtml(item.title)}</button>
-              <div class="poster-sub">
-                <span>${escapeHtml(yearLabel)}${item.category !== "movie" ? ` · ${fmtNum(m.watched)}/${fmtNum(m.total)}` : ""}</span>
-                ${rating ? `<span class="poster-star">★ ${escapeHtml(rating)}</span>` : ""}
-              </div>
-            </div>
-          </article>
-        `;
-      }).join("");
+      $("catalogGridWrap").innerHTML = list.map((item) => renderQueueCard(item)).join("");
     }
   }
 
   // Queue view
   function renderQueueCard(item) {
     const m = computeMetrics(item);
+    const isDone = m.remaining === 0 && m.total > 0;
+    const isMovie = item.category === "movie";
     const art = item.posterUrl || episodeGuideCache.get(item.id)?.posterUrl || "";
     const artStyle = art ? ` style="--card-art: url('${escapeHtml(art.replace(/'/g, "%27"))}')"` : "";
+    const topRight = isDone
+      ? `<span class="badge status-completed">Completed</span>`
+      : `<span class="title-sub">${fmtNum(m.remaining)} ${m.remaining === 1 ? "ep" : "eps"} left · ${m.min === null ? "no runtime" : fmtHours(m.remainingMin)}</span>`;
+    const actionBtn = isDone
+      ? `<button class="btn btn-sm btn-ghost" type="button" data-step-id="${escapeHtml(item.id)}" data-delta="-1" ${m.watched <= 0 ? "disabled" : ""}>−1 ep</button>`
+      : `<button class="btn btn-sm btn-primary" type="button" data-step-id="${escapeHtml(item.id)}" data-delta="1">${isMovie ? "Mark watched" : "+1 episode"}</button>`;
     return `
       <article class="queue-card${art ? " has-art" : ""}"${artStyle}>
         <div class="media-card-top">
           <span class="badge ${item.category}">${CAT_LABELS[item.category] || item.category}</span>
-          <span class="title-sub">${fmtNum(m.remaining)} ${m.remaining === 1 ? "ep" : "eps"} left · ${m.min === null ? "no runtime" : fmtHours(m.remainingMin)}</span>
+          ${topRight}
         </div>
         <button class="media-card-title" type="button" data-open-id="${escapeHtml(item.id)}">${escapeHtml(item.title)}</button>
         <div>
@@ -1416,12 +1392,12 @@
             <span>${fmtNum(m.pct, 1)}%</span>
           </div>
           <div class="progress-track">
-            <div class="progress-fill ${item.category}" style="width:${m.pct.toFixed(1)}%"></div>
+            <div class="progress-fill ${isDone ? "ok" : item.category}" style="width:${m.pct.toFixed(1)}%"></div>
           </div>
         </div>
         <div class="media-card-foot">
-          <button class="btn btn-sm btn-ghost" type="button" data-open-id="${escapeHtml(item.id)}">Episodes</button>
-          <button class="btn btn-sm btn-primary" type="button" data-step-id="${escapeHtml(item.id)}" data-delta="1">+1 episode</button>
+          <button class="btn btn-sm btn-ghost" type="button" data-open-id="${escapeHtml(item.id)}">${isMovie ? "Details" : "Episodes"}</button>
+          ${actionBtn}
         </div>
       </article>
     `;

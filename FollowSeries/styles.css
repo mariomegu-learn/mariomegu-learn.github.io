@@ -3814,10 +3814,10 @@ body {
   transform: translateY(-2px);
 }
 
-/* Phase 3: Poster-first 2:3 vertical cards in Library */
+/* Phase 3: Reuse Up Next (.queue-card) layout for Library Cards */
 #catalogGridWrap.card-grid {
-  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
-  gap: 18px;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 14px;
 }
 
 .poster-card {
@@ -3997,8 +3997,8 @@ body {
     gap: 10px;
   }
   #catalogGridWrap.card-grid {
-    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
-    gap: 12px;
+    grid-template-columns: 1fr;
+    gap: 10px;
   }
   .poster-quick-step {
     opacity: 1;
