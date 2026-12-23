@@ -145,6 +145,7 @@
     pickBestTvMazeShow,
     resolveTvMazeIdForItem,
     fetchItemUpdate,
+    pickBestCinemetaMovie,
     fetchMovieMetadataPatch,
     loadCinemetaSeriesGuide
   } = window.WatchlogApi;
@@ -605,6 +606,26 @@
     const existingTitles = new Set(items.map((i) => norm(i.title)));
     const added = [];
     const now = new Date().toISOString();
+    const seedById = new Map(seed.map((s) => [s.id, s]));
+
+    // Self-heal any saga-mov-* remake whose release year drifted (e.g. The Mummy 2017 overwritten as 1999)
+    items.forEach((it) => {
+      const seedEntry = seedById.get(it.id);
+      if (!seedEntry || !seedEntry.airYears) return;
+      const curYr = yearOf(it.airYears);
+      const expectedYr = yearOf(seedEntry.airYears);
+      if (curYr && expectedYr && curYr !== expectedYr) {
+        it.airYears = seedEntry.airYears;
+        it.minutesPerEpisode = seedEntry.minutesPerEpisode;
+        it.externalSource = null;
+        it.externalId = null;
+        it.posterUrl = "";
+        it.summary = "";
+        it.officialRating = null;
+        it.updatedAt = now;
+        added.push(it);
+      }
+    });
 
     seed.forEach((entry) => {
       const nTitle = norm(entry.title);
@@ -646,6 +667,26 @@
     });
     const added = [];
     const now = new Date().toISOString();
+    const seedById = new Map(seed.map((s) => [s.id, s]));
+
+    // Self-heal any saga-mov-* remake whose release year drifted (e.g. The Mummy 2017 overwritten as 1999)
+    items.forEach((it) => {
+      const seedEntry = seedById.get(it.id);
+      if (!seedEntry || !seedEntry.airYears) return;
+      const curYr = yearOf(it.airYears);
+      const expectedYr = yearOf(seedEntry.airYears);
+      if (curYr && expectedYr && curYr !== expectedYr) {
+        it.airYears = seedEntry.airYears;
+        it.minutesPerEpisode = seedEntry.minutesPerEpisode;
+        it.externalSource = null;
+        it.externalId = null;
+        it.posterUrl = "";
+        it.summary = "";
+        it.officialRating = null;
+        it.updatedAt = now;
+        added.push(it);
+      }
+    });
 
     seed.forEach((entry) => {
       const nt = norm(entry.title);
@@ -2595,10 +2636,12 @@
           setDetailGuideStatus("");
           return;
         }
-        const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
-        const target = norm(item.title);
-        const exact = metas.find((m) => norm(m.name) === target || norm(m.name).includes(target));
-        imdbId = (exact || metas[0]).id;
+        const best = pickBestCinemetaMovie(metas, item);
+        if (!best?.id) {
+          setDetailGuideStatus("");
+          return;
+        }
+        imdbId = best.id;
       }
 
       const detailRes = await fetch(`https://v3-cinemeta.strem.io/meta/movie/${encodeURIComponent(imdbId)}.json`);

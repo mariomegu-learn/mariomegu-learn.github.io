@@ -174,6 +174,26 @@
     return null;
   }
 
+  function pickBestCinemetaMovie(metas, item) {
+    if (!Array.isArray(metas) || !metas.length) return null;
+    const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    const target = norm(item.title);
+    const idYear = String(item.id || "").match(/-(19\d{2}|20\d{2})$/)?.[1] || "";
+    const targetYear = String(item.airYears || "").match(/(19\d{2}|20\d{2})/)?.[1] || idYear;
+    const getYear = (m) => String(m.releaseInfo || m.year || "").match(/(19\d{2}|20\d{2})/)?.[1] || "";
+
+    if (targetYear) {
+      const exactTitleAndYear = metas.find((m) => norm(m.name) === target && getYear(m) === targetYear);
+      if (exactTitleAndYear) return exactTitleAndYear;
+      const partialTitleAndYear = metas.find((m) => (norm(m.name).includes(target) || target.includes(norm(m.name))) && getYear(m) === targetYear);
+      if (partialTitleAndYear) return partialTitleAndYear;
+      // Refuse to link a completely different release year for remakes (e.g., The Mummy 2017 vs 1999)
+      return null;
+    }
+
+    return metas.find((m) => norm(m.name) === target) || metas.find((m) => norm(m.name).includes(target)) || metas[0];
+  }
+
   async function fetchMovieMetadataPatch(item) {
     let imdbId = item.externalSource === "cinemeta" && item.externalId ? item.externalId : null;
     if (!imdbId) {
@@ -185,12 +205,9 @@
       const searchRes = await fetch(`https://v3-cinemeta.strem.io/catalog/movie/top/search=${encodeURIComponent(cleanQuery)}.json`);
       if (!searchRes.ok) return false;
       const searchJson = await searchRes.json();
-      const metas = searchJson?.metas || [];
-      if (!metas.length) return false;
-      const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
-      const target = norm(item.title);
-      const exact = metas.find((m) => norm(m.name) === target || norm(m.name).includes(target));
-      imdbId = (exact || metas[0]).id;
+      const best = pickBestCinemetaMovie(searchJson?.metas || [], item);
+      if (!best?.id) return false;
+      imdbId = best.id;
     }
 
     const detailRes = await fetch(`https://v3-cinemeta.strem.io/meta/movie/${encodeURIComponent(imdbId)}.json`);
@@ -198,11 +215,17 @@
     const detailJson = await detailRes.json();
     const meta = detailJson?.meta || {};
 
+    const idYear = String(item.id || "").match(/-(19\d{2}|20\d{2})$/)?.[1] || "";
+    const metaYear = String(meta.releaseInfo || "").match(/(19\d{2}|20\d{2})/)?.[1] || "";
+    if (idYear && metaYear && idYear !== metaYear && !(item.externalSource === "cinemeta" && item.externalId)) {
+      return false;
+    }
+
     item.externalSource = "cinemeta";
     item.externalId = imdbId;
     if (meta.poster) item.posterUrl = meta.poster;
     if (meta.description) item.summary = meta.description;
-    if (meta.releaseInfo) item.airYears = String(meta.releaseInfo);
+    if (meta.releaseInfo && (!idYear || metaYear === idYear)) item.airYears = String(meta.releaseInfo);
     if (Array.isArray(meta.genres) && meta.genres.length) item.genres = meta.genres;
     if (meta.imdbRating) {
       const r = parseFloat(meta.imdbRating);
@@ -415,6 +438,7 @@
     pickBestTvMazeShow,
     resolveTvMazeIdForItem,
     fetchItemUpdate,
+    pickBestCinemetaMovie,
     fetchMovieMetadataPatch,
     loadCinemetaSeriesGuide
   };
