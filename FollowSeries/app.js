@@ -757,27 +757,49 @@
 
     const byKey = new Map();
     const removedIds = [];
-    items.forEach((it) => {
-      if (!it || !it.id) return;
-      const key = `${it.category || "tv"}:${norm(it.title)}:${yearOf(it.airYears)}`;
-      if (!byKey.has(key)) {
-        byKey.set(key, it);
+    const mergeOrKeep = (map, key, it) => {
+      if (!map.has(key)) {
+        map.set(key, it);
         return;
       }
-      const existing = byKey.get(key);
+      const existing = map.get(key);
       if (score(it) > score(existing)) {
         mergeMissing(it, existing);
         removedIds.push(existing.id);
-        byKey.set(key, it);
+        map.set(key, it);
       } else {
         mergeMissing(existing, it);
         removedIds.push(it.id);
+      }
+    };
+
+    // Pass 1: exact category + normalized title + release year
+    items.forEach((it) => {
+      if (!it || !it.id) return;
+      const key = `${it.category || "tv"}:${norm(it.title)}:${yearOf(it.airYears)}`;
+      mergeOrKeep(byKey, key, it);
+    });
+
+    const pass1Removed = new Set(removedIds);
+    const survivors = Array.from(byKey.values()).filter((it) => !pass1Removed.has(it.id));
+
+    // Pass 2: identical externalSource:externalId (catches aliases like "F1" vs "F1: The Movie")
+    // Skip items with an explicit seasonScope (e.g. Captain Tsubasa 3 splits sharing TVMaze 4223)
+    const byExtId = new Map();
+    const pass2Out = [];
+    survivors.forEach((it) => {
+      const hasScope = (Array.isArray(it.seasonScope) && it.seasonScope.length > 0) || Boolean(TVMAZE_SEASON_SCOPES[it.id]);
+      if (it.externalSource && it.externalId && !hasScope) {
+        const extKey = `${it.category || "tv"}:${String(it.externalSource).toLowerCase()}:${String(it.externalId).toLowerCase()}`;
+        mergeOrKeep(byExtId, extKey, it);
+      } else {
+        pass2Out.push(it);
       }
     });
 
     if (removedIds.length > 0) {
       const removedSet = new Set(removedIds);
-      items = Array.from(byKey.values()).filter((it) => !removedSet.has(it.id));
+      items = [...Array.from(byExtId.values()), ...pass2Out].filter((it) => !removedSet.has(it.id));
     }
     return removedIds;
   }
