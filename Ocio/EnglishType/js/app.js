@@ -129,14 +129,16 @@ function stats(){
 function renderStats(){
   var s=stats(),pct=s.total?Math.round(s.learned/s.total*100):0;
   $("#bar").style.width=pct+"%";$("#prog").setAttribute("aria-valuenow",pct);
+  if($("#progCount"))$("#progCount").textContent=pct+"%";
+  if($("#customCount"))$("#customCount").textContent=customLines.length;
   var st=streak();
   $("#hud").innerHTML=
-    '<span class="pill hot" title="Racha de días practicando"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 1.5c.4 3-1.2 4.6-2.7 6.2C9.3 9.3 8 10.9 8 13.2c0 1.4.6 2.5 1.5 3.2-.2-1.7.5-3 1.7-4.2 1.4 1.5 3.3 2.4 3.3 5 0 .5-.1 1-.3 1.4 1.8-.9 3.3-2.8 3.3-5.5 0-3.6-2.4-5.8-4-7.7-.6-.7-.9-1.4-1-2.1zM6 14.5C6 18.6 9 22 12.2 22 9.6 21 8 18.700 8 16.500c-1-.7-2-1.200-2-2z"/></svg><span>'+st+'</span></span>'+
-    '<span class="pill acc" title="Porcentaje de acierto"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm0 4a6 6 0 1 1-6 6 6 6 0 0 1 6-6zm0 3a3 3 0 1 0 3 3 3 3 0 0 0-3-3z"/></svg><span>'+accuracy()+'</span></span>';
+    '<span class="pill hot" title="Practice day streak"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 1.5c.4 3-1.2 4.6-2.7 6.2C9.3 9.3 8 10.9 8 13.2c0 1.4.6 2.5 1.5 3.2-.2-1.7.5-3 1.7-4.2 1.4 1.5 3.3 2.4 3.3 5 0 .5-.1 1-.3 1.4 1.8-.9 3.3-2.8 3.3-5.5 0-3.6-2.4-5.8-4-7.7-.6-.7-.9-1.4-1-2.1zM6 14.5C6 18.6 9 22 12.2 22 9.6 21 8 18.700 8 16.500c-1-.7-2-1.200-2-2z"/></svg><span>'+st+'</span></span>'+
+    '<span class="pill acc" title="Accuracy rate"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm0 4a6 6 0 1 1-6 6 6 6 0 0 1 6-6zm0 3a3 3 0 1 0 3 3 3 3 0 0 0-3-3z"/></svg><span>'+accuracy()+'</span></span>';
   $("#stats").innerHTML=
-    '<span>Repasos <b>'+s.due+'</b></span>'+
-    '<span>Nuevas <b>'+s.nw+'</b></span>'+
-    '<span>Aprendidas <b>'+s.learned+'/'+s.total+'</b></span>';
+    '<span>Reviews <b>'+s.due+'</b></span>'+
+    '<span>New <b>'+s.nw+'</b></span>'+
+    '<span>Learned <b>'+s.learned+'/'+s.total+'</b></span>';
 }
 
 /* Errores por palabra: {palabra:{n:veces vista, m:veces fallada}} */
@@ -151,7 +153,7 @@ function hasErrorWord(s){
 }
 function renderErrors(){
   var top=topErrors(),box=$("#errList");box.innerHTML="";
-  $("#errHint").textContent=top.length?"Las palabras que más fallas. Practica las frases que las contienen.":"Aún no hay errores registrados. Aparecerán aquí a medida que practiques.";
+  $("#errHint").textContent=top.length?"Your most missed words. Practice the sentences that contain them.":"No mistakes recorded yet. They will appear here as you practice.";
   top.forEach(function(w){
     var s=document.createElement("span");s.className="tag";
     s.appendChild(document.createTextNode(w+" "));
@@ -159,6 +161,7 @@ function renderErrors(){
     s.appendChild(b);box.appendChild(s);
   });
   $("#errPractice").disabled=!top.length;
+  if($("#errCount"))$("#errCount").textContent=top.length;
 }
 
 function pickNext(){
@@ -219,7 +222,7 @@ function speak(){
   playFile(base+".mp3",function(){playFile(base+".wav",function(){
     noAudio[id]=true;
     renderSentence();
-    note("Se omitió una frase porque aún no tiene audio de IA.");
+    note("A sentence was skipped because it does not have AI audio yet.");
   })});
 }
 function playFile(src,fail){
@@ -254,7 +257,7 @@ function confetti(){
 }
 function renderLevels(){
   var box=$("#levels");box.innerHTML="";
-  [["all","Todos"],["A1","A1"],["A2","A2"],["B1","B1"],["B2","B2"],["Propia","Mis frases"],["Errores","Mis errores"]].forEach(function(l){
+  [["all","All"],["A1","A1"],["A2","A2"],["B1","B1"],["B2","B2"],["Propia","My sentences"],["Errores","Mistakes"]].forEach(function(l){
     var b=document.createElement("button");
     b.type="button";b.textContent=l[1];b.setAttribute("aria-pressed",settings.level===l[0]);
     b.addEventListener("click",function(){
@@ -277,19 +280,19 @@ function renderSentence(){
   renderStats();
   if(!n){
     cur=null;
-    $("#mode").textContent=settings.level==="Errores"?"Aún no hay errores para practicar.":"No hay frases en este filtro.";
+    $("#mode").textContent=settings.level==="Errores"?"No mistakes to practice yet.":"No sentences in this filter.";
     return;
   }
   cur={id:n.s.id,level:n.s.level,text:n.s.text,mode:n.mode,tries:n.tries||0};
   served++;
-  var label=n.mode==="review"?"Repaso":n.mode==="new"?"Frase nueva":n.mode==="retry"?"Repetición de un fallo":"Práctica libre";
-  $("#mode").textContent=label+" · nivel "+(cur.level==="Propia"?"propio":cur.level);
+  var label=n.mode==="review"?"Review":n.mode==="new"?"New sentence":n.mode==="retry"?"Retry mistake":"Free practice";
+  $("#mode").textContent=label+" · "+(cur.level==="Propia"?"custom":"level "+cur.level);
   targets=tokens(cur.text);
   targets.forEach(function(w,i){
     var wrap=document.createElement("div");wrap.className="w";
     var inp=document.createElement("input");
     inp.type="text";inp.autocomplete="off";inp.autocapitalize="off";inp.spellcheck=false;
-    inp.setAttribute("aria-label","Palabra "+(i+1)+" de "+targets.length);
+    inp.setAttribute("aria-label","Word "+(i+1)+" of "+targets.length);
     inp.style.width=Math.max(4,w.length+2)+"ch";
     inp.addEventListener("keydown",function(e){onKey(e,i)});
     inp.addEventListener("input",function(){onInput(i)});
@@ -299,6 +302,7 @@ function renderSentence(){
     inputs.push(inp);
   });
   $("#submit").disabled=false;$("#show").disabled=false;
+  updateWordCount();
   focusInput(0);
   setTimeout(speak,200);
 }
@@ -306,7 +310,9 @@ function renderSentence(){
 function onKey(e,i){
   if(e.key===" "){e.preventDefault();if(!submitted)focusInput(Math.min(i+1,inputs.length-1));return}
   if(e.key==="Enter"){e.preventDefault();if(submitted)renderSentence();else submit();return}
-  if(e.key==="Backspace"&&inputs[i].value===""&&i>0&&!submitted){e.preventDefault();focusInput(i-1)}
+  if(e.key==="Backspace"&&inputs[i].value===""&&i>0&&!submitted){e.preventDefault();focusInput(i-1);return}
+  if(e.key==="ArrowLeft"&&inputs[i].selectionStart===0&&inputs[i].selectionEnd===0&&i>0){e.preventDefault();focusInput(i-1);return}
+  if(e.key==="ArrowRight"&&inputs[i].selectionStart===inputs[i].value.length&&i<inputs.length-1){e.preventDefault();focusInput(i+1)}
 }
 function onInput(i){
   if(submitted)return;
@@ -319,6 +325,12 @@ function onInput(i){
     focusInput(Math.min(j+1,inputs.length-1));
   }
   refreshMarks();
+}
+function updateWordCount(){
+  var el=$("#wordCount");if(!el)return;
+  if(!targets.length){el.textContent="";return}
+  var ok=inputs.filter(function(inp,i){return inp.value&&grade(inp.value,targets[i])===2}).length;
+  el.textContent=ok+"/"+targets.length+" words";
 }
 /* Marcado en vivo: verde al acertar la palabra; rojo si te equivocas (al escribir una letra que no encaja o al salir de la casilla) */
 function refreshMarks(){
@@ -334,6 +346,7 @@ function refreshMarks(){
     }
     if(inp.className!==cls){inp.className=cls}
   });
+  updateWordCount();
 }
 
 function finish(revealOnly){
@@ -352,15 +365,15 @@ function finish(revealOnly){
   /* Ortografía estricta: una errata cuenta como error */
   var total=targets.length,pass=!revealOnly&&ok===total;
   var fb=$("#feedback"),retryNote="";
-  if(!pass&&(cur.tries||0)<2){retryQ.push({id:cur.id,at:served+3,tries:(cur.tries||0)+1});retryNote=" La repetirás hoy más tarde y volverá mañana."}
-  else if(!pass)retryNote=" Vuelve a repaso mañana.";
+  if(!pass&&(cur.tries||0)<2){retryQ.push({id:cur.id,at:served+3,tries:(cur.tries||0)+1});retryNote=" You will retry it later today and again tomorrow."}
+  else if(!pass)retryNote=" Back for review tomorrow.";
   if(revealOnly){
-    fb.innerHTML="Respuesta: <b></b>"+retryNote;
+    fb.innerHTML="Answer: <b></b>"+retryNote;
     fb.querySelector("b").textContent=cur.text;
   }else if(pass){
-    fb.textContent="Correcto: "+ok+" de "+total+" palabras exactas.";
+    fb.textContent="Correct: "+ok+" of "+total+" exact words.";
   }else{
-    fb.textContent=ok+" de "+total+" palabras exactas."+(near?" "+near+" con errata: la ortografía debe ser exacta.":"")+retryNote;
+    fb.textContent=ok+" of "+total+" exact words."+(near?" "+near+" with typos: spelling must be exact.":"")+retryNote;
   }
   fb.className=pass?"ok":(bad===0&&near>0&&!revealOnly?"near":"bad");
   if(pass)confetti();else{var wd=$("#words");wd.classList.remove("shake");void wd.offsetWidth;wd.classList.add("shake")}
@@ -384,11 +397,11 @@ function verifyCopy(){
   var typed=tokens($("#copyIn").value).join(" "),want=tokens(cur.text).join(" "),msg=$("#copyMsg");
   if(typed===want){
     needCopy=false;
-    msg.textContent="Bien. La has escrito correctamente.";msg.className="hint ok";
+    msg.textContent="Well done. You typed it correctly.";msg.className="hint ok";
     $("#copyIn").disabled=true;
     $("#next").disabled=false;$("#next").focus();
   }else{
-    msg.textContent="Todavía hay diferencias. Compara con la frase y escríbela de nuevo.";msg.className="hint bad";
+    msg.textContent="There are still differences. Compare with the sentence and type it again.";msg.className="hint bad";
     $("#copyIn").select();
   }
 }
@@ -418,7 +431,7 @@ function confirmTwice(btn,defaultLabel,onConfirm){
       onConfirm();
       return;
     }
-    btn.dataset.armed="1";btn.textContent="Confirmar acción";
+    btn.dataset.armed="1";btn.textContent="Click again to confirm";
     timer=setTimeout(function(){btn.dataset.armed="";btn.textContent=defaultLabel},4000);
   });
 }
@@ -429,22 +442,22 @@ $("#saveCustom").addEventListener("click",function(){
   customLines=$("#custom").value.split(/\r?\n/).map(function(l){return l.trim()}).filter(Boolean);
   lsSet(K_CUSTOM,customLines);
   buildSentences();renderSentence();
-  setMsg("#customMsg","Frases guardadas ("+customLines.length+").",true);
+  setMsg("#customMsg","Sentences saved ("+customLines.length+").",true);
 });
-confirmTwice($("#clearCustom"),"Borrar mis frases",function(){
+confirmTwice($("#clearCustom"),"Clear my sentences",function(){
   customLines=[];lsSet(K_CUSTOM,customLines);$("#custom").value="";
   buildSentences();renderSentence();
-  setMsg("#customMsg","Tus frases propias han sido borradas.",true);
+  setMsg("#customMsg","Your custom sentences have been cleared.",true);
 });
 
 $("#export").addEventListener("click",function(){
   var data=JSON.stringify({version:3,progress:progress,custom:customLines,days:days,errors:errors},null,2);
   var a=document.createElement("a");
   a.href=URL.createObjectURL(new Blob([data],{type:"application/json"}));
-  a.download="englishtype-progreso.json";
+  a.download="echotype-progress.json";
   document.body.appendChild(a);a.click();a.remove();
   setTimeout(function(){URL.revokeObjectURL(a.href)},1000);
-  setMsg("#progMsg","Progreso exportado.",true);
+  setMsg("#progMsg","Progress exported.",true);
 });
 $("#importBtn").addEventListener("click",function(){$("#importFile").click()});
 $("#importFile").addEventListener("change",function(){
@@ -453,24 +466,24 @@ $("#importFile").addEventListener("change",function(){
   r.onload=function(){
     try{
       var d=JSON.parse(r.result);
-      if(!d||typeof d.progress!=="object")throw new Error("formato");
+      if(!d||typeof d.progress!=="object")throw new Error("format");
       progress=d.progress;
-      if(Array.isArray(d.custom))customLines=d.custom; /* si el archivo no trae frases, se conservan las actuales */
+      if(Array.isArray(d.custom))customLines=d.custom; /* keep existing sentences if file has none */
       if(d.days&&typeof d.days==="object"){days=d.days;lsSet(K_DAYS,days)}
       if(d.errors&&typeof d.errors==="object"){errors=d.errors;lsSet(K_ERR,errors)}
       migrate();
       lsSet(K_PROG,progress);lsSet(K_CUSTOM,customLines);
       $("#custom").value=customLines.join("\n");
       buildSentences();renderSentence();
-      setMsg("#progMsg","Progreso importado correctamente.",true);
-    }catch(e){setMsg("#progMsg","El archivo no tiene un formato válido.",false)}
+      setMsg("#progMsg","Progress imported successfully.",true);
+    }catch(e){setMsg("#progMsg","Invalid file format.",false)}
   };
   r.readAsText(f);
   this.value="";
 });
-confirmTwice($("#reset"),"Reiniciar progreso",function(){
+confirmTwice($("#reset"),"Reset progress",function(){
   progress={};days={};errors={};retryQ=[];lsSet(K_PROG,progress);lsSet(K_DAYS,days);lsSet(K_ERR,errors);renderErrors();renderSentence();
-  setMsg("#progMsg","Progreso reiniciado.",true);
+  setMsg("#progMsg","Progress reset.",true);
 });
 
 /* Inicio */

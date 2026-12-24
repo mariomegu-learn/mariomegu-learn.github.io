@@ -1,90 +1,93 @@
 <!doctype html>
-<html lang="es">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>EnglishType</title>
+<title>EchoType</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
 <div class="wrap">
   <header class="top">
-    <div class="brand"><div class="left"><div class="logo" aria-hidden="true">ET</div><h1>EnglishType</h1></div><div class="hud" id="hud"></div></div>
-    <div class="progress" role="progressbar" aria-label="Frases aprendidas" aria-valuemin="0" aria-valuemax="100" id="prog"><i id="bar"></i></div>
+    <div class="brand"><div class="left"><div class="logo" aria-hidden="true">ET</div><h1>EchoType</h1></div><div class="hud" id="hud"></div></div>
+    <div class="progress" role="progressbar" aria-label="Learned phrases" aria-valuemin="0" aria-valuemax="100" id="prog"><i id="bar"></i></div>
     <div class="stats" id="stats"></div>
   </header>
 
   <main class="layout">
     <section class="card">
     <div class="controls">
-      <div class="levels" id="levels" role="group" aria-label="Nivel"></div>
-      <label>Velocidad
+      <div class="levels" id="levels" role="group" aria-label="Level"></div>
+      <label>Speed
         <input type="range" id="rate" min="0.5" max="1.2" step="0.1" value="1.0">
         <span id="rateVal">1.0x</span>
       </label>
     </div>
 
-    <div class="mode" id="mode"></div>
-    <p class="prompt">Escribe lo que oyes</p>
-    <p class="lead">Escucha la frase y escribe cada palabra en su casilla.</p>
+    <div class="modeRow"><div class="mode" id="mode"></div><span class="wordCount" id="wordCount"></span></div>
+    <p class="prompt">Type what you hear</p>
+    <p class="lead">Listen to the sentence and type each word in its box.</p>
     <div class="play">
-      <button id="play" type="button" aria-label="Escuchar la frase"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 10v4a1 1 0 0 0 1 1h3l4.3 3.6a1 1 0 0 0 1.7-.8V6.2a1 1 0 0 0-1.7-.8L7 9H4a1 1 0 0 0-1 1zm13.5 2a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg></button>
-      <div class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-      <span class="keyhint">Esc = repetir</span>
+      <button id="play" type="button" aria-label="Play sentence"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.14v14l11-7-11-7z"/></svg></button>
+      <div class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <span class="keyhint"><kbd>Esc</kbd> replay</span>
     </div>
 
     <div id="words" aria-live="off"></div>
 
     <div class="actions">
-      <button class="primary" id="submit" type="button">Comprobar</button>
-      <button id="show" type="button">Ver respuesta</button>
-      <button id="next" type="button">Siguiente</button>
+      <button class="primary" id="submit" type="button">Check</button>
+      <button id="show" type="button">Show answer</button>
+      <button id="next" type="button">Next</button>
     </div>
     <div id="feedback" role="status"></div>
     <div id="copy" class="copy" hidden>
-      <p class="copyLabel">Escucha de nuevo y escribe la frase correcta completa</p>
+      <p class="copyLabel">Listen again and type the full correct sentence</p>
       <p class="copyText" id="copyText"></p>
       <div class="copyRow">
-        <input id="copyIn" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Escribe la frase correcta">
-        <button class="primary" id="copyOk" type="button">Verificar</button>
+        <input id="copyIn" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Type the correct sentence">
+        <button class="primary" id="copyOk" type="button">Verify</button>
       </div>
       <div id="copyMsg" class="hint" role="status"></div>
     </div>
-    <div class="hint">Espacio pasa a la siguiente palabra. Enter comprueba. Para continuar debes terminar la corrección.</div>
+    <div class="hint">Space moves to the next word. Enter checks. Finish the correction to continue.</div>
     <div class="hint warn" id="nospeech" role="status" hidden></div>
     </section>
 
     <aside class="side">
       <details class="card">
-    <summary>Mis frases</summary>
+    <summary><span class="sumTitle">My sentences <span class="badge" id="customCount">0</span></span></summary>
     <div class="body">
-      <div class="hint">Una frase por línea. Puedes indicar el nivel antes con una barra, por ejemplo: B1|Please send me the report today. Cada frase necesita su audio de IA en la carpeta audio/ (ver tools/generate-audio-gemini.mjs --custom); sin audio se omite.</div>
+      <div class="hint">One sentence per line. You can prefix a level with a pipe, e.g. B1|Please send me the report today. Each sentence needs its AI audio in audio/ (see tools/generate-audio-gemini.mjs --custom); sentences without audio are skipped.</div>
       <textarea id="custom" placeholder="B1|We need to review the logs every day."></textarea>
       <div class="row">
-        <button id="saveCustom" type="button">Guardar frases</button>
-        <button id="clearCustom" type="button">Borrar mis frases</button>
+        <button id="saveCustom" type="button">Save sentences</button>
+        <button id="clearCustom" type="button">Clear my sentences</button>
       </div>
       <div id="customMsg" class="hint" role="status"></div>
     </div>
   </details>
 
   <details class="card" id="errCard">
-    <summary>Mis errores</summary>
+    <summary><span class="sumTitle">Mistakes <span class="badge" id="errCount">0</span></span></summary>
     <div class="body">
       <div class="hint" id="errHint"></div>
       <div id="errList" class="errList"></div>
-      <div class="row"><button id="errPractice" type="button">Practicar mis errores</button></div>
+      <div class="row"><button id="errPractice" type="button">Practice my mistakes</button></div>
     </div>
   </details>
 
   <details class="card">
-    <summary>Progreso</summary>
+    <summary><span class="sumTitle">Progress <span class="badge" id="progCount">0%</span></span></summary>
     <div class="body">
-      <div class="hint">El progreso se guarda en este navegador. Una frase cuenta como aprendida tras 4 aciertos en días distintos (repasos a 1, 3, 7, 14 y 30 días). Exporta un archivo para pasarlo a otro equipo o hacer copia de seguridad.</div>
+      <div class="hint">Progress is saved in this browser. A sentence counts as learned after 4 correct answers on separate days (reviews at 1, 3, 7, 14, and 30 days). Export a file to move it to another device or keep a backup.</div>
       <div class="row">
-        <button id="export" type="button">Exportar progreso</button>
-        <button id="importBtn" type="button">Importar progreso</button>
-        <button id="reset" type="button">Reiniciar progreso</button>
+        <button id="export" type="button">Export progress</button>
+        <button id="importBtn" type="button">Import progress</button>
+        <button id="reset" type="button">Reset progress</button>
         <input type="file" id="importFile" accept="application/json" hidden>
       </div>
       <div id="progMsg" class="hint" role="status"></div>
