@@ -1342,6 +1342,21 @@
       } else {
         movieCastPanel.hidden = true;
         movieCastList.innerHTML = "";
+        // Lazy enrich already-synced movies missing cast from Cinemeta
+        if (isMovie && item.externalSource === "cinemeta" && item.externalId && !item._castLoading) {
+          item._castLoading = true;
+          const tId = item.id;
+          fetch(`https://v3-cinemeta.strem.io/meta/movie/${encodeURIComponent(item.externalId)}.json`)
+            .then((r) => (r.ok ? r.json() : null))
+            .then((json) => {
+              const castNames = json?.meta?.cast;
+              if (Array.isArray(castNames) && castNames.length > 0) {
+                item.cast = castNames.slice(0, 16).map((name) => ({ name: String(name), character: "", image: "" }));
+                if (getDetailItemId() === tId) renderDetailView();
+              }
+            })
+            .catch(() => {});
+        }
       }
     }
 

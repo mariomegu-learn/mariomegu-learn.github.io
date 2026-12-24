@@ -1659,13 +1659,35 @@ button, input, select, textarea {
 
 .cast-grid-inline {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
-  gap: 10px;
-  margin-top: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+  width: 100%;
 }
 
 .movie-cast-panel {
   margin-top: 16px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 18px 20px;
+}
+
+.movie-cast-panel .cast-card {
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  background: rgba(15, 22, 36, 0.65);
+}
+
+.movie-cast-panel .cast-avatar,
+.movie-cast-panel .cast-avatar-fallback {
+  width: 42px;
+  height: 42px;
+  font-size: 13px;
+}
+
+.movie-cast-panel .cast-name {
+  font-size: 13px;
 }
 
 .cast-card {
