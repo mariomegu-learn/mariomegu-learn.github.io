@@ -378,6 +378,33 @@
     }
   }
 
+  async function getSyncMeta() {
+    if (!isConnected()) return null;
+    try {
+      const ref = db.collection("users").doc(currentUser.uid).collection("meta").doc("sync");
+      const snap = await ref.get({ source: "server" }).catch(() => ref.get());
+      return snap.exists ? (snap.data() || null) : { revision: 0, updatedAt: "", count: 0 };
+    } catch (err) {
+      return null;
+    }
+  }
+
+  async function setSyncMeta(meta) {
+    if (!isConnected()) return false;
+    try {
+      const ref = db.collection("users").doc(currentUser.uid).collection("meta").doc("sync");
+      await ref.set({
+        revision: Number(meta?.revision) || 1,
+        updatedAt: meta?.updatedAt || new Date().toISOString(),
+        count: Number(meta?.count) || 0,
+        source: String(meta?.source || "")
+      }, { merge: true });
+      return true;
+    } catch (err) {
+      return false;
+    }
+  }
+
   async function pullAllItems() {
     if (!isConnected()) return null;
     const colRef = db.collection("users").doc(currentUser.uid).collection("items");
@@ -404,6 +431,8 @@
     softDeleteItem,
     pushAllItems,
     pullAllItems,
+    getSyncMeta,
+    setSyncMeta,
     getUser: () => currentUser
   };
 })();

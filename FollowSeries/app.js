@@ -2266,8 +2266,10 @@
     });
     async function runManualDatabaseSync({ forceAll = false } = {}) {
       const LAST_SYNC_KEY = "watchlog_last_manual_sync_at";
+      const REV_KEY = "watchlog_sync_revision";
       const lastIso = !forceAll ? (localStorage.getItem(LAST_SYNC_KEY) || "") : "";
       const lastMs = lastIso ? Date.parse(lastIso) || 0 : 0;
+      const localRev = Number(localStorage.getItem(REV_KEY) || 0) || 0;
       const deletedMap = loadDeletedMap();
       const changedItems = lastMs > 0
         ? items.filter((it) => (Date.parse(it.updatedAt || "") || 0) >= lastMs)
@@ -2281,12 +2283,24 @@
           updatedAt: deletedAt
         }));
       const payload = [...changedItems, ...tombstones];
-      if (payload.length > 0) {
-        await window.FollowSeriesCloud.pushAllItems(payload);
+
+      // 1-read version check against users/{uid}/meta/sync
+      let cloudMeta = null;
+      if (typeof window.FollowSeriesCloud.getSyncMeta === "function") {
+        cloudMeta = await window.FollowSeriesCloud.getSyncMeta();
       }
-      // Pull latest server snapshot so separate origins (localhost vs GitHub Pages) converge cleanly
+      const hasMeta = cloudMeta !== null;
+      const cloudRev = hasMeta ? (Number(cloudMeta.revision) || 0) : 0;
+      const needsPull = forceAll || !hasMeta || cloudRev > localRev;
+      const needsPush = forceAll || payload.length > 0;
+
+      if (hasMeta && !needsPull && !needsPush) {
+        return { titles: 0, deletions: 0, pulledDelta: 0, revision: localRev, skippedAll: true };
+      }
+
+      // 1. Download remote changes first if cloud revision is newer
       let pulledDelta = 0;
-      if (typeof window.FollowSeriesCloud.pullAllItems === "function") {
+      if (needsPull && typeof window.FollowSeriesCloud.pullAllItems === "function") {
         const snap = await window.FollowSeriesCloud.pullAllItems();
         if (snap && Array.isArray(snap.docs)) {
           const prevCount = items.length;
@@ -2294,14 +2308,34 @@
           pulledDelta = items.length - prevCount;
         }
       }
-      try { localStorage.setItem(LAST_SYNC_KEY, new Date().toISOString()); } catch (_) {}
+
+      // 2. Upload local pending changes and bump global revision
+      let nextRev = Math.max(cloudRev, localRev);
+      if (needsPush && payload.length > 0) {
+        await window.FollowSeriesCloud.pushAllItems(payload);
+        nextRev += 1;
+        if (typeof window.FollowSeriesCloud.setSyncMeta === "function") {
+          await window.FollowSeriesCloud.setSyncMeta({
+            revision: nextRev,
+            updatedAt: new Date().toISOString(),
+            count: items.length,
+            source: window.location.host || "web"
+          });
+        }
+      }
+
+      try {
+        localStorage.setItem(LAST_SYNC_KEY, new Date().toISOString());
+        localStorage.setItem(REV_KEY, String(nextRev));
+      } catch (_) {}
       updateNavBadges();
       renderCurrentView();
       return {
         titles: changedItems.length,
         deletions: tombstones.length,
         pulledDelta,
-        skippedAll: payload.length === 0 && pulledDelta === 0
+        revision: nextRev,
+        skippedAll: !needsPush && pulledDelta === 0
       };
     }
 
@@ -2326,9 +2360,10 @@
         if (label) label.textContent = "Syncing...";
         try {
           const res = await runManualDatabaseSync({ forceAll: Boolean(ev.shiftKey) });
+          const revTag = res.revision ? ` · v${res.revision}` : "";
           showToast(res.skippedAll
-            ? `Already up to date with Firestore (${items.length} titles).`
-            : `Synced: ${res.titles} uploaded${res.deletions ? `, ${res.deletions} deletions` : ""}${res.pulledDelta ? `, ${res.pulledDelta > 0 ? "+" : ""}${res.pulledDelta} pulled` : ""} · ${items.length} total.`);
+            ? `Already up to date${revTag} (${items.length} titles).`
+            : `Synced${revTag}: ${res.titles} uploaded${res.deletions ? `, ${res.deletions} deletions` : ""}${res.pulledDelta ? `, ${res.pulledDelta > 0 ? "+" : ""}${res.pulledDelta} pulled` : ""} · ${items.length} total.`);
         } catch (err) {
           showToast(`Sync failed: ${err?.message || "unknown error"}`);
         } finally {
