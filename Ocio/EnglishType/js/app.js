@@ -276,7 +276,7 @@ function renderSentence(){
   box.innerHTML="";inputs=[];targets=[];submitted=false;needCopy=false;
   $("#feedback").textContent="";$("#feedback").className="";
   $("#copy").hidden=true;$("#copyIn").value="";$("#copyIn").disabled=false;$("#copyMsg").textContent="";$("#copyMsg").className="hint";
-  $("#next").disabled=true;
+  $("#next").disabled=true;$("#next").classList.remove("ready");
   renderStats();
   if(!n){
     cur=null;
@@ -382,7 +382,7 @@ function finish(revealOnly){
   recordWords(grades);
   renderStats();renderErrors();
   $("#submit").disabled=true;$("#show").disabled=true;
-  if(pass){$("#next").disabled=false;$("#next").focus()}
+  if(pass){$("#next").disabled=false;$("#next").classList.add("ready");$("#next").focus()}
   else{
     /* Práctica activa: escuchar de nuevo y escribir la frase correcta completa antes de continuar */
     needCopy=true;
@@ -399,7 +399,7 @@ function verifyCopy(){
     needCopy=false;
     msg.textContent="Well done. You typed it correctly.";msg.className="hint ok";
     $("#copyIn").disabled=true;
-    $("#next").disabled=false;$("#next").focus();
+    $("#next").disabled=false;$("#next").classList.add("ready");$("#next").focus();
   }else{
     msg.textContent="There are still differences. Compare with the sentence and type it again.";msg.className="hint bad";
     $("#copyIn").select();
@@ -417,7 +417,13 @@ if($("#newSession"))$("#newSession").addEventListener("click",function(){note(""
 $("#copyOk").addEventListener("click",verifyCopy);
 $("#copyIn").addEventListener("keydown",function(e){if(e.key==="Enter"){e.preventDefault();verifyCopy()}});
 $("#errPractice").addEventListener("click",function(){settings.level="Errores";lsSet(K_SET,settings);renderLevels();note("");renderSentence()});
-document.addEventListener("keydown",function(e){if(e.key==="Escape"){e.preventDefault();speak()}});
+document.addEventListener("keydown",function(e){
+  if(e.key==="Escape"){e.preventDefault();speak();return}
+  if(e.key==="Enter"&&submitted&&!needCopy&&cur){
+    var tag=document.activeElement?document.activeElement.tagName:"";
+    if(tag!=="TEXTAREA"&&tag!=="BUTTON"){e.preventDefault();note("");renderSentence()}
+  }
+});
 
 function setMsg(sel,text,ok){
   var el=$(sel);if(!el)return;

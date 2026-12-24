@@ -116,6 +116,20 @@
 
       <div id="words" aria-live="off"></div>
 
+      <div id="feedback" role="status"></div>
+
+      <div id="copy" class="copy" hidden>
+        <p class="copyLabel">Listen again and type the full correct sentence</p>
+        <p class="copyText" id="copyText"></p>
+        <div class="copyRow">
+          <input id="copyIn" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Type the correct sentence">
+          <button class="primary" id="copyOk" type="button">Verify</button>
+        </div>
+        <div id="copyMsg" class="hint" role="status"></div>
+      </div>
+
+      <div class="hint warn" id="nospeech" role="status" hidden></div>
+
       <div class="composerBar">
         <div class="barLeft">
           <button id="show" type="button">Show answer</button>
@@ -130,20 +144,6 @@
         </div>
       </div>
     </section>
-
-    <div id="feedback" role="status"></div>
-
-    <div id="copy" class="copy" hidden>
-      <p class="copyLabel">Listen again and type the full correct sentence</p>
-      <p class="copyText" id="copyText"></p>
-      <div class="copyRow">
-        <input id="copyIn" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Type the correct sentence">
-        <button class="primary" id="copyOk" type="button">Verify</button>
-      </div>
-      <div id="copyMsg" class="hint" role="status"></div>
-    </div>
-
-    <div class="hint warn" id="nospeech" role="status" hidden></div>
   </main>
 </div>
 
