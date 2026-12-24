@@ -2859,8 +2859,16 @@
         const r = parseFloat(meta.imdbRating);
         if (Number.isFinite(r)) item.officialRating = r;
       }
-      if (Array.isArray(meta.cast) && meta.cast.length) {
-        item.cast = meta.cast.slice(0, 12).map((name) => ({ name: String(name), character: "", image: "" }));
+      if (window.WatchlogApi?.buildCinemetaCastList) {
+        const castList = window.WatchlogApi.buildCinemetaCastList(meta);
+        if (castList.length) {
+          item.cast = castList;
+          if (window.WatchlogApi.enrichCastPortraits) {
+            await window.WatchlogApi.enrichCastPortraits(item.cast);
+          }
+        }
+      } else if (Array.isArray(meta.cast) && meta.cast.length) {
+        item.cast = meta.cast.slice(0, 12).map((name) => ({ name: String(name), character: "Cast", image: "" }));
       }
       const rt = String(meta.runtime || "").match(/(\d+)/);
       if (rt) {

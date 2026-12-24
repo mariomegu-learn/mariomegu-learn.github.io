@@ -1315,15 +1315,17 @@
     const sectionHead = document.querySelector(".detail-section-head");
     if (sectionHead) sectionHead.hidden = isMovie;
 
+    const ROLE_ES = { "Cast": "Reparto", "Director": "Director", "Writer": "Guionista" };
     const renderCastCardHtml = (c) => {
       const name = c?.name || "";
-      const role = c?.character || "";
+      const rawRole = c?.character || "";
+      const role = isEs ? (ROLE_ES[rawRole] || rawRole) : rawRole;
       const img = c?.image || "";
       const initials = name.split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "?";
       return `
         <div class="cast-card">
           ${img
-            ? `<img class="cast-avatar" src="${escapeHtml(img)}" alt="${escapeHtml(name)}" loading="lazy">`
+            ? `<img class="cast-avatar" src="${escapeHtml(img)}" alt="${escapeHtml(name)}" loading="lazy" onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='flex';"><div class="cast-avatar-fallback" aria-hidden="true" style="display:none">${escapeHtml(initials)}</div>`
             : `<div class="cast-avatar-fallback" aria-hidden="true">${escapeHtml(initials)}</div>`}
           <div class="cast-info">
             <span class="cast-name" title="${escapeHtml(name)}">${escapeHtml(name)}</span>
@@ -1333,30 +1335,43 @@
       `;
     };
 
+    const isDoc = item.category === "doc";
     if (movieCastPanel && movieCastList) {
       const movieCast = Array.isArray(item.cast) ? item.cast : [];
-      if (isMovie && movieCast.length > 0) {
-        if (movieCastHeading) movieCastHeading.textContent = isEs ? "Reparto" : "Cast";
+      const hasMissingPortraits = movieCast.some((c) => !c.image || !c.character);
+      const showInlineCast = (isMovie || (isDoc && (!guide || !guide.seasons.length))) && movieCast.length > 0;
+      if (showInlineCast) {
+        if (movieCastHeading) movieCastHeading.textContent = isEs ? "Reparto y equipo" : "Cast & crew";
         movieCastList.innerHTML = movieCast.map(renderCastCardHtml).join("");
         movieCastPanel.hidden = false;
       } else {
         movieCastPanel.hidden = true;
         movieCastList.innerHTML = "";
-        // Lazy enrich already-synced movies missing cast from Cinemeta
-        if (isMovie && item.externalSource === "cinemeta" && item.externalId && !item._castLoading) {
-          item._castLoading = true;
-          const tId = item.id;
-          fetch(`https://v3-cinemeta.strem.io/meta/movie/${encodeURIComponent(item.externalId)}.json`)
-            .then((r) => (r.ok ? r.json() : null))
-            .then((json) => {
-              const castNames = json?.meta?.cast;
-              if (Array.isArray(castNames) && castNames.length > 0) {
-                item.cast = castNames.slice(0, 16).map((name) => ({ name: String(name), character: "", image: "" }));
-                if (getDetailItemId() === tId) renderDetailView();
+      }
+
+      // Lazy enrich portraits + roles (Director / Writer / Cast) for movies & documentaries
+      if ((isMovie || isDoc) && item.externalSource === "cinemeta" && item.externalId && (!movieCast.length || hasMissingPortraits) && !item._castLoading) {
+        item._castLoading = true;
+        const tId = item.id;
+        (async () => {
+          try {
+            let nextCast = movieCast.map((c) => ({ ...c }));
+            if (!nextCast.length || nextCast.every((c) => !c.character)) {
+              const r = await fetch(`https://v3-cinemeta.strem.io/meta/movie/${encodeURIComponent(item.externalId)}.json`);
+              const json = r.ok ? await r.json() : null;
+              if (json?.meta && window.WatchlogApi?.buildCinemetaCastList) {
+                nextCast = window.WatchlogApi.buildCinemetaCastList(json.meta);
               }
-            })
-            .catch(() => {});
-        }
+            }
+            if (nextCast.length && window.WatchlogApi?.enrichCastPortraits) {
+              await window.WatchlogApi.enrichCastPortraits(nextCast);
+            }
+            if (nextCast.length) {
+              item.cast = nextCast;
+              if (getDetailItemId() === tId) renderDetailView();
+            }
+          } catch (_) {}
+        })();
       }
     }
 

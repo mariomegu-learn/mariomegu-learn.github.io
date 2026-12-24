@@ -423,6 +423,80 @@
     };
   }
 
+  const PERSON_IMG_CACHE_KEY = "watchlog_person_img_v1";
+  let personImgCache = null;
+
+  function loadPersonImgCache() {
+    if (personImgCache) return personImgCache;
+    try {
+      const raw = localStorage.getItem(PERSON_IMG_CACHE_KEY);
+      personImgCache = raw ? JSON.parse(raw) : {};
+    } catch (_) {
+      personImgCache = {};
+    }
+    return personImgCache;
+  }
+
+  function savePersonImgCache() {
+    try {
+      const keys = Object.keys(personImgCache || {});
+      if (keys.length > 400) {
+        const pruned = {};
+        keys.slice(keys.length - 400).forEach((k) => { pruned[k] = personImgCache[k]; });
+        personImgCache = pruned;
+      }
+      localStorage.setItem(PERSON_IMG_CACHE_KEY, JSON.stringify(personImgCache));
+    } catch (_) {}
+  }
+
+  async function fetchPersonPortrait(name) {
+    const clean = String(name || "").trim();
+    if (!clean) return "";
+    const key = clean.toLowerCase();
+    const cache = loadPersonImgCache();
+    if (Object.prototype.hasOwnProperty.call(cache, key)) return cache[key] || "";
+    try {
+      const res = await fetch(`https://api.tvmaze.com/search/people?q=${encodeURIComponent(clean)}`);
+      if (!res.ok) return "";
+      const list = await res.json();
+      const exact = (list || []).find((e) => e?.person?.name?.toLowerCase() === key) || (list || [])[0];
+      const img = exact?.person?.image?.medium || exact?.person?.image?.original || "";
+      cache[key] = img;
+      savePersonImgCache();
+      return img;
+    } catch (_) {
+      return "";
+    }
+  }
+
+  async function enrichCastPortraits(castList) {
+    if (!Array.isArray(castList) || !castList.length) return castList;
+    const targets = castList.filter((c) => c && c.name && !c.image).slice(0, 12);
+    await Promise.all(targets.map(async (c) => {
+      const img = await fetchPersonPortrait(c.name);
+      if (img) c.image = img;
+    }));
+    return castList;
+  }
+
+  function buildCinemetaCastList(meta) {
+    const seen = new Set();
+    const out = [];
+    const push = (name, character) => {
+      const clean = String(name || "").trim();
+      if (!clean) return;
+      const k = clean.toLowerCase();
+      if (seen.has(k)) return;
+      seen.add(k);
+      out.push({ name: clean, character: character || "", image: "" });
+    };
+    const asArr = (v) => (Array.isArray(v) ? v : (typeof v === "string" ? v.split(",").map((s) => s.trim()) : []));
+    asArr(meta?.cast).slice(0, 12).forEach((n) => push(n, "Cast"));
+    asArr(meta?.director).slice(0, 4).forEach((n) => push(n, "Director"));
+    asArr(meta?.writer).slice(0, 4).forEach((n) => push(n, "Writer"));
+    return out;
+  }
+
   window.WatchlogApi = {
     TVMAZE_SEASON_SCOPES,
     SEARCH_QUERY_ALIASES,
@@ -440,6 +514,9 @@
     fetchItemUpdate,
     pickBestCinemetaMovie,
     fetchMovieMetadataPatch,
-    loadCinemetaSeriesGuide
+    loadCinemetaSeriesGuide,
+    fetchPersonPortrait,
+    enrichCastPortraits,
+    buildCinemetaCastList
   };
 })();
