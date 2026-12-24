@@ -1319,7 +1319,9 @@
     }
 
     const watchedSet = new Set(Array.isArray(item.watchedEpIds) ? item.watchedEpIds : []);
-    $("detailSeasonsMeta").textContent = `${guide.seasons.length} seasons · ${guide.airedTotal} aired episodes`;
+    $("detailSeasonsMeta").textContent = isEs
+      ? `${guide.seasons.length} temporadas · ${guide.airedTotal} episodios emitidos`
+      : `${guide.seasons.length} seasons · ${guide.airedTotal} aired episodes`;
 
     grid.innerHTML = guide.seasons.map((s) => {
       const airedEps = s.episodes.filter((e) => e.aired);
@@ -1327,7 +1329,7 @@
       const pct = airedEps.length > 0 ? (seenCount / airedEps.length) * 100 : 0;
       const isComplete = airedEps.length > 0 && seenCount === airedEps.length;
       const isActive = s.number === activeSeasonNum;
-      const label = `Season ${s.number}`;
+      const label = isEs ? `Temporada ${s.number}` : `Season ${s.number}`;
       return `
         <button class="season-card ${isActive ? "active" : ""} ${isComplete ? "complete" : ""}" type="button" data-season-num="${s.number}">
           <div class="season-card-head">
@@ -1350,8 +1352,12 @@
     panel.hidden = false;
     const airedCount = activeSeason.episodes.filter((e) => e.aired).length;
     const seenInSeason = activeSeason.episodes.filter((e) => e.aired && watchedSet.has(e.id)).length;
-    $("activeSeasonTitle").textContent = `Season ${activeSeason.number}`;
-    $("activeSeasonMeta").textContent = `${seenInSeason} of ${airedCount} aired episodes watched`;
+    $("activeSeasonTitle").textContent = isEs ? `Temporada ${activeSeason.number}` : `Season ${activeSeason.number}`;
+    $("activeSeasonMeta").textContent = isEs
+      ? `${seenInSeason} de ${airedCount} episodios emitidos vistos`
+      : `${seenInSeason} of ${airedCount} aired episodes watched`;
+
+    const pendingEpTranslations = [];
 
     $("episodeList").innerHTML = activeSeason.episodes.map((ep) => {
       const checked = watchedSet.has(ep.id);
@@ -1367,12 +1373,17 @@
       const xBtnHtml = xLink
         ? (targetItem
             ? `<button class="crossover-link-btn" type="button" data-crossover-target="${escapeHtml(targetItem.id)}" data-crossover-season="${xLink.season}" data-crossover-ep="${xLink.ep}">
-                ↪ ${escapeHtml(xLink.label)}: continues in ${escapeHtml(targetItem.title)} ${xEpCode}
+                ↪ ${escapeHtml(xLink.label)}: ${isEs ? "continúa en" : "continues in"} ${escapeHtml(targetItem.title)} ${xEpCode}
               </button>`
-            : `<span class="crossover-link-btn external" title="Not in your library yet">
-                ↪ ${escapeHtml(xLink.label)}: continues in ${escapeHtml(xLink.targetTitle || xLink.targetId)} ${xEpCode} <small>(not in library)</small>
+            : `<span class="crossover-link-btn external" title="${isEs ? "Aún no está en tu biblioteca" : "Not in your library yet"}">
+                ↪ ${escapeHtml(xLink.label)}: ${isEs ? "continúa en" : "continues in"} ${escapeHtml(xLink.targetTitle || xLink.targetId)} ${xEpCode} <small>(${isEs ? "no está en tu biblioteca" : "not in library"})</small>
               </span>`)
         : "";
+      const rawEpDesc = ep.summary || "";
+      const cachedEpDesc = isEs && rawEpDesc ? window.WatchlogI18n?.getCachedTranslation(rawEpDesc) : null;
+      if (isEs && rawEpDesc && !cachedEpDesc) {
+        pendingEpTranslations.push({ epId: ep.id, text: rawEpDesc });
+      }
       return `
         <article class="episode-row ${checked ? "watched" : ""}" data-ep-row-id="${ep.id}" data-ep-s="${activeSeason.number}" data-ep-n="${ep.number}">
           <div class="episode-num">
@@ -1382,16 +1393,16 @@
           <div class="episode-body">
             <div class="episode-title-row">
               <span class="episode-title">${escapeHtml(ep.name)}</span>
-              ${!ep.aired ? `<span class="air-pill air-upcoming">Upcoming</span>` : ""}
+              ${!ep.aired ? `<span class="air-pill air-upcoming">${isEs ? "Próximo" : "Upcoming"}</span>` : ""}
               ${meta.length ? `<span class="episode-meta">${escapeHtml(meta.join(" · "))}</span>` : ""}
             </div>
-            <p class="episode-desc">${escapeHtml(ep.summary)}</p>
+            <p class="episode-desc" data-ep-desc-id="${ep.id}">${escapeHtml(cachedEpDesc || rawEpDesc)}</p>
             ${xBtnHtml}
           </div>
-          <label class="ep-switch" title="${checked ? "Mark as unwatched" : "Mark as watched"}">
+          <label class="ep-switch" title="${checked ? (isEs ? "Marcar como no visto" : "Mark as unwatched") : (isEs ? "Marcar como visto" : "Mark as watched")}">
             <input type="checkbox" data-ep-toggle-id="${ep.id}" ${checked ? "checked" : ""}>
             <span class="ep-slider" aria-hidden="true"></span>
-            <span class="ep-switch-label">${checked ? "Watched" : "Pending"}</span>
+            <span class="ep-switch-label">${checked ? (isEs ? "Visto" : "Watched") : (isEs ? "Pendiente" : "Pending")}</span>
           </label>
         </article>
       `;
@@ -1405,10 +1416,31 @@
       return `
         <div class="series-continuation-bar">
           <span class="series-continuation-text">${escapeHtml(cont.note)} <strong>${escapeHtml(nextSeries.title)}</strong> (S${String(cont.season).padStart(2, "0")}E${String(cont.ep).padStart(2, "0")})</span>
-          <button class="btn btn-sm btn-primary" type="button" data-crossover-target="${escapeHtml(cont.targetId)}" data-crossover-season="${cont.season}" data-crossover-ep="${cont.ep}">Open ${escapeHtml(nextSeries.title)}</button>
+          <button class="btn btn-sm btn-primary" type="button" data-crossover-target="${escapeHtml(cont.targetId)}" data-crossover-season="${cont.season}" data-crossover-ep="${cont.ep}">${isEs ? "Abrir" : "Open"} ${escapeHtml(nextSeries.title)}</button>
         </div>
       `;
     })();
+
+    // Auto-translate uncached episode descriptions in small concurrent batches (ES mode)
+    if (isEs && pendingEpTranslations.length > 0 && window.WatchlogI18n?.translateToEs) {
+      const targetItemId = item.id;
+      const targetSeasonNum = activeSeason.number;
+      (async () => {
+        const batchSize = 4;
+        for (let i = 0; i < pendingEpTranslations.length; i += batchSize) {
+          if (window.WatchlogI18n?.getLang() !== "es") return;
+          if (getDetailItemId() !== targetItemId || getActiveSeasonNum() !== targetSeasonNum) return;
+          const chunk = pendingEpTranslations.slice(i, i + batchSize);
+          await Promise.all(chunk.map(async ({ epId, text }) => {
+            const tr = await window.WatchlogI18n.translateToEs(text);
+            if (!tr || window.WatchlogI18n?.getLang() !== "es") return;
+            if (getDetailItemId() !== targetItemId || getActiveSeasonNum() !== targetSeasonNum) return;
+            const el = document.querySelector(`[data-ep-desc-id="${epId}"]`);
+            if (el) el.textContent = tr;
+          }));
+        }
+      })();
+    }
 
     // Scroll & highlight crossover destination episode if navigated via link
     if (pendingJumpTarget && pendingJumpTarget.itemId === item.id && pendingJumpTarget.season === activeSeason.number) {
