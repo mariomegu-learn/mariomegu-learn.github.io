@@ -2859,6 +2859,9 @@
         const r = parseFloat(meta.imdbRating);
         if (Number.isFinite(r)) item.officialRating = r;
       }
+      if (Array.isArray(meta.cast) && meta.cast.length) {
+        item.cast = meta.cast.slice(0, 12).map((name) => ({ name: String(name), character: "", image: "" }));
+      }
       const rt = String(meta.runtime || "").match(/(\d+)/);
       if (rt) {
         item.minutesPerEpisode = parseInt(rt[1], 10);
@@ -2982,10 +2985,35 @@
         return;
       }
 
-      const res = await fetch(`https://api.tvmaze.com/shows/${showId}?embed=episodes`);
+      const res = await fetch(`https://api.tvmaze.com/shows/${showId}?embed[]=episodes&embed[]=cast&embed[]=seasons`);
       if (!res.ok) throw new Error(`TVMaze HTTP ${res.status}`);
       const detail = await res.json();
       const allRawEps = detail._embedded?.episodes || [];
+      const rawSeasonsMeta = detail._embedded?.seasons || [];
+      const rawCast = detail._embedded?.cast || [];
+      const seasonsMeta = {};
+      rawSeasonsMeta.forEach((s) => {
+        if (!s || !s.number) return;
+        seasonsMeta[s.number] = {
+          number: s.number,
+          summary: stripHtml(s.summary) || "",
+          premiereDate: s.premiereDate || "",
+          endDate: s.endDate || "",
+          image: s.image?.medium || s.image?.original || ""
+        };
+      });
+      const seenCast = new Set();
+      const cast = [];
+      rawCast.forEach((entry) => {
+        const name = entry?.person?.name || "";
+        if (!name || seenCast.has(name)) return;
+        seenCast.add(name);
+        cast.push({
+          name,
+          character: entry?.character?.name || "",
+          image: entry?.person?.image?.medium || entry?.person?.image?.original || ""
+        });
+      });
       const rawEps = scope
         ? allRawEps.filter((ep) => scope.seasons.includes(ep.season))
         : (pkSeasonFilter ? allRawEps.filter((ep) => ep.season === pkSeasonFilter) : allRawEps);
@@ -3026,6 +3054,8 @@
         showId,
         posterUrl: detail.image?.original || detail.image?.medium || item.posterUrl || "",
         summary: stripHtml(detail.summary) || "",
+        seasonsMeta,
+        cast: cast.slice(0, 16),
         seasons,
         airedTotal: airedOrdered.length,
         airStatus: scope ? "ended" : mapTvMazeStatus(detail.status),

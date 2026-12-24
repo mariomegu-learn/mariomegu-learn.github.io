@@ -537,6 +537,12 @@
         </div>
         <div class="season-cards-grid" id="seasonCardsGrid"></div>
 
+        <!-- Movie Cast Panel (shown only for movies when cast is available) -->
+        <section class="panel cast-panel movie-cast-panel" id="movieCastPanel" hidden>
+          <h2 id="movieCastHeading">Cast</h2>
+          <div class="cast-grid-inline" id="movieCastList"></div>
+        </section>
+
         <div class="season-episodes-panel" id="seasonEpisodesPanel" hidden>
           <div class="season-panel-head">
             <div>
@@ -548,7 +554,18 @@
               <button class="btn btn-sm btn-ghost" id="btnUnmarkSeasonWatched" type="button">Unmark</button>
             </div>
           </div>
-          <div class="episode-list" id="episodeList"></div>
+
+          <!-- Season Synopsis Card (shown beneath selected season header) -->
+          <div class="season-synopsis-card" id="seasonSynopsisCard" hidden></div>
+
+          <!-- 1/4 Cast (left) + 3/4 Episodes (right) -->
+          <div class="detail-content-split" id="detailContentSplit">
+            <aside class="cast-panel" id="detailCastPanel" aria-label="Cast" hidden>
+              <h3 class="cast-panel-title" id="detailCastTitle">Cast</h3>
+              <div class="cast-list" id="detailCastList"></div>
+            </aside>
+            <div class="episode-list" id="episodeList"></div>
+          </div>
         </div>
       </section>
 

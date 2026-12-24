@@ -1307,10 +1307,44 @@
     // Seasons & episodes
     const grid = $("seasonCardsGrid");
     const panel = $("seasonEpisodesPanel");
+    const movieCastPanel = $("movieCastPanel");
+    const movieCastList = $("movieCastList");
+    const movieCastHeading = $("movieCastHeading");
     const btnSyncDetail = $("btnSyncDetail");
     if (btnSyncDetail) btnSyncDetail.hidden = isMovie;
     const sectionHead = document.querySelector(".detail-section-head");
     if (sectionHead) sectionHead.hidden = isMovie;
+
+    const renderCastCardHtml = (c) => {
+      const name = c?.name || "";
+      const role = c?.character || "";
+      const img = c?.image || "";
+      const initials = name.split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "?";
+      return `
+        <div class="cast-card">
+          ${img
+            ? `<img class="cast-avatar" src="${escapeHtml(img)}" alt="${escapeHtml(name)}" loading="lazy">`
+            : `<div class="cast-avatar-fallback" aria-hidden="true">${escapeHtml(initials)}</div>`}
+          <div class="cast-info">
+            <span class="cast-name" title="${escapeHtml(name)}">${escapeHtml(name)}</span>
+            ${role ? `<span class="cast-role" title="${escapeHtml(role)}">${escapeHtml(role)}</span>` : ""}
+          </div>
+        </div>
+      `;
+    };
+
+    if (movieCastPanel && movieCastList) {
+      const movieCast = Array.isArray(item.cast) ? item.cast : [];
+      if (isMovie && movieCast.length > 0) {
+        if (movieCastHeading) movieCastHeading.textContent = isEs ? "Reparto" : "Cast";
+        movieCastList.innerHTML = movieCast.map(renderCastCardHtml).join("");
+        movieCastPanel.hidden = false;
+      } else {
+        movieCastPanel.hidden = true;
+        movieCastList.innerHTML = "";
+      }
+    }
+
     if (!guide || !guide.seasons.length) {
       $("detailSeasonsMeta").textContent = "";
       grid.innerHTML = "";
@@ -1356,6 +1390,97 @@
     $("activeSeasonMeta").textContent = isEs
       ? `${seenInSeason} de ${airedCount} episodios emitidos vistos`
       : `${seenInSeason} of ${airedCount} aired episodes watched`;
+
+    // Season synopsis card
+    const synCard = $("seasonSynopsisCard");
+    if (synCard) {
+      const sMeta = guide.seasonsMeta?.[activeSeason.number] || null;
+      const rawSeasonSyn = sMeta?.summary || "";
+      const dateSpan = [sMeta?.premiereDate, sMeta?.endDate].filter(Boolean).join(" → ");
+      if (rawSeasonSyn || dateSpan) {
+        const cachedSeasonSyn = isEs && rawSeasonSyn ? window.WatchlogI18n?.getCachedTranslation(rawSeasonSyn) : null;
+        synCard.innerHTML = `
+          <div class="season-synopsis-head">
+            <span class="season-synopsis-label">${isEs ? `Sinopsis · Temporada ${activeSeason.number}` : `Season ${activeSeason.number} synopsis`}</span>
+            ${dateSpan ? `<span class="season-synopsis-dates">${escapeHtml(dateSpan)}</span>` : ""}
+          </div>
+          <p class="season-synopsis-text" id="seasonSynopsisText">${escapeHtml(cachedSeasonSyn || rawSeasonSyn || (isEs ? "Sin sinopsis disponible para esta temporada." : "No synopsis available for this season."))}</p>
+        `;
+        synCard.hidden = false;
+        if (isEs && rawSeasonSyn && !cachedSeasonSyn && window.WatchlogI18n?.translateToEs) {
+          const tItemId = item.id;
+          const tSeason = activeSeason.number;
+          window.WatchlogI18n.translateToEs(rawSeasonSyn).then((tr) => {
+            if (!tr || window.WatchlogI18n?.getLang() !== "es") return;
+            if (getDetailItemId() !== tItemId || getActiveSeasonNum() !== tSeason) return;
+            const el = $("seasonSynopsisText");
+            if (el) el.textContent = tr;
+          });
+        }
+      } else {
+        synCard.hidden = true;
+        synCard.innerHTML = "";
+      }
+    }
+
+    // 1/4 Cast panel (left) + 3/4 Episodes (right)
+    const splitEl = $("detailContentSplit");
+    const castPanel = $("detailCastPanel");
+    const castTitle = $("detailCastTitle");
+    const castList = $("detailCastList");
+    const guideCast = Array.isArray(guide.cast) ? guide.cast : (Array.isArray(item.cast) ? item.cast : []);
+    if (castPanel && castList && splitEl) {
+      if (castTitle) castTitle.textContent = isEs ? "Reparto principal" : "Main cast";
+      if (guideCast.length > 0) {
+        castList.innerHTML = guideCast.map(renderCastCardHtml).join("");
+        castPanel.hidden = false;
+        splitEl.classList.remove("no-cast");
+      } else {
+        castPanel.hidden = true;
+        castList.innerHTML = "";
+        splitEl.classList.add("no-cast");
+      }
+    }
+
+    // Lazy enrich older cached TVMaze guides missing cast / season synopses
+    if (guide.showId && (!guide.cast || !guide.seasonsMeta) && !guide._castLoading) {
+      guide._castLoading = true;
+      const tItemId = item.id;
+      Promise.all([
+        fetch(`https://api.tvmaze.com/shows/${guide.showId}/seasons`).then((r) => (r.ok ? r.json() : [])).catch(() => []),
+        fetch(`https://api.tvmaze.com/shows/${guide.showId}/cast`).then((r) => (r.ok ? r.json() : [])).catch(() => [])
+      ]).then(([rawSeasonsMeta, rawCast]) => {
+        const sm = {};
+        (rawSeasonsMeta || []).forEach((s) => {
+          if (!s || !s.number) return;
+          sm[s.number] = {
+            number: s.number,
+            summary: stripHtml(s.summary) || "",
+            premiereDate: s.premiereDate || "",
+            endDate: s.endDate || "",
+            image: s.image?.medium || s.image?.original || ""
+          };
+        });
+        const seen = new Set();
+        const cc = [];
+        (rawCast || []).forEach((entry) => {
+          const name = entry?.person?.name || "";
+          if (!name || seen.has(name)) return;
+          seen.add(name);
+          cc.push({
+            name,
+            character: entry?.character?.name || "",
+            image: entry?.person?.image?.medium || entry?.person?.image?.original || ""
+          });
+        });
+        guide.seasonsMeta = sm;
+        guide.cast = cc.slice(0, 16);
+        if (window.FollowSeriesDB && typeof window.FollowSeriesDB.saveGuide === "function") {
+          window.FollowSeriesDB.saveGuide(tItemId, guide).catch?.(() => {});
+        }
+        if (getDetailItemId() === tItemId) renderDetailView();
+      });
+    }
 
     const pendingEpTranslations = [];
 
