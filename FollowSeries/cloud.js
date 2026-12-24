@@ -378,6 +378,18 @@
     }
   }
 
+  async function pullAllItems() {
+    if (!isConnected()) return null;
+    const colRef = db.collection("users").doc(currentUser.uid).collection("items");
+    const snap = await colRef.get({ source: "server" }).catch(() => colRef.get());
+    const docs = [];
+    snap.forEach((doc) => {
+      const data = doc.data();
+      if (data) docs.push({ ...data, id: data.id || doc.id });
+    });
+    return { docs, empty: snap.empty, isServerConfirmed: true };
+  }
+
   window.FollowSeriesCloud = {
     isHttpOrigin,
     getSavedConfig,
@@ -391,6 +403,7 @@
     deleteItem,
     softDeleteItem,
     pushAllItems,
+    pullAllItems,
     getUser: () => currentUser
   };
 })();

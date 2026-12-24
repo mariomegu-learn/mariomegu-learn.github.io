@@ -2281,12 +2281,28 @@
           updatedAt: deletedAt
         }));
       const payload = [...changedItems, ...tombstones];
-      if (!payload.length) {
-        return { titles: 0, deletions: 0, skippedAll: true };
+      if (payload.length > 0) {
+        await window.FollowSeriesCloud.pushAllItems(payload);
       }
-      await window.FollowSeriesCloud.pushAllItems(payload);
+      // Pull latest server snapshot so separate origins (localhost vs GitHub Pages) converge cleanly
+      let pulledDelta = 0;
+      if (typeof window.FollowSeriesCloud.pullAllItems === "function") {
+        const snap = await window.FollowSeriesCloud.pullAllItems();
+        if (snap && Array.isArray(snap.docs)) {
+          const prevCount = items.length;
+          handleRemoteCloudItems(snap.docs, { empty: snap.empty, isServerConfirmed: snap.isServerConfirmed });
+          pulledDelta = items.length - prevCount;
+        }
+      }
       try { localStorage.setItem(LAST_SYNC_KEY, new Date().toISOString()); } catch (_) {}
-      return { titles: changedItems.length, deletions: tombstones.length, skippedAll: false };
+      updateNavBadges();
+      renderCurrentView();
+      return {
+        titles: changedItems.length,
+        deletions: tombstones.length,
+        pulledDelta,
+        skippedAll: payload.length === 0 && pulledDelta === 0
+      };
     }
 
     $("btnCloudPushAll").addEventListener("click", async () => {
@@ -2299,7 +2315,7 @@
     });
     const btnSidebarSync = $("btnSidebarSyncDb");
     if (btnSidebarSync) {
-      btnSidebarSync.addEventListener("click", async () => {
+      btnSidebarSync.addEventListener("click", async (ev) => {
         if (!window.FollowSeriesCloud || !window.FollowSeriesCloud.isConnected()) {
           showToast("Sign in with Google first to sync with Firestore.");
           switchView("data");
@@ -2309,10 +2325,10 @@
         btnSidebarSync.disabled = true;
         if (label) label.textContent = "Syncing...";
         try {
-          const res = await runManualDatabaseSync();
+          const res = await runManualDatabaseSync({ forceAll: Boolean(ev.shiftKey) });
           showToast(res.skippedAll
-            ? "Already up to date with Firestore (0 pending changes)."
-            : `Database synced (${res.titles} changed titles${res.deletions ? `, ${res.deletions} deletions` : ""}).`);
+            ? `Already up to date with Firestore (${items.length} titles).`
+            : `Synced: ${res.titles} uploaded${res.deletions ? `, ${res.deletions} deletions` : ""}${res.pulledDelta ? `, ${res.pulledDelta > 0 ? "+" : ""}${res.pulledDelta} pulled` : ""} · ${items.length} total.`);
         } catch (err) {
           showToast(`Sync failed: ${err?.message || "unknown error"}`);
         } finally {
