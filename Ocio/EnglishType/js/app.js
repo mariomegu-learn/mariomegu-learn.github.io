@@ -496,23 +496,33 @@ function setAssistantSpeaking(on){
 }
 (function initOrb(){
   var cv=$("#orbCanvas");if(!cv||!window.THREE)return;
-  var THREE=window.THREE,w=520,h=340,reduced=window.matchMedia&&matchMedia("(prefers-reduced-motion:reduce)").matches;
+  var THREE=window.THREE,host=cv.parentElement,reduced=window.matchMedia&&matchMedia("(prefers-reduced-motion:reduce)").matches;
+  var w=host.clientWidth||560,h=host.clientHeight||360;
   var renderer;
   try{
     renderer=new THREE.WebGLRenderer({canvas:cv,alpha:true,antialias:true,powerPreference:"high-performance"});
   }catch(e){return}
   renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
   renderer.setSize(w,h,false);
+  if(THREE.SRGBColorSpace)renderer.outputColorSpace=THREE.SRGBColorSpace;
+  renderer.toneMapping=THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure=1.25;
 
   var scene=new THREE.Scene();
-  var camera=new THREE.PerspectiveCamera(36,w/h,0.1,100);
-  camera.position.z=3.75;
+  var camera=new THREE.PerspectiveCamera(38,w/h,0.1,100);
+  camera.position.set(0,0,7.7);
 
-  var orbGroup=new THREE.Group();
-  scene.add(orbGroup);
+  var root=new THREE.Group();
+  scene.add(root);
 
-  /* Raymarching volumétrico de plasma en espiral dentro de esfera de cristal */
-  var orbVert=[
+  var uniforms={
+    uTime:{value:0},
+    uSpeed:{value:0.55},
+    uGlow:{value:0.72},
+    uResolution:{value:new THREE.Vector2(w,h)}
+  };
+
+  var vertexShader=[
     "varying vec3 vPos;varying vec3 vNormal;varying vec3 vCamLocal;varying vec3 vView;",
     "void main(){",
     "  vPos=position;",
@@ -524,8 +534,8 @@ function setAssistantSpeaking(on){
     "}"
   ].join("\n");
 
-  var orbFrag=[
-    "uniform float uTime;uniform float uEnergy;",
+  var fragmentShader=[
+    "uniform float uTime;uniform float uSpeed;uniform float uGlow;",
     "varying vec3 vPos;varying vec3 vNormal;varying vec3 vCamLocal;varying vec3 vView;",
     "float hash(vec3 p){p=fract(p*0.3183099+0.1);p*=17.0;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}",
     "float noise(vec3 x){",
@@ -537,29 +547,29 @@ function setAssistantSpeaking(on){
     "}",
     "void main(){",
     "  vec3 rd=normalize(vPos-vCamLocal);",
-    "  vec3 p=vPos;",
-    "  float t=uTime*(0.48+uEnergy*0.85);",
-    "  vec3 accum=vec3(0.02,0.01,0.07);",
+    "  vec3 p=vPos/1.48;",
+    "  float t=uTime*uSpeed*0.75;",
+    "  vec3 accum=vec3(0.025,0.012,0.08);",
     "  float alphaAcc=0.0;",
     "  for(int i=0;i<18;i++){",
     "    vec3 sp=p+rd*(float(i)*0.095);",
     "    float r2=dot(sp,sp);",
     "    if(r2>1.02)continue;",
     "    float r=sqrt(r2);",
-    "    float mask=smoothstep(1.0,0.52,r);",
+    "    float mask=smoothstep(1.0,0.48,r);",
     "    float twist=r*3.4-t*0.75;",
     "    float c=cos(twist),s=sin(twist);",
     "    vec3 tp=vec3(sp.x*c-sp.y*s,sp.x*s+sp.y*c,sp.z);",
-    "    float n=noise(tp*2.6+vec3(t*0.35,-t*0.25,t*0.2));",
-    "    float wave=sin(tp.x*3.8+n*3.2+t)*cos(tp.y*3.4-n*2.6-t*0.7);",
-    "    float veil=pow(max(0.0,1.0-abs(wave)),3.2)*mask;",
-    "    vec3 cBlue=vec3(0.18,0.52,1.0);",
-    "    vec3 cViolet=vec3(0.55,0.24,1.0);",
+    "    float n=noise(tp*2.5+vec3(t*0.35,-t*0.25,t*0.2));",
+    "    float wave=sin(tp.x*3.6+n*3.0+t)*cos(tp.y*3.2-n*2.5-t*0.7);",
+    "    float veil=pow(max(0.0,1.0-abs(wave)),3.0)*mask;",
+    "    vec3 cBlue=vec3(0.20,0.52,1.0);",
+    "    vec3 cViolet=vec3(0.56,0.25,1.0);",
     "    vec3 cPink=vec3(0.96,0.38,0.94);",
     "    vec3 vCol=mix(cBlue,cViolet,smoothstep(-0.6,0.6,tp.x));",
     "    vCol=mix(vCol,cPink,smoothstep(-0.3,0.7,tp.y+n*0.4));",
-    "    float coreGlow=exp(-r2*4.8)*(0.55+uEnergy*0.45);",
-    "    accum+=(vCol*veil*0.22+vec3(0.88,0.78,1.0)*coreGlow*0.11);",
+    "    float coreGlow=exp(-r2*4.5)*(0.45+uGlow*0.35);",
+    "    accum+=(vCol*veil*0.21+vec3(0.88,0.78,1.0)*coreGlow*0.10);",
     "    alphaAcc+=veil*0.16+coreGlow*0.09;",
     "  }",
     "  float ndv=max(0.0,dot(vNormal,vView));",
@@ -569,63 +579,119 @@ function setAssistantSpeaking(on){
     "  float spec1=pow(max(0.0,dot(vNormal,normalize(l1+vView))),72.0);",
     "  float spec2=pow(max(0.0,dot(vNormal,normalize(l2+vView))),28.0)*0.45;",
     "  vec3 rimCol=mix(vec3(0.45,0.68,1.0),vec3(0.9,0.55,1.0),fresnel);",
-    "  vec3 finalCol=accum+rimCol*fresnel*(1.5+uEnergy*0.45)+vec3(1.0)*(spec1+spec2);",
-    "  float finalAlpha=clamp(0.48+alphaAcc*0.6+fresnel*0.9+spec1,0.0,1.0);",
+    "  vec3 finalCol=accum+rimCol*fresnel*(1.45+uGlow*0.3)+vec3(1.0)*(spec1+spec2);",
+    "  float finalAlpha=clamp(0.52+alphaAcc*0.6+fresnel*0.9+spec1,0.0,1.0);",
     "  gl_FragColor=vec4(finalCol,finalAlpha);",
     "}"
   ].join("\n");
 
-  var orbUniforms={uTime:{value:0},uEnergy:{value:0}};
-  var orbMat=new THREE.ShaderMaterial({
-    uniforms:orbUniforms,vertexShader:orbVert,fragmentShader:orbFrag,
-    transparent:true,depthWrite:true
-  });
-  var orbMesh=new THREE.Mesh(new THREE.SphereGeometry(1.0,64,64),orbMat);
-  orbMesh.renderOrder=1;
-  orbGroup.add(orbMesh);
-
-  /* Anillo orbital ultrafino usando todo el ancho del lienzo */
-  var orbitRing=new THREE.Mesh(
-    new THREE.TorusGeometry(1.56,0.006,16,180),
-    new THREE.MeshBasicMaterial({color:0xc4b5fd,transparent:true,opacity:0.8,blending:THREE.AdditiveBlending,depthWrite:false})
+  var core=new THREE.Mesh(
+    new THREE.SphereGeometry(1.48,96,96),
+    new THREE.ShaderMaterial({uniforms:uniforms,vertexShader:vertexShader,fragmentShader:fragmentShader,transparent:true,depthWrite:true})
   );
-  orbitRing.rotation.set(1.26,-0.22,0);
-  orbitRing.renderOrder=2;
-  orbGroup.add(orbitRing);
+  core.renderOrder=1;
+  root.add(core);
 
-  /* Partículas luminosas */
-  var pCount=85,pPos=new Float32Array(pCount*3),pMeta=[];
-  for(var i=0;i<pCount;i++){
-    var r=1.18+Math.random()*0.62,th=Math.random()*Math.PI*2,ph=(Math.random()-0.5)*1.5;
-    pMeta.push({r:r,th:th,ph:ph,spd:(0.2+Math.random()*0.4)*(i%2?1:-1)});
-    pPos[i*3]=r*Math.cos(th);pPos[i*3+1]=Math.sin(ph)*0.65;pPos[i*3+2]=r*Math.sin(th);
+  var shell=new THREE.Mesh(
+    new THREE.SphereGeometry(1.52,64,64),
+    new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:0,depthWrite:false})
+  );
+  root.add(shell);
+
+  var innerHalo=new THREE.Mesh(
+    new THREE.SphereGeometry(1.61,48,48),
+    new THREE.MeshBasicMaterial({
+      color:0x8d45ff,transparent:true,opacity:0.055,
+      side:THREE.BackSide,blending:THREE.AdditiveBlending,depthWrite:false
+    })
+  );
+  root.add(innerHalo);
+
+  var orbitGroup=new THREE.Group();
+  orbitGroup.renderOrder=2;
+  scene.add(orbitGroup);
+  var orbitA=new THREE.Mesh(
+    new THREE.TorusGeometry(2.02,0.009,12,200),
+    new THREE.MeshBasicMaterial({color:0x9c5cff,transparent:true,opacity:0.75,blending:THREE.AdditiveBlending,depthWrite:false})
+  );
+  orbitA.rotation.x=1.18;orbitA.rotation.y=-0.24;orbitA.renderOrder=2;
+  var orbitB=new THREE.Mesh(
+    new THREE.TorusGeometry(2.18,0.006,12,200),
+    new THREE.MeshBasicMaterial({color:0x4c8dff,transparent:true,opacity:0.55,blending:THREE.AdditiveBlending,depthWrite:false})
+  );
+  orbitB.rotation.x=1.42;orbitB.rotation.y=0.55;orbitB.rotation.z=0.28;orbitB.renderOrder=2;
+  orbitGroup.add(orbitA,orbitB);
+
+  var platform=new THREE.Group();
+  platform.position.y=-1.92;
+  scene.add(platform);
+  [1.7,1.95,2.22].forEach(function(radius,index){
+    var ring=new THREE.Mesh(
+      new THREE.TorusGeometry(radius,index===1?0.012:0.007,8,200),
+      new THREE.MeshBasicMaterial({
+        color:index===1?0xa45cff:0x5544d8,transparent:true,
+        opacity:index===1?0.7:0.42,blending:THREE.AdditiveBlending
+      })
+    );
+    ring.rotation.x=Math.PI/2;ring.position.y=-index*0.035;
+    platform.add(ring);
+  });
+
+  var particleCount=240,positions=new Float32Array(particleCount*3);
+  for(var i=0;i<particleCount;i++){
+    var radius=2.1+Math.random()*2.5,angle=Math.random()*Math.PI*2;
+    positions[i*3]=Math.cos(angle)*radius;
+    positions[i*3+1]=(Math.random()-0.5)*4.8;
+    positions[i*3+2]=(Math.random()-0.5)*2.2;
   }
-  var pGeo=new THREE.BufferGeometry();
-  pGeo.setAttribute("position",new THREE.BufferAttribute(pPos,3));
-  var pMesh=new THREE.Points(pGeo,new THREE.PointsMaterial({
-    color:0xe9d5ff,size:0.032,transparent:true,opacity:0.8,blending:THREE.AdditiveBlending,depthWrite:false
-  }));
-  pMesh.renderOrder=2;
-  orbGroup.add(pMesh);
+  var particleGeometry=new THREE.BufferGeometry();
+  particleGeometry.setAttribute("position",new THREE.BufferAttribute(positions,3));
+  var particles=new THREE.Points(
+    particleGeometry,
+    new THREE.PointsMaterial({
+      color:0x9c78ff,size:0.024,transparent:true,opacity:0.8,
+      blending:THREE.AdditiveBlending,depthWrite:false
+    })
+  );
+  scene.add(particles);
 
-  var t=0;
+  scene.add(new THREE.AmbientLight(0x6040b0,0.65));
+  var keyLight=new THREE.PointLight(0x9d4dff,30,12);keyLight.position.set(-2,2,3);scene.add(keyLight);
+  var blueLight=new THREE.PointLight(0x315fff,18,10);blueLight.position.set(2,-1,2);scene.add(blueLight);
+
+  if(window.ResizeObserver){
+    new ResizeObserver(function(){
+      var rw=host.clientWidth,rh=host.clientHeight;
+      if(!rw||!rh)return;
+      camera.aspect=rw/rh;camera.updateProjectionMatrix();
+      renderer.setSize(rw,rh,false);
+      uniforms.uResolution.value.set(rw,rh);
+    }).observe(host);
+  }
+
+  var clock=new THREE.Clock();
   function animate(){
-    orbEnergy+=((orbSpeaking?1:0)-orbEnergy)*0.07;
-    t+=0.016;
-    orbUniforms.uTime.value=t;
-    orbUniforms.uEnergy.value=orbEnergy;
-    orbitRing.rotation.z=t*(0.24+orbEnergy*0.4);
-    var s=1+orbEnergy*0.035*Math.sin(t*5.5);
-    orbGroup.scale.setScalar(s);
+    var elapsed=clock.getElapsedTime();
+    var targetSpeed=orbSpeaking?1.35:0.55;
+    var targetGlow=orbSpeaking?1.25:0.72;
+    uniforms.uTime.value=elapsed;
+    uniforms.uSpeed.value+=(targetSpeed-uniforms.uSpeed.value)*0.035;
+    uniforms.uGlow.value+=(targetGlow-uniforms.uGlow.value)*0.035;
 
-    var arr=pGeo.attributes.position.array;
-    for(var i=0;i<pCount;i++){
-      var m=pMeta[i],ang=m.th+t*m.spd*(1+orbEnergy*1.4);
-      arr[i*3]=m.r*Math.cos(ang);
-      arr[i*3+1]=Math.sin(m.ph+t*0.35+i)*0.65;
-      arr[i*3+2]=m.r*Math.sin(ang);
-    }
-    pGeo.attributes.position.needsUpdate=true;
+    core.rotation.y=elapsed*0.075;
+    core.rotation.x=Math.sin(elapsed*0.16)*0.045;
+    shell.rotation.y=-elapsed*0.035;
+    shell.rotation.z=elapsed*0.022;
+    orbitGroup.rotation.y=elapsed*0.055;
+    orbitGroup.rotation.z=Math.sin(elapsed*0.12)*0.06;
+    platform.rotation.z=Math.sin(elapsed*0.18)*0.012;
+    particles.rotation.y=elapsed*0.012;
+
+    var pulse=1+Math.sin(elapsed*(orbSpeaking?2.4:1.4))*0.014;
+    root.scale.setScalar(pulse);
+    keyLight.intensity=25+uniforms.uGlow.value*9+Math.sin(elapsed*1.8)*3;
+    blueLight.intensity=14+uniforms.uGlow.value*5;
+
     renderer.render(scene,camera);
     if(!reduced)requestAnimationFrame(animate);
   }

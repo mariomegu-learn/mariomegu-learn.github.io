@@ -155,19 +155,19 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 .pill.acc{color:var(--violet)}
 .pill.acc svg{fill:var(--violet)}
 
-/* Hero con Orbe IA Volumétrico */
-.hero{text-align:center;margin:auto 0 18px;padding-top:6px;width:100%;max-width:680px}
+/* Hero con Orbe IA 3D */
+.hero{text-align:center;margin:auto 0 18px;padding-top:4px;width:100%;max-width:680px}
 .assistantStage{display:flex;flex-direction:column;align-items:center;position:relative;margin-bottom:8px;width:100%}
-.assistantHolo{position:relative;display:grid;place-items:center;width:100%}
-#orbCanvas{display:block;width:min(100%,520px);height:auto;aspect-ratio:520/340}
-.pedestal{position:relative;width:320px;height:44px;margin-top:-28px;display:grid;place-items:center}
-.pedestal .ring{position:absolute;border-radius:50%;border:1px solid rgba(139,110,255,.55);transform:rotateX(74deg)}
-.pedestal .r1{width:300px;height:92px;border-color:rgba(91,140,255,.4)}
-.pedestal .r2{width:210px;height:64px;border-color:rgba(196,181,253,.75)}
-.pedestal .core{width:150px;height:34px;border-radius:50%;background:radial-gradient(ellipse at center,rgba(238,242,255,.95) 0%,rgba(139,92,246,.55) 42%,transparent 74%);opacity:.85;transition:transform .25s,opacity .25s}
-.stage:has(#play.on) .pedestal .core{opacity:1;transform:scale(1.18)}
-.stage:has(#play.on) .pedestal .r1{animation:ringPulse 1.3s ease-out infinite}
-@keyframes ringPulse{0%{transform:rotateX(70deg) scale(.92);opacity:.9}100%{transform:rotateX(70deg) scale(1.22);opacity:0}}
+.assistantHolo{position:relative;display:grid;place-items:center;width:100%;max-width:560px;height:360px}
+.stageGrid{
+  position:absolute;width:82%;height:38%;bottom:2%;left:9%;opacity:.24;pointer-events:none;
+  transform:perspective(300px) rotateX(64deg);transform-origin:center bottom;
+  background-image:linear-gradient(rgba(119,84,220,.24) 1px,transparent 1px),linear-gradient(90deg,rgba(119,84,220,.24) 1px,transparent 1px);
+  background-size:34px 34px;
+  -webkit-mask-image:radial-gradient(ellipse,black,transparent 72%);
+  mask-image:radial-gradient(ellipse,black,transparent 72%)
+}
+#orbCanvas{position:relative;z-index:1;display:block;width:100%;height:100%}
 .assistantBubble{
   margin-top:6px;font-family:var(--font-mono);font-size:11px;font-weight:700;
   color:var(--violet);background:var(--card);border:1px solid var(--line);
