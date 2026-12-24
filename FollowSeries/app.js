@@ -2529,6 +2529,28 @@
     // Netflix-style Hover Preview Card (desktop pointer only)
     initNetflixHoverPreview();
 
+    // Language toggle (EN / ES)
+    const syncLangLabels = () => {
+      if (!window.WatchlogI18n) return;
+      const lbls = window.WatchlogI18n.getLabels();
+      Object.assign(CAT_LABELS, lbls.cat);
+      Object.assign(STATUS_LABELS, lbls.status);
+      Object.assign(AIR_LABELS, lbls.air);
+    };
+    const btnLangToggle = $("btnLangToggle");
+    const btnLangToggleMobile = $("btnLangToggleMobile");
+    if (btnLangToggle) btnLangToggle.addEventListener("click", () => window.WatchlogI18n?.toggleLang());
+    if (btnLangToggleMobile) btnLangToggleMobile.addEventListener("click", () => window.WatchlogI18n?.toggleLang());
+    window.addEventListener("watchlog:langchange", () => {
+      syncLangLabels();
+      updateNavBadges();
+      populateFranchiseFilters();
+      renderCurrentView();
+      if (window.WatchlogI18n) window.WatchlogI18n.applyDomTranslations(document);
+    });
+    syncLangLabels();
+    if (window.WatchlogI18n) window.WatchlogI18n.applyDomTranslations(document);
+
     // Library Bulk Actions
     const btnToggleBulkEdit = $("btnToggleBulkEdit");
     if (btnToggleBulkEdit) btnToggleBulkEdit.addEventListener("click", () => views.toggleBulkEditMode());

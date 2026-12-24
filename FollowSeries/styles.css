@@ -3245,6 +3245,39 @@ select option {
   flex-wrap: wrap;
 }
 
+/* Language Toggle Pill (EN / ES) */
+.lang-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 34px;
+  min-width: 38px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(15, 23, 42, 0.72);
+  color: #e2e8f0;
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 140ms var(--ease), border-color 140ms var(--ease), color 140ms var(--ease);
+}
+
+.lang-toggle-btn:hover {
+  background: rgba(37, 99, 235, 0.28);
+  border-color: rgba(96, 165, 250, 0.65);
+  color: #fff;
+}
+
+.lang-toggle-btn.mobile {
+  height: 32px;
+  min-width: 34px;
+  padding: 0 8px;
+}
+
 /* === Command Palette (Ctrl+K) === */
 .sidebar-sync-btn {
   width: 100%;
