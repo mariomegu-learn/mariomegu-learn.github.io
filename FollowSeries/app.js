@@ -1643,9 +1643,9 @@
       } catch (_) {}
     }
 
-    if (!cancelBatchSyncRequested) {
-      try { localStorage.setItem(AUTO_EP_SYNC_KEY, String(Date.now())); } catch (_) {}
-    }
+    try {
+      localStorage.setItem("watchlog_auto_ep_sync_at", String(Date.now()));
+    } catch (_) {}
     updateSyncSummary();
     renderCurrentView();
     updateSyncDock({
@@ -1817,9 +1817,9 @@
         await window.FollowSeriesCloud.pushAllItems(changedItems);
       } catch (_) {}
     }
-    if (!cancelBatchSyncRequested) {
-      try { localStorage.setItem(AUTO_EP_SYNC_KEY, String(Date.now())); } catch (_) {}
-    }
+    try {
+      localStorage.setItem("watchlog_auto_ep_sync_at", String(Date.now()));
+    } catch (_) {}
     updateSyncSummary();
     renderCurrentView();
     updateSyncDock({
