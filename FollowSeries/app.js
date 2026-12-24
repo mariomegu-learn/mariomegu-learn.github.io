@@ -1643,6 +1643,9 @@
       } catch (_) {}
     }
 
+    if (!cancelBatchSyncRequested) {
+      try { localStorage.setItem(AUTO_EP_SYNC_KEY, String(Date.now())); } catch (_) {}
+    }
     updateSyncSummary();
     renderCurrentView();
     updateSyncDock({
@@ -1813,6 +1816,9 @@
       try {
         await window.FollowSeriesCloud.pushAllItems(changedItems);
       } catch (_) {}
+    }
+    if (!cancelBatchSyncRequested) {
+      try { localStorage.setItem(AUTO_EP_SYNC_KEY, String(Date.now())); } catch (_) {}
     }
     updateSyncSummary();
     renderCurrentView();
