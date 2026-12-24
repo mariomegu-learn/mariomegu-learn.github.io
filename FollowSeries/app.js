@@ -1726,9 +1726,18 @@
 
   async function syncAllLinked({ onlyDue = false, silent = false } = {}) {
     if (isSyncingBatch) return;
+    const AUTO_EP_SYNC_KEY = "watchlog_auto_ep_sync_at";
     const now = Date.now();
+    if (onlyDue) {
+      const lastGlobal = Number(localStorage.getItem(AUTO_EP_SYNC_KEY) || 0) || 0;
+      if (lastGlobal > 0 && (now - lastGlobal) < SYNC_INTERVAL_MS) {
+        return;
+      }
+    }
     const candidates = items.filter((i) => {
       if (!i.externalSource || !i.externalId) return false;
+      // Only TVMaze / AniList series have aired episodes to poll (skip movies & Cinemeta entries)
+      if (i.category === "movie" || (i.externalSource !== "tvmaze" && i.externalSource !== "anilist")) return false;
       if (!onlyDue) return true;
       if (i.airStatus === "ended") return false;
       const last = i.lastSyncedAt ? Date.parse(i.lastSyncedAt) : 0;
@@ -1736,7 +1745,10 @@
     });
 
     if (!candidates.length) {
-      if (!silent) showToast("No linked titles waiting to sync.");
+      if (onlyDue) {
+        try { localStorage.setItem(AUTO_EP_SYNC_KEY, String(now)); } catch (_) {}
+      }
+      if (!silent) showToast("No linked series waiting to sync.");
       return;
     }
 
