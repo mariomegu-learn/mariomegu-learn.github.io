@@ -578,17 +578,19 @@ function setAssistantSpeaking(on){
   var orbUniforms={uTime:{value:0},uEnergy:{value:0}};
   var orbMat=new THREE.ShaderMaterial({
     uniforms:orbUniforms,vertexShader:orbVert,fragmentShader:orbFrag,
-    transparent:true,depthWrite:false
+    transparent:true,depthWrite:true
   });
   var orbMesh=new THREE.Mesh(new THREE.SphereGeometry(1.0,64,64),orbMat);
+  orbMesh.renderOrder=1;
   orbGroup.add(orbMesh);
 
   /* Anillo orbital ultrafino usando todo el ancho del lienzo */
   var orbitRing=new THREE.Mesh(
     new THREE.TorusGeometry(1.56,0.006,16,180),
-    new THREE.MeshBasicMaterial({color:0xc4b5fd,transparent:true,opacity:0.8,blending:THREE.AdditiveBlending})
+    new THREE.MeshBasicMaterial({color:0xc4b5fd,transparent:true,opacity:0.8,blending:THREE.AdditiveBlending,depthWrite:false})
   );
   orbitRing.rotation.set(1.26,-0.22,0);
+  orbitRing.renderOrder=2;
   orbGroup.add(orbitRing);
 
   /* Partículas luminosas */
@@ -603,6 +605,7 @@ function setAssistantSpeaking(on){
   var pMesh=new THREE.Points(pGeo,new THREE.PointsMaterial({
     color:0xe9d5ff,size:0.032,transparent:true,opacity:0.8,blending:THREE.AdditiveBlending,depthWrite:false
   }));
+  pMesh.renderOrder=2;
   orbGroup.add(pMesh);
 
   var t=0;
