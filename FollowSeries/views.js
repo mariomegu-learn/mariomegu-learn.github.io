@@ -1194,10 +1194,11 @@
     const airBadge = !isMovie && item.airStatus && AIR_LABELS[item.airStatus]
       ? `<span class="badge air-${escapeHtml(item.airStatus)}">${escapeHtml(AIR_LABELS[item.airStatus])}</span>`
       : "";
+    const isEs = window.WatchlogI18n?.getLang() === "es";
     const officialRating = guide?.officialRating ?? item.officialRating ?? null;
     const ratingLabel = isMovie || item.externalSource === "cinemeta"
-      ? "IMDb rating"
-      : (item.externalSource === "anilist" ? "AniList rating" : "TVMaze rating");
+      ? (isEs ? "Calificación IMDb" : "IMDb rating")
+      : (item.externalSource === "anilist" ? (isEs ? "Calificación AniList" : "AniList rating") : (isEs ? "Calificación TVMaze" : "TVMaze rating"));
     const network = guide?.network || item.network || "";
     const genres = (guide?.genres?.length ? guide.genres : item.genres) || [];
     const personalRating = Number(item.rating) || 0;
@@ -1218,6 +1219,10 @@
     }
 
     const movieWatched = isMovie && m.total > 0 && m.watched >= m.total;
+    const rawSummary = guide?.summary || item.summary || "";
+    const cachedEsSummary = isEs && rawSummary ? window.WatchlogI18n?.getCachedTranslation(rawSummary) : null;
+    const shownSummary = cachedEsSummary || rawSummary;
+    const displayGenres = genres.slice(0, 4).map((g) => (isEs && window.WatchlogI18n ? window.WatchlogI18n.translateGenre(g) : g));
 
     $("detailHero").innerHTML = `
       ${posterUrl
@@ -1233,10 +1238,12 @@
         </div>
         <h1 class="detail-title" id="detailTitle">${escapeHtml(item.title)}</h1>
         ${item.originalTitle && item.originalTitle.trim().toLowerCase() !== item.title.trim().toLowerCase() ? `<p class="detail-orig-title">${escapeHtml(item.originalTitle)}</p>` : ""}
-        ${(guide?.summary || item.summary) ? `<p class="detail-summary">${escapeHtml(guide?.summary || item.summary)}</p>` : ""}
+        ${rawSummary ? `<p class="detail-summary" id="detailSummaryText">${escapeHtml(shownSummary)}</p>` : ""}
         <div class="detail-progress-box">
           <div class="progress-meta">
-            <span>${isMovie ? (movieWatched ? "Movie watched" : "Not watched yet") : `${fmtNum(m.watched)} / ${fmtNum(m.total)} episodes watched`}</span>
+            <span>${isMovie
+              ? (movieWatched ? (isEs ? "Película vista" : "Movie watched") : (isEs ? "Aún sin ver" : "Not watched yet"))
+              : `${fmtNum(m.watched)} / ${fmtNum(m.total)} ${isEs ? "episodios vistos" : "episodes watched"}`}</span>
             <span>${fmtNum(m.pct, 1)}%</span>
           </div>
           <div class="progress-track">
@@ -1244,10 +1251,10 @@
           </div>
         </div>
         <div class="detail-stats-row">
-          <span>Watched: <strong>${fmtHours(m.watchedMin)}</strong></span>
-          <span>Remaining: <strong>${m.min === null ? "no runtime" : fmtHours(m.remainingMin)}</strong></span>
-          <span>${isMovie ? "Runtime" : "Runtime/ep"}: <strong>${m.min === null ? "—" : `${fmtNum(m.min)} min`}</strong></span>
-          ${!isMovie ? `<span>Seasons: <strong>${fmtNum(item.seasons || (guide?.seasons.length || 0))}</strong></span>` : ""}
+          <span>${isEs ? "Visto" : "Watched"}: <strong>${fmtHours(m.watchedMin)}</strong></span>
+          <span>${isEs ? "Resta" : "Remaining"}: <strong>${m.min === null ? (isEs ? "sin duración" : "no runtime") : fmtHours(m.remainingMin)}</strong></span>
+          <span>${isMovie ? (isEs ? "Duración" : "Runtime") : (isEs ? "Duración/ep" : "Runtime/ep")}: <strong>${m.min === null ? "—" : `${fmtNum(m.min)} min`}</strong></span>
+          ${!isMovie ? `<span>${isEs ? "Temporadas" : "Seasons"}: <strong>${fmtNum(item.seasons || (guide?.seasons.length || 0))}</strong></span>` : ""}
         </div>
       </div>
       <aside class="detail-side" aria-label="Show details">
@@ -1259,32 +1266,43 @@
         ` : ""}
         ${network && !isMovie ? `
           <div class="detail-side-row">
-            <span class="detail-side-label">Network</span>
+            <span class="detail-side-label">${isEs ? "Cadena" : "Network"}</span>
             <span class="detail-side-val">${escapeHtml(network)}</span>
           </div>
         ` : ""}
         <div class="detail-side-row">
-          <span class="detail-side-label">My rating</span>
+          <span class="detail-side-label">${isEs ? "Mi calificación" : "My rating"}</span>
           <span class="star-picker" role="group" aria-label="Personal rating">${starsHtml}</span>
         </div>
-        ${genres.length ? `
+        ${displayGenres.length ? `
           <div class="detail-genres">
-            ${genres.slice(0, 4).map((g) => `<span class="genre-chip">${escapeHtml(g)}</span>`).join("")}
+            ${displayGenres.map((g) => `<span class="genre-chip">${escapeHtml(g)}</span>`).join("")}
           </div>
         ` : ""}
         ${isMovie ? `
           <button class="btn ${movieWatched ? "btn-ghost" : "btn-primary"} btn-sm btn-block" id="btnToggleMovieWatched" type="button">
-            ${movieWatched ? "✓ Watched (click to unmark)" : "Mark as watched"}
+            ${movieWatched ? (isEs ? "✓ Vista (clic para desmarcar)" : "✓ Watched (click to unmark)") : (isEs ? "Marcar como vista" : "Mark as watched")}
           </button>
         ` : `
-          ${nextEpLabel ? `<button class="btn btn-primary btn-sm btn-block" id="btnJumpNextEp" type="button">Next episode (${nextEpLabel})</button>` : ""}
-          ${m.remaining === 0 && m.total > 0 ? `<span class="badge status-completed" style="justify-content:center">All aired episodes watched</span>` : ""}
+          ${nextEpLabel ? `<button class="btn btn-primary btn-sm btn-block" id="btnJumpNextEp" type="button">${isEs ? "Siguiente episodio" : "Next episode"} (${nextEpLabel})</button>` : ""}
+          ${m.remaining === 0 && m.total > 0 ? `<span class="badge status-completed" style="justify-content:center">${isEs ? "Todos los episodios vistos" : "All aired episodes watched"}</span>` : ""}
           <button class="btn btn-ghost btn-sm btn-block" id="btnMarkSeriesComplete" type="button">
-            ${m.remaining === 0 && m.total > 0 ? "✓ Completed (unmark all)" : "Mark series complete"}
+            ${m.remaining === 0 && m.total > 0 ? (isEs ? "✓ Completada (desmarcar todo)" : "✓ Completed (unmark all)") : (isEs ? "Marcar serie completa" : "Mark series complete")}
           </button>
         `}
       </aside>
     `;
+
+    // On-demand EN -> ES synopsis translation (cached persistently in localStorage)
+    if (isEs && rawSummary && !cachedEsSummary && window.WatchlogI18n?.translateToEs) {
+      const targetId = item.id;
+      window.WatchlogI18n.translateToEs(rawSummary).then((translated) => {
+        if (window.WatchlogI18n?.getLang() !== "es") return;
+        if (getDetailItemId() !== targetId) return;
+        const el = $("detailSummaryText");
+        if (el && translated) el.textContent = translated;
+      });
+    }
 
     // Seasons & episodes
     const grid = $("seasonCardsGrid");

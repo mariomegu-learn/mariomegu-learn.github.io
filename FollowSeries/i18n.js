@@ -301,12 +301,129 @@
     return setLang(currentLang === "en" ? "es" : "en");
   }
 
+  const TR_CACHE_KEY = "watchlog_tr_cache_v1";
+  const GENRE_ES = {
+    "Action": "Acción",
+    "Adventure": "Aventura",
+    "Animation": "Animación",
+    "Anime": "Anime",
+    "Comedy": "Comedia",
+    "Crime": "Crimen",
+    "Documentary": "Documental",
+    "Drama": "Drama",
+    "Family": "Familia",
+    "Fantasy": "Fantasía",
+    "History": "Historia",
+    "Horror": "Terror",
+    "Legal": "Legal",
+    "Medical": "Médico",
+    "Music": "Música",
+    "Musical": "Musical",
+    "Mystery": "Misterio",
+    "Romance": "Romance",
+    "Science-Fiction": "Ciencia ficción",
+    "Sci-Fi": "Ciencia ficción",
+    "Slice of Life": "Recuentos de la vida",
+    "Sports": "Deportes",
+    "Supernatural": "Sobrenatural",
+    "Suspense": "Suspenso",
+    "Thriller": "Suspenso",
+    "War": "Guerra",
+    "Western": "Wéstern"
+  };
+
+  let trCache = null;
+  function loadTrCache() {
+    if (trCache) return trCache;
+    try {
+      const raw = localStorage.getItem(TR_CACHE_KEY);
+      trCache = raw ? JSON.parse(raw) : {};
+    } catch (_) {
+      trCache = {};
+    }
+    return trCache;
+  }
+
+  function saveTrCache() {
+    try {
+      const keys = Object.keys(trCache || {});
+      if (keys.length > 250) {
+        const keep = keys.slice(keys.length - 250);
+        const pruned = {};
+        keep.forEach((k) => { pruned[k] = trCache[k]; });
+        trCache = pruned;
+      }
+      localStorage.setItem(TR_CACHE_KEY, JSON.stringify(trCache));
+    } catch (_) {}
+  }
+
+  const inflightTr = new Map();
+
+  function hashText(str) {
+    let h = 2166136261;
+    const s = String(str || "");
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return (h >>> 0).toString(36) + "_" + s.length;
+  }
+
+  function getCachedTranslation(text) {
+    const clean = String(text || "").trim();
+    if (!clean || currentLang !== "es") return null;
+    const cache = loadTrCache();
+    return cache[hashText(clean)] || null;
+  }
+
+  async function translateToEs(text) {
+    const clean = String(text || "").trim();
+    if (!clean) return "";
+    const key = hashText(clean);
+    const cache = loadTrCache();
+    if (cache[key]) return cache[key];
+    if (inflightTr.has(key)) return inflightTr.get(key);
+
+    const p = (async () => {
+      try {
+        const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=es&dt=t&q=${encodeURIComponent(clean)}`;
+        const res = await fetch(url);
+        if (!res.ok) return clean;
+        const data = await res.json();
+        const translated = Array.isArray(data?.[0])
+          ? data[0].map((seg) => (Array.isArray(seg) ? seg[0] : "")).join("").trim()
+          : "";
+        if (translated) {
+          cache[key] = translated;
+          saveTrCache();
+          return translated;
+        }
+        return clean;
+      } catch (_) {
+        return clean;
+      } finally {
+        inflightTr.delete(key);
+      }
+    })();
+
+    inflightTr.set(key, p);
+    return p;
+  }
+
+  function translateGenre(g) {
+    if (currentLang !== "es") return g;
+    return GENRE_ES[g] || g;
+  }
+
   window.WatchlogI18n = {
     getLang: () => currentLang,
     setLang,
     toggleLang,
     applyDomTranslations,
     getLabels,
+    getCachedTranslation,
+    translateToEs,
+    translateGenre,
     t(enStr) {
       if (currentLang === "es" && ES_TEXT[enStr]) return ES_TEXT[enStr];
       return enStr;
