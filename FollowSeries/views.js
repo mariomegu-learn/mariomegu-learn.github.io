@@ -2,7 +2,7 @@
 (function () {
   "use strict";
 
-  const { fmtNum, fmtHours, escapeHtml, stripHtml, computeMetrics } = window.WatchlogUtils;
+  const { fmtNum, fmtHours, escapeHtml, stripHtml, parseFranchises, computeMetrics } = window.WatchlogUtils;
   const $ = (id) => document.getElementById(id);
 
   window.createWatchlogViews = function (ctx) {
@@ -680,7 +680,7 @@
 
   function populateFranchiseFilters() {
       syncCtx();
-    const names = Array.from(new Set(items.map((i) => (i.franchise || "").trim()).filter(Boolean)))
+    const names = Array.from(new Set(items.flatMap((i) => parseFranchises(i.franchise))))
       .sort((a, b) => a.localeCompare(b, "en"));
 
     const sel = $("filterFranchise");
@@ -775,7 +775,7 @@
 
     let list = items.filter((item) => {
       if (cat !== "all" && item.category !== cat) return false;
-      if (franchise !== "all" && (item.franchise || "") !== franchise) return false;
+      if (franchise !== "all" && !parseFranchises(item.franchise).includes(franchise)) return false;
       if (airStatus !== "all" && (item.airStatus || "") !== airStatus) return false;
       if (minRating > 0 && (Number(item.rating) || 0) < minRating) return false;
       if (network !== "all" && (item.network || "") !== network) return false;
@@ -1234,7 +1234,7 @@
           <span class="badge status-${item.status}">${STATUS_LABELS[item.status] || item.status}</span>
           ${airBadge}
           ${item.airYears ? `<span class="title-sub">${escapeHtml(item.airYears)}</span>` : ""}
-          ${item.franchise ? `<button class="chip clickable" type="button" data-filter-franchise="${escapeHtml(item.franchise)}">${escapeHtml(item.franchise)}</button>` : ""}
+          ${parseFranchises(item.franchise).map((f) => `<button class="chip clickable" type="button" data-filter-franchise="${escapeHtml(f)}">${escapeHtml(f)}</button>`).join("")}
         </div>
         <h1 class="detail-title" id="detailTitle">${escapeHtml(item.title)}</h1>
         ${item.originalTitle && item.originalTitle.trim().toLowerCase() !== item.title.trim().toLowerCase() ? `<p class="detail-orig-title">${escapeHtml(item.originalTitle)}</p>` : ""}

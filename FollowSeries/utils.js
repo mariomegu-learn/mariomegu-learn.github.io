@@ -99,6 +99,25 @@
     return { total, watched, remaining, pct, min, watchedMin, remainingMin, totalMin };
   }
 
+  function parseFranchises(raw) {
+    const arr = Array.isArray(raw) ? raw : String(raw || "").split(/[,;|]/);
+    const seen = new Set();
+    const out = [];
+    arr.forEach((part) => {
+      const clean = String(part || "").trim();
+      if (!clean) return;
+      const key = clean.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      out.push(clean);
+    });
+    return out;
+  }
+
+  function formatFranchises(list) {
+    return parseFranchises(list).join(", ");
+  }
+
   window.WatchlogUtils = {
     fmtNum,
     fmtHours,
@@ -107,6 +126,8 @@
     toNetRuntime,
     parseSeasonScopeInput,
     formatSeasonScope,
+    parseFranchises,
+    formatFranchises,
     computeMetrics
   };
 })();

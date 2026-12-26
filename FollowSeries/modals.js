@@ -2,7 +2,7 @@
 (function () {
   "use strict";
 
-  const { fmtNum, fmtHours, escapeHtml, stripHtml, toNetRuntime, parseSeasonScopeInput, formatSeasonScope, computeMetrics } = window.WatchlogUtils;
+  const { fmtNum, fmtHours, escapeHtml, stripHtml, toNetRuntime, parseSeasonScopeInput, formatSeasonScope, parseFranchises, formatFranchises, computeMetrics } = window.WatchlogUtils;
   const {
     TVMAZE_SEASON_SCOPES,
     mapTvMazeStatus,
@@ -967,7 +967,8 @@
     $("fixMatchModal").hidden = false;
     $("fixMatchQuery").value = item.title || "";
     populateFranchiseFilters();
-    $("fixMatchFranchise").value = item.franchise || "";
+    renderFixMatchFranchiseChips(item);
+    $("fixMatchFranchise").value = "";
     if ($("fixMatchNewFranchise")) {
       $("fixMatchNewFranchise").value = "";
       $("fixMatchNewFranchise").hidden = true;
@@ -988,6 +989,38 @@
     if (m) m.hidden = true;
   }
 
+  function renderFixMatchFranchiseChips(item) {
+    const wrap = $("fixMatchFranchiseTags");
+    if (!wrap) return;
+    const tags = parseFranchises(item?.franchise);
+    if (!tags.length) {
+      wrap.hidden = true;
+      wrap.innerHTML = "";
+      return;
+    }
+    wrap.hidden = false;
+    wrap.innerHTML = tags.map((tag) => `
+      <span class="fix-fran-chip">
+        <span>${escapeHtml(tag)}</span>
+        <button type="button" data-remove-fran-tag="${escapeHtml(tag)}" aria-label="Remove ${escapeHtml(tag)}">×</button>
+      </span>
+    `).join("");
+    wrap.querySelectorAll("[data-remove-fran-tag]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const rm = btn.dataset.removeFranTag;
+        const next = parseFranchises(item.franchise).filter((t) => t !== rm);
+        item.franchise = formatFranchises(next);
+        item.updatedAt = new Date().toISOString();
+        saveItems("Franchise updated");
+        syncItemToCloud(item);
+        populateFranchiseFilters();
+        renderFixMatchFranchiseChips(item);
+        renderDetailView();
+        showToast(`Removed "${rm}".`);
+      });
+    });
+  }
+
   function saveFranchiseFromModal() {
       syncCtx();
     const item = items.find((i) => i.id === detailItemId);
@@ -996,23 +1029,27 @@
     const val = selVal === "__new__"
       ? ($("fixMatchNewFranchise")?.value || "").trim()
       : selVal.trim();
-    if (selVal === "__new__" && !val) {
-      showToast("Enter a name for the new franchise.");
-      $("fixMatchNewFranchise")?.focus();
+    if (!val) {
+      showToast(selVal === "__new__" ? "Enter a name for the new franchise." : "Select a franchise to add.");
+      if (selVal === "__new__") $("fixMatchNewFranchise")?.focus();
       return;
     }
-    item.franchise = val;
+    const existing = parseFranchises(item.franchise);
+    const addedTags = parseFranchises(val);
+    const next = formatFranchises([...existing, ...addedTags]);
+    item.franchise = next;
     item.updatedAt = new Date().toISOString();
     saveItems("Franchise updated");
     syncItemToCloud(item);
     populateFranchiseFilters();
-    $("fixMatchFranchise").value = val;
+    renderFixMatchFranchiseChips(item);
+    $("fixMatchFranchise").value = "";
     if ($("fixMatchNewFranchise")) {
       $("fixMatchNewFranchise").value = "";
       $("fixMatchNewFranchise").hidden = true;
     }
     renderDetailView();
-    showToast(val ? `Added to "${val}" franchise.` : "Removed from franchise.");
+    showToast(`Added "${addedTags.join(", ")}" tag.`);
   }
 
   function saveSeasonScopeFromModal() {

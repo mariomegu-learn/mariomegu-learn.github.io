@@ -984,13 +984,14 @@ service cloud.firestore {
       </button>
     </div>
     <div class="fix-scope-bar">
-      <label for="fixMatchFranchise">Franchise:</label>
+      <label for="fixMatchFranchise">Franchises (supports multiple tags, e.g. DC, Superman):</label>
+      <div class="fix-fran-chips" id="fixMatchFranchiseTags" hidden></div>
       <div class="fix-scope-row">
-        <select id="fixMatchFranchise" aria-label="Select franchise">
-          <option value="">None</option>
+        <select id="fixMatchFranchise" aria-label="Select franchise to add">
+          <option value="">Select franchise...</option>
         </select>
         <input type="text" id="fixMatchNewFranchise" placeholder="New franchise name..." hidden>
-        <button class="btn btn-sm btn-ghost" id="btnSaveFranchiseInModal" type="button">Save franchise</button>
+        <button class="btn btn-sm btn-ghost" id="btnSaveFranchiseInModal" type="button">+ Add tag</button>
       </div>
       <label for="fixMatchSeasonScope" style="margin-top:6px">Season scope (optional, e.g. <code>1-5</code> or <code>6</code> or <code>7,8</code>):</label>
       <div class="fix-scope-row">

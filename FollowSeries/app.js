@@ -125,7 +125,7 @@
   };
 
   // Helpers
-  const { fmtNum, fmtHours, escapeHtml, stripHtml, toNetRuntime, parseSeasonScopeInput, formatSeasonScope, computeMetrics } = window.WatchlogUtils;
+  const { fmtNum, fmtHours, escapeHtml, stripHtml, toNetRuntime, parseSeasonScopeInput, formatSeasonScope, parseFranchises, formatFranchises, computeMetrics } = window.WatchlogUtils;
   const $ = (id) => document.getElementById(id);
   const LIBRARY_PREFS_KEY = "watchlog_library_prefs_v1";
 
@@ -1079,18 +1079,20 @@
   function getFranchises() {
     const map = new Map();
     items.forEach((item) => {
-      const name = (item.franchise || "").trim();
-      if (!name) return;
-      if (!map.has(name)) {
-        map.set(name, { name, items: [], watchedMin: 0, remainingMin: 0, completed: 0, total: 0 });
-      }
-      const group = map.get(name);
+      const tags = parseFranchises(item.franchise);
+      if (!tags.length) return;
       const m = computeMetrics(item);
-      group.items.push(item);
-      group.watchedMin += m.watchedMin;
-      group.remainingMin += m.remainingMin;
-      group.total += 1;
-      if (m.remaining === 0 && m.total > 0) group.completed += 1;
+      tags.forEach((name) => {
+        if (!map.has(name)) {
+          map.set(name, { name, items: [], watchedMin: 0, remainingMin: 0, completed: 0, total: 0 });
+        }
+        const group = map.get(name);
+        group.items.push(item);
+        group.watchedMin += m.watchedMin;
+        group.remainingMin += m.remainingMin;
+        group.total += 1;
+        if (m.remaining === 0 && m.total > 0) group.completed += 1;
+      });
     });
     return Array.from(map.values()).sort((a, b) => b.watchedMin - a.watchedMin || b.total - a.total);
   }
@@ -3300,7 +3302,7 @@
     const cancelBtn = $("btnRenameFranchiseCancel");
     if (!modal || !backdrop || !sel || !input || !saveBtn || !cancelBtn) return;
 
-    const affected = items.filter((i) => (i.franchise || "").trim() === sourceName);
+    const affected = items.filter((i) => parseFranchises(i.franchise).includes(sourceName));
     msgEl.textContent = `Move ${affected.length} ${affected.length === 1 ? "title" : "titles"} from "${sourceName}" into an existing franchise or a new name.`;
 
     const existingNames = getFranchises().map((f) => f.name).filter((n) => n !== sourceName);
@@ -3342,7 +3344,8 @@
       const prevIds = affected.map((i) => ({ id: i.id, franchise: i.franchise || "" }));
       const now = new Date().toISOString();
       affected.forEach((i) => {
-        i.franchise = targetName;
+        const nextTags = parseFranchises(i.franchise).map((t) => (t === sourceName ? targetName : t));
+        i.franchise = formatFranchises(nextTags);
         i.updatedAt = now;
       });
       saveItems(`Moved ${affected.length} titles to "${targetName}"`);
