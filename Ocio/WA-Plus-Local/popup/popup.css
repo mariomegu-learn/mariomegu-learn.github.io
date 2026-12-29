@@ -303,8 +303,10 @@ h2 {
 }
 
 input[type="text"],
+input[type="password"],
 input[type="tel"],
 input[type="datetime-local"],
+select,
 textarea {
   width: 100%;
   background: var(--bg);
@@ -318,8 +320,23 @@ textarea {
 }
 
 input:focus,
+select:focus,
 textarea:focus {
   border-color: var(--accent);
+}
+
+.key-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.key-row input {
+  flex: 1;
+}
+
+.section-gap {
+  margin-top: 10px;
 }
 
 textarea {

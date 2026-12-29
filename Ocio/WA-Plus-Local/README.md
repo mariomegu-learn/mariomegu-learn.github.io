@@ -1,12 +1,12 @@
-# WA Plus Local (v1.6.0)
+# WA Plus Local (v1.7.0)
 
-Extensión personal para **Chrome** y **Brave** (Manifest V3) diseñada para ejecutarse únicamente en `https://web.whatsapp.com/*`, sin servidores propios. Cuando la traducción automática al inglés está activa, consulta `translate.googleapis.com` para traducir mensajes recibidos.
+Extensión personal para **Chrome** y **Brave** (Manifest V3) diseñada para ejecutarse únicamente en `https://web.whatsapp.com/*`, sin servidores propios. Cuando configuras tu clave en **Extras**, usa la API oficial de **Gemini** (`generativelanguage.googleapis.com`) para traducir mensajes recibidos, citas y vistas previas al inglés.
 
-## Qué incluye la versión 1.6.0
+## Qué incluye la versión 1.7.0
 
 ### Pestaña Panel
-- **Traducir recibidos a Inglés:** traduce automáticamente los mensajes entrantes (que no estén ya en inglés), muestra la traducción en una tarjeta compacta (`ES → EN` / `EN`) debajo de la burbuja y la guarda en caché local (`WAPlusLocalDB`) para no repetir solicitudes.
-- **Anti-borrado de texto e imágenes (DOM + IndexedDB):** guarda en `WAPlusLocalDB` el texto y una miniatura comprimida (`<= 640px`) de las imágenes visibles en tus chats. Si alguien elimina el mensaje o la imagen, muestra una tarjeta indicando **Mensaje eliminado** o **Imagen eliminada**, la hora aproximada del borrado y el contenido original recuperado.
+- **Traducir recibidos a Inglés (Gemini API):** difumina brevemente el texto entrante mientras traduce, reemplaza de forma segura para React el mensaje principal, la vista previa (`#pane-side`) y las citas por su traducción al inglés, y permite alternar **`Ver original / Ver traducción`** desde el menú contextual del mensaje (`↓`). Guarda caché local en `WAPlusLocalDB`.
+- **Anti-borrado de texto e imágenes (DOM + IndexedDB):** guarda en `WAPlusLocalDB` el texto y una miniatura comprimida (`<= 640px`) de las imágenes visibles en tus chats. Si alguien elimina el mensaje o la imagen, muestra una tarjeta directamente en el chat indicando **Mensaje eliminado** o **Imagen eliminada**, la hora aproximada del borrado y el contenido original recuperado.
 - **Historial de actualizaciones / ediciones:** si un mensaje cambia de texto (por ejemplo, lo editan), muestra una tarjeta **Actualizado / Editado** con la hora y el texto anterior (*Antes:* / *Ahora:*).
 - **Detección de avisos "ver una sola vez" (1x):** identifica y etiqueta mensajes de una sola vez en WhatsApp Web para llevar un conteo local.
 - **Modo privacidad (Blur reversible):** difumina mensajes, vistas previas, nombres o fotos hasta pasar el cursor por encima.
@@ -19,6 +19,7 @@ Extensión personal para **Chrome** y **Brave** (Manifest V3) diseñada para eje
 - **Cola y registro:** muestra miniatura (si tiene imagen), estado (`Programado`, `Preparado`, `Enviado`, `Pendiente / Error`) y botones **Probar ahora** y **Eliminar**.
 
 ### Pestaña Extras
+- **Traducción (Gemini API):** campo para escribir tu propia **Gemini API Key** (con botón **Ver / Ocultar**), elegir el modelo (`gemini-2.5-flash-lite` por defecto para mayor velocidad, `gemini-2.5-flash` o `gemini-2.0-flash`) y borrarla cuando quieras. Se guarda solo en `chrome.storage.local`.
 - **Chat directo sin agendar:** abre `https://web.whatsapp.com/send?phone=...` sin guardar el contacto en el teléfono.
 - **Respuestas rápidas (plantillas):** guarda etiquetas y textos reutilizables para insertarlos con un clic en el chat activo (o copiarlos al portapapeles si no hay chat abierto).
 

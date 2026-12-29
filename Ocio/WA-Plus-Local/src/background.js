@@ -245,39 +245,90 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     return true;
   }
 
-  if (message.type === "TRANSLATE_TEXT") {
-    (async () => {
-      const { text, targetLang = "en" } = message.payload || {};
-      const cleanText = String(text || "").trim();
-      if (!cleanText) {
-        sendResponse({ ok: false, error: "Texto vacío." });
-        return;
+  async function callGeminiTranslate(cleanText, targetLang = "en") {
+    const stored = await chrome.storage.local.get({
+      geminiApiKey: "",
+      geminiModel: "gemini-3.5-flash-lite"
+    });
+    const apiKey = String(stored.geminiApiKey || "").trim();
+    let model = String(stored.geminiModel || "gemini-3.5-flash-lite").trim();
+    if (model === "gemini-2.5-flash-lite") {
+      model = "gemini-3.5-flash-lite";
+      await chrome.storage.local.set({ geminiModel: model });
+    }
+
+    if (!apiKey) {
+      return { ok: false, error: "MISSING_KEY" };
+    }
+
+    const endpoint =
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent` +
+      `?key=${encodeURIComponent(apiKey)}`;
+
+    const prompt =
+      targetLang === "en"
+        ? `Translate the following WhatsApp message naturally into English. Preserve emojis, names, acronyms, and line breaks. If the message is already written in English, reply strictly with __ALREADY_EN__. Reply ONLY with the translation (no quotes, no explanations).\n\n${cleanText}`
+        : `Translate the following WhatsApp message naturally into ${targetLang}. Reply ONLY with the translation.\n\n${cleanText}`;
+
+    try {
+      const resp = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: {
+            temperature: 0.1
+          }
+        })
+      });
+
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        const msg = data?.error?.message || `HTTP ${resp.status}`;
+        await chrome.storage.local.set({ lastTranslateError: `${model}: ${msg}` });
+        return { ok: false, error: msg };
       }
 
-      const url =
-        "https://translate.googleapis.com/translate_a/single" +
-        `?client=gtx&sl=auto&tl=${encodeURIComponent(targetLang)}&dt=t&q=${encodeURIComponent(cleanText)}`;
+      const rawOut = (data?.candidates?.[0]?.content?.parts || [])
+        .map((p) => p.text || "")
+        .join("")
+        .trim();
 
-      try {
-        const resp = await fetch(url);
-        if (!resp.ok) {
-          sendResponse({ ok: false, error: `HTTP ${resp.status}` });
-          return;
-        }
-        const data = await resp.json();
-        const chunks = Array.isArray(data?.[0]) ? data[0] : [];
-        const translated = chunks.map((part) => (Array.isArray(part) ? part[0] || "" : "")).join("").trim();
-        const detectedLang = String(data?.[2] || "").toLowerCase();
+      await chrome.storage.local.set({ lastTranslateError: "" });
 
-        sendResponse({
+      if (!rawOut || rawOut === "__ALREADY_EN__") {
+        return {
           ok: true,
-          translated,
-          detectedLang
-        });
-      } catch {
-        sendResponse({ ok: false, error: "Error de red al traducir." });
+          translated: cleanText,
+          detectedLang: "en"
+        };
       }
-    })();
+
+      return {
+        ok: true,
+        translated: rawOut,
+        detectedLang: ""
+      };
+    } catch {
+      const msg = "Error de red al conectar con Gemini API.";
+      await chrome.storage.local.set({ lastTranslateError: msg });
+      return { ok: false, error: msg };
+    }
+  }
+
+  if (message.type === "TEST_GEMINI_KEY") {
+    callGeminiTranslate("Hola, ¿cómo estás?", "en").then((res) => sendResponse(res));
+    return true;
+  }
+
+  if (message.type === "TRANSLATE_TEXT") {
+    const { text, targetLang = "en" } = message.payload || {};
+    const cleanText = String(text || "").trim();
+    if (!cleanText) {
+      sendResponse({ ok: false, error: "Texto vacío." });
+      return true;
+    }
+    callGeminiTranslate(cleanText, targetLang).then((res) => sendResponse(res));
     return true;
   }
 });

@@ -21,7 +21,6 @@
   const statCaptured = document.getElementById("statCaptured");
   const statDeleted = document.getElementById("statDeleted");
   const statViewOnce = document.getElementById("statViewOnce");
-  const deletedList = document.getElementById("deletedList");
   const btnRefresh = document.getElementById("btnRefresh");
   const btnClear = document.getElementById("btnClear");
   const feedback = document.getElementById("feedback");
@@ -43,6 +42,15 @@
   const directChatForm = document.getElementById("directChatForm");
   const directPhone = document.getElementById("directPhone");
   const directMsg = document.getElementById("directMsg");
+
+  const geminiForm = document.getElementById("geminiForm");
+  const geminiApiKey = document.getElementById("geminiApiKey");
+  const geminiModel = document.getElementById("geminiModel");
+  const geminiKeyBadge = document.getElementById("geminiKeyBadge");
+  const btnToggleKey = document.getElementById("btnToggleKey");
+  const btnTestGeminiKey = document.getElementById("btnTestGeminiKey");
+  const btnClearGeminiKey = document.getElementById("btnClearGeminiKey");
+  const geminiErrorNote = document.getElementById("geminiErrorNote");
 
   const replyForm = document.getElementById("replyForm");
   const replyTitle = document.getElementById("replyTitle");
@@ -111,71 +119,11 @@
 
   /* ---------- Tab Panel ---------- */
 
-  function renderDeletedItems(items) {
-    deletedList.innerHTML = "";
-    if (!items || items.length === 0) {
-      deletedList.innerHTML = '<p class="empty">Aún no se han detectado borrados ni ediciones.</p>';
-      return;
-    }
-
-    for (const item of items) {
-      const isDeleted = Boolean(item.deleted);
-      const hasEdits = Array.isArray(item.editHistory) && item.editHistory.length > 0;
-
-      const card = document.createElement("div");
-      card.className = isDeleted ? "deleted-item" : "edited-item";
-
-      const meta = document.createElement("div");
-      meta.className = "item-meta";
-
-      const label = document.createElement("span");
-      const eventTag = isDeleted
-        ? (item.imageDataUrl ? "Imagen borrada" : "Borrado")
-        : "Editado";
-      label.textContent = `${eventTag} · ${item.author || item.chatName || "Desconocido"}`;
-
-      const when = document.createElement("span");
-      when.textContent = formatDateTime(isDeleted ? item.deletedAt : item.lastEditedAt) || item.time || "";
-
-      meta.appendChild(label);
-      meta.appendChild(when);
-      card.appendChild(meta);
-
-      if (item.imageDataUrl) {
-        const thumb = document.createElement("img");
-        thumb.className = "queue-thumb";
-        thumb.src = item.imageDataUrl;
-        thumb.alt = "Imagen eliminada";
-        card.appendChild(thumb);
-      }
-
-      if (isDeleted) {
-        const text = document.createElement("div");
-        text.className = "item-text";
-        text.textContent = item.text || (item.imageDataUrl ? "Imagen guardada antes de eliminarse." : (item.mediaHint ? `[${item.mediaHint}]` : "(sin texto)"));
-        card.appendChild(text);
-      } else if (hasEdits) {
-        const prev = item.editHistory[item.editHistory.length - 1];
-        const before = document.createElement("div");
-        before.className = "item-note";
-        before.textContent = `Antes: ${prev.text}`;
-        const after = document.createElement("div");
-        after.className = "item-text";
-        after.textContent = `Ahora: ${item.text}`;
-        card.appendChild(before);
-        card.appendChild(after);
-      }
-
-      deletedList.appendChild(card);
-    }
-  }
-
   async function refreshStatus() {
     const tab = await getActiveWhatsAppTab();
     if (!tab) {
       statusBadge.textContent = "Sin pestaña WA";
       statusBadge.className = "badge badge-off";
-      deletedList.innerHTML = '<p class="empty">Abre web.whatsapp.com en esta pestaña.</p>';
       return;
     }
 
@@ -183,7 +131,6 @@
     if (!res || !res.ok) {
       statusBadge.textContent = "Recargar pestaña";
       statusBadge.className = "badge badge-off";
-      deletedList.innerHTML = '<p class="empty">Recarga WhatsApp Web tras instalar la extensión.</p>';
       return;
     }
 
@@ -192,11 +139,6 @@
     statCaptured.textContent = String(res.stats.totalCaptured || 0);
     statDeleted.textContent = String((res.stats.deletedRecovered || 0) + (res.stats.editedCaptured || 0));
     statViewOnce.textContent = String(res.stats.viewOnceSeen || 0);
-
-    const listRes = await sendToWA({ type: "GET_DELETED", limit: 15 });
-    if (listRes && listRes.ok) {
-      renderDeletedItems(listRes.items);
-    }
   }
 
   async function initSettings() {
@@ -425,6 +367,91 @@
 
   /* ---------- Tab Extras ---------- */
 
+  async function initGeminiSettings() {
+    const stored = await chrome.storage.local.get({
+      geminiApiKey: "",
+      geminiModel: "gemini-3.5-flash-lite",
+      lastTranslateError: ""
+    });
+    const model = stored.geminiModel === "gemini-2.5-flash-lite"
+      ? "gemini-3.5-flash-lite"
+      : (stored.geminiModel || "gemini-3.5-flash-lite");
+    geminiApiKey.value = stored.geminiApiKey || "";
+    geminiModel.value = model;
+    if (model !== stored.geminiModel) {
+      await chrome.storage.local.set({ geminiModel: model });
+    }
+    updateGeminiBadge(Boolean(stored.geminiApiKey));
+    geminiErrorNote.textContent = stored.lastTranslateError
+      ? `Último error: ${stored.lastTranslateError}`
+      : "";
+  }
+
+  function updateGeminiBadge(hasKey) {
+    geminiKeyBadge.textContent = hasKey ? "Configurada" : "Sin clave";
+    geminiKeyBadge.className = hasKey ? "state-pill state-pending" : "state-pill";
+  }
+
+  btnToggleKey.addEventListener("click", () => {
+    const isPassword = geminiApiKey.type === "password";
+    geminiApiKey.type = isPassword ? "text" : "password";
+    btnToggleKey.textContent = isPassword ? "Ocultar" : "Ver";
+  });
+
+  geminiForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const key = geminiApiKey.value.trim();
+    const model = geminiModel.value;
+    await chrome.storage.local.set({
+      geminiApiKey: key,
+      geminiModel: model,
+      lastTranslateError: ""
+    });
+    geminiErrorNote.textContent = "";
+    updateGeminiBadge(Boolean(key));
+    if (key) {
+      await sendToWA({ type: "RESCAN" });
+    }
+    setFeedback(key ? "API Key de Gemini guardada" : "Clave vacía");
+  });
+
+  btnTestGeminiKey.addEventListener("click", async () => {
+    const key = geminiApiKey.value.trim();
+    const model = geminiModel.value;
+    await chrome.storage.local.set({
+      geminiApiKey: key,
+      geminiModel: model,
+      lastTranslateError: ""
+    });
+    updateGeminiBadge(Boolean(key));
+    if (!key) {
+      geminiErrorNote.textContent = "Primero pega tu API Key.";
+      return;
+    }
+    btnTestGeminiKey.disabled = true;
+    geminiErrorNote.textContent = "Probando conexión con Gemini…";
+    try {
+      const res = await chrome.runtime.sendMessage({ type: "TEST_GEMINI_KEY" });
+      if (res && res.ok) {
+        geminiErrorNote.textContent = `OK → "${res.translated}"`;
+        setFeedback("Gemini funciona correctamente");
+      } else {
+        geminiErrorNote.textContent = `Error: ${res?.error || "Sin respuesta"}`;
+        setFeedback("Revisa el error en Extras");
+      }
+    } finally {
+      btnTestGeminiKey.disabled = false;
+    }
+  });
+
+  btnClearGeminiKey.addEventListener("click", async () => {
+    geminiApiKey.value = "";
+    geminiErrorNote.textContent = "";
+    await chrome.storage.local.set({ geminiApiKey: "", lastTranslateError: "" });
+    updateGeminiBadge(false);
+    setFeedback("API Key eliminada");
+  });
+
   directChatForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     const phone = directPhone.value.replace(/\D/g, "");
@@ -576,6 +603,7 @@
   initTabs();
   statusDateTime.value = toLocalInputValue(Date.now() + 30 * 60 * 1000);
   initSettings();
+  initGeminiSettings();
   refreshStatus();
   renderScheduledStatuses();
   renderQuickReplies();

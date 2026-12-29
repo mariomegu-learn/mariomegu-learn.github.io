@@ -18,6 +18,7 @@
   };
 
   let settings = { ...DEFAULT_SETTINGS };
+  let hasGeminiKey = false;
   const memoryCache = new Map();
   const previewTranslationCache = new Map();
   const inFlightTranslations = new Set();
@@ -83,9 +84,15 @@
             const alreadyEn = res.detectedLang === "en";
             const finalText = alreadyEn || sameText ? "" : res.translated;
             previewTranslationCache.set(text, finalText);
-            if (finalText && settings.autoTranslateEn && el && el.isConnected) {
-              window.WAAdapter.applyPreviewTranslation(el, text, finalText);
+            if (el && el.isConnected) {
+              if (finalText && settings.autoTranslateEn) {
+                window.WAAdapter.applyPreviewTranslation(el, text, finalText);
+              } else {
+                el.classList.remove("waplus-translating-pending");
+              }
             }
+          } else if (el && el.isConnected) {
+            el.classList.remove("waplus-translating-pending");
           }
         } else if (res && res.ok && res.translated) {
           const sameText = res.translated.trim().toLowerCase() === text.trim().toLowerCase();
@@ -102,20 +109,38 @@
           memoryCache.set(id, updated);
           await window.WAPlusDB.saveMessage(updated).catch(() => {});
 
-          if (!alreadyEn && !sameText && settings.autoTranslateEn) {
-            const liveNode = document.querySelector(`[data-id="${CSS.escape(id)}"]`);
-            if (liveNode) {
+          const liveNode = document.querySelector(`[data-id="${CSS.escape(id)}"]`);
+          if (liveNode) {
+            if (!alreadyEn && !sameText && settings.autoTranslateEn) {
               window.WAAdapter.renderTranslationCard(
                 liveNode,
                 id,
                 res.translated,
                 res.detectedLang || ""
               );
+            } else {
+              window.WAAdapter.clearPendingTranslation(liveNode);
             }
+          }
+        } else {
+          if (res && res.error === "MISSING_KEY") {
+            hasGeminiKey = false;
+            translationQueue.length = 0;
+            document.querySelectorAll(".waplus-translating-pending").forEach((n) => {
+              n.classList.remove("waplus-translating-pending");
+            });
+          } else {
+            const liveNode = document.querySelector(`[data-id="${CSS.escape(id)}"]`);
+            if (liveNode) window.WAAdapter.clearPendingTranslation(liveNode);
           }
         }
       } catch {
-        // Ignora fallos temporales de red
+        if (kind === "preview" && el && el.isConnected) {
+          el.classList.remove("waplus-translating-pending");
+        } else if (id) {
+          const liveNode = document.querySelector(`[data-id="${CSS.escape(id)}"]`);
+          if (liveNode) window.WAAdapter.clearPendingTranslation(liveNode);
+        }
       } finally {
         if (kind === "preview") {
           inFlightPreviews.delete(text);
@@ -126,7 +151,7 @@
 
       // Pequeña pausa para evitar saturar el endpoint
       if (translationQueue.length > 0) {
-        await new Promise((r) => setTimeout(r, 180));
+        await new Promise((r) => setTimeout(r, 80));
       }
     }
 
@@ -134,7 +159,7 @@
   }
 
   function enqueueTranslation(node, data, cachedRecord) {
-    if (!settings.autoTranslateEn || data.isOutgoing || data.deleted) return;
+    if (!settings.autoTranslateEn || !hasGeminiKey || data.isOutgoing || data.deleted) return;
     if (!shouldTranslateText(data.text)) return;
 
     // Si ya tenemos traducción para exactamente este texto, renderízala al instante
@@ -166,10 +191,15 @@
 
   async function loadSettings() {
     try {
-      const stored = await chrome.storage.local.get(DEFAULT_SETTINGS);
-      settings = { ...DEFAULT_SETTINGS, ...stored };
+      const stored = await chrome.storage.local.get({ ...DEFAULT_SETTINGS, geminiApiKey: "" });
+      settings = { ...DEFAULT_SETTINGS };
+      for (const key of Object.keys(DEFAULT_SETTINGS)) {
+        if (key in stored) settings[key] = stored[key];
+      }
+      hasGeminiKey = Boolean(String(stored.geminiApiKey || "").trim());
     } catch {
       settings = { ...DEFAULT_SETTINGS };
+      hasGeminiKey = false;
     }
     applyPrivacyClasses();
   }
@@ -270,8 +300,11 @@
   }
 
   function scanSidebarPreviews() {
-    if (!settings.autoTranslateEn) return;
-    const items = window.WAAdapter.getSidebarPreviewElements();
+    if (!settings.autoTranslateEn || !hasGeminiKey) return;
+    const items = [
+      ...window.WAAdapter.getSidebarPreviewElements(),
+      ...window.WAAdapter.getQuotedTextElements()
+    ];
     for (const { el, text } of items) {
       if (!shouldTranslateText(text)) continue;
 
@@ -303,7 +336,7 @@
     scanTimer = setTimeout(() => {
       scanTimer = null;
       scanVisibleMessages();
-    }, 250);
+    }, 60);
   }
 
   function startObserver() {
@@ -326,6 +359,15 @@
 
     let shouldRescan = false;
     for (const key of Object.keys(changes)) {
+      if (key === "geminiApiKey" || key === "geminiModel") {
+        if (key === "geminiApiKey") {
+          hasGeminiKey = Boolean(String(changes[key].newValue || "").trim());
+        }
+        previewTranslationCache.clear();
+        if (hasGeminiKey && settings.autoTranslateEn) {
+          shouldRescan = true;
+        }
+      }
       if (key in DEFAULT_SETTINGS) {
         settings[key] = changes[key].newValue;
         if (key === "antiDelete" || key === "highlightViewOnce" || key === "autoTranslateEn") {

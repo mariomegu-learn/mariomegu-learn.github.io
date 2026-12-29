@@ -11,7 +11,9 @@
     /se elimin[oó] este mensaje/i,
     /eliminaste este mensaje/i,
     /este mensaje fue eliminado/i,
+    /eliminado por (un )?admin/i,
     /this message was deleted/i,
+    /this message was deleted by admin/i,
     /you deleted this message/i
   ];
 
@@ -227,7 +229,7 @@
       return;
     }
 
-    const target = getBubbleMountTarget(node);
+    const target = getInnerBubbleTarget(node) || getBubbleMountTarget(node);
     const card = document.createElement("div");
     card.className = "waplus-deleted-card";
     card.setAttribute("data-waplus-id", record.id);
@@ -299,7 +301,7 @@
     const existing = node.querySelector('.waplus-edited-card[data-waplus-id="' + CSS.escape(record.id) + '"]');
     if (existing) existing.remove();
 
-    const target = getBubbleMountTarget(node);
+    const target = getInnerBubbleTarget(node) || getBubbleMountTarget(node);
     const card = document.createElement("div");
     card.className = "waplus-edited-card";
     card.setAttribute("data-waplus-id", record.id);
@@ -397,6 +399,7 @@
       transSpan.textContent = translatedText;
     }
 
+    textEl.classList.remove("waplus-translating-pending");
     const mode = textEl.getAttribute("data-waplus-showing") || "translated";
     if (mode === "translated") {
       textEl.classList.add("waplus-hidden-orig");
@@ -537,8 +540,67 @@
     return results;
   }
 
+  function markPendingTranslation(node) {
+    const el = getMainTextElement(node);
+    if (!el) return null;
+    if (!el.getAttribute("data-waplus-orig-text")) {
+      el.classList.add("waplus-translating-pending");
+      setTimeout(() => {
+        el.classList.remove("waplus-translating-pending");
+      }, 3500);
+    }
+    return el;
+  }
+
+  function clearPendingTranslation(node) {
+    const el = node?.classList?.contains("waplus-translating-pending")
+      ? node
+      : getMainTextElement(node);
+    if (el) {
+      el.classList.remove("waplus-translating-pending");
+    }
+  }
+
+  function getQuotedTextElements() {
+    const main = document.querySelector("#main");
+    if (!main) return [];
+
+    const quotedBlocks = Array.from(
+      main.querySelectorAll('[data-testid="quoted-message"], [aria-label*="citado" i], [aria-label*="quoted" i]')
+    );
+    const results = [];
+
+    for (const block of quotedBlocks) {
+      const candidates = Array.from(
+        block.querySelectorAll('span.selectable-text, [data-testid="quoted-message-text"], span[dir="auto"]')
+      ).filter((el) => {
+        if (el.classList.contains("waplus-translated-inline") || el.classList.contains("waplus-preview-translated")) {
+          return false;
+        }
+        // Evita el nombre del autor de la cita ("You", "Tú", nombre de contacto)
+        if (el.closest('[data-testid="quoted-message-header"]')) return false;
+        const txt = (el.getAttribute("data-waplus-preview-orig") || el.innerText || el.textContent || "").trim();
+        if (!txt || txt.length < 2) return false;
+        if (/^(you|t[uú])$/i.test(txt)) return false;
+        return true;
+      });
+
+      if (candidates.length === 0) continue;
+      // El último span de contenido dentro de la cita suele ser el texto del mensaje citado
+      const targetEl = candidates[candidates.length - 1];
+      const original = targetEl.getAttribute("data-waplus-preview-orig");
+      const text = (original !== null ? original : (targetEl.innerText || targetEl.textContent || "")).trim();
+      if (!text || text.length < 2) continue;
+
+      results.push({ el: targetEl, text });
+    }
+
+    return results;
+  }
+
   function applyPreviewTranslation(el, originalText, translatedText) {
     if (!el || !translatedText || !el.parentElement) return;
+    el.classList.remove("waplus-translating-pending");
     if (el.getAttribute("data-waplus-preview-orig") === null) {
       el.setAttribute("data-waplus-preview-orig", originalText);
     }
@@ -567,6 +629,9 @@
   }
 
   function removeTranslationCards() {
+    document.querySelectorAll(".waplus-translating-pending").forEach((el) => {
+      el.classList.remove("waplus-translating-pending");
+    });
     document.querySelectorAll("[data-waplus-orig-text]").forEach((el) => {
       el.classList.remove("waplus-hidden-orig");
       el.removeAttribute("data-waplus-orig-text");
@@ -882,9 +947,12 @@
     injectViewOnceNotice,
     removeViewOnceNotices,
     getSidebarPreviewElements,
+    getQuotedTextElements,
     applyPreviewTranslation,
     restorePreviewTranslations,
     renderTranslationCard,
+    markPendingTranslation,
+    clearPendingTranslation,
     toggleMessageLanguage,
     injectContextMenuToggle,
     removeTranslationCards,

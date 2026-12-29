@@ -10,7 +10,7 @@
   <header class="header">
     <div>
       <h1>WA Plus Local</h1>
-      <p class="subtitle">Solo en tu navegador · v1.6.0</p>
+      <p class="subtitle">Solo en tu navegador · v1.7.0</p>
     </div>
     <span id="statusBadge" class="badge badge-off">Sin pestaña</span>
   </header>
@@ -61,7 +61,7 @@
       <label class="toggle-row">
         <span>
           <strong>Traducir recibidos a Inglés</strong>
-          <small>Muestra la traducción EN debajo de cada mensaje</small>
+          <small>Usa Gemini API (configura tu clave en Extras)</small>
         </span>
         <input type="checkbox" data-setting="autoTranslateEn">
         <span class="switch"></span>
@@ -90,18 +90,11 @@
       </div>
     </section>
 
-    <section class="section">
-      <div class="section-head">
-        <h2>Borrados y ediciones</h2>
-        <button id="btnRefresh" class="link-btn" type="button">Actualizar</button>
-      </div>
-      <div id="deletedList" class="list-box">
-        <p class="empty">Abre WhatsApp Web para ver el registro local.</p>
-      </div>
-    </section>
-
     <footer class="footer">
-      <button id="btnClear" class="btn-danger" type="button">Limpiar caché local</button>
+      <div class="item-actions">
+        <button id="btnRefresh" class="btn-secondary" type="button">Reescanear chat</button>
+        <button id="btnClear" class="btn-danger" type="button">Limpiar caché</button>
+      </div>
     </footer>
   </main>
 
@@ -150,7 +143,36 @@
 
   <!-- TAB 3: EXTRAS -->
   <section id="tab-extras" class="tab-panel">
-    <form id="directChatForm" class="form-card">
+    <form id="geminiForm" class="form-card">
+      <div class="section-head">
+        <h2>Traducción (Gemini API)</h2>
+        <span id="geminiKeyBadge" class="state-pill">Sin clave</span>
+      </div>
+      <label class="field">
+        <span>Tu Gemini API Key</span>
+        <div class="key-row">
+          <input id="geminiApiKey" type="password" autocomplete="off" placeholder="AIza...">
+          <button id="btnToggleKey" class="mini-btn" type="button">Ver</button>
+        </div>
+      </label>
+      <label class="field">
+        <span>Modelo</span>
+        <select id="geminiModel">
+          <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Más rápido)</option>
+          <option value="gemini-3.5-flash">gemini-3.5-flash (Mayor calidad)</option>
+          <option value="gemini-2.5-flash">gemini-2.5-flash</option>
+        </select>
+      </label>
+      <div class="item-actions">
+        <button class="btn-primary" type="submit">Guardar clave</button>
+        <button id="btnTestGeminiKey" class="btn-secondary" type="button">Probar</button>
+        <button id="btnClearGeminiKey" class="btn-danger" type="button">Borrar</button>
+      </div>
+      <p id="geminiErrorNote" class="note"></p>
+      <p class="note">Tu clave se guarda únicamente en tu navegador (`chrome.storage.local`).</p>
+    </form>
+
+    <form id="directChatForm" class="form-card section-gap">
       <h2>Chat directo sin agendar</h2>
       <label class="field">
         <span>Número con código de país</span>
