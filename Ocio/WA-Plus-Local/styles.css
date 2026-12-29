@@ -183,6 +183,30 @@ body.dark .waplus-edited-header {
   word-wrap: break-word;
 }
 
+.waplus-translated-link {
+  color: #027eb5;
+  text-decoration: underline;
+  word-break: break-all;
+}
+
+body.dark .waplus-translated-link {
+  color: #53bdeb;
+}
+
+.waplus-mention-link {
+  color: #008069;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.waplus-mention-link:hover {
+  text-decoration: underline;
+}
+
+body.dark .waplus-mention-link {
+  color: #00a884;
+}
+
 /* ---------- Opción "Ver original / Ver traducción" en el menú contextual ---------- */
 
 .waplus-menu-toggle {

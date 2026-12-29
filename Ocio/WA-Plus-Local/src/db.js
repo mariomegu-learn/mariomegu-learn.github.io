@@ -151,6 +151,39 @@
     });
   }
 
+  async function pruneOldTranslations(maxEntries = 3000, maxAgeDays = 45) {
+    const db = await openDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_TRANSLATIONS, "readwrite");
+      const store = tx.objectStore(STORE_TRANSLATIONS);
+      const req = store.getAll();
+
+      req.onsuccess = () => {
+        const all = req.result || [];
+        const cutoff = Date.now() - maxAgeDays * 24 * 60 * 60 * 1000;
+        const kept = [];
+
+        for (const item of all) {
+          if ((item.updatedAt || 0) < cutoff) {
+            store.delete(item.text);
+          } else {
+            kept.push(item);
+          }
+        }
+
+        if (kept.length > maxEntries) {
+          kept.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+          for (let i = maxEntries; i < kept.length; i++) {
+            store.delete(kept[i].text);
+          }
+        }
+      };
+
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => reject(tx.error);
+    });
+  }
+
   async function clearAll() {
     const db = await openDB();
     return new Promise((resolve, reject) => {
@@ -172,6 +205,7 @@
     getStats,
     saveTranslation,
     getAllTranslations,
+    pruneOldTranslations,
     clearAll
   };
 })();

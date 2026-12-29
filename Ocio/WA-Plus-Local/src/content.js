@@ -361,8 +361,8 @@
 
   function splitSenderPrefix(text) {
     // Separa el prefijo de remitente en vistas previas de grupos (ej. "Adriana: mensaje...")
-    // Sin confundirlo con URLs (http:) ni horas (12:30)
-    const match = text.match(/^([^:\n]{1,35}:\s+)([\s\S]+)$/);
+    // Admite nombres largos (hasta 80 caracteres) sin confundir URLs (http:) ni horas (12:30)
+    const match = text.match(/^([^:\n]{1,80}:\s+)([\s\S]+)$/);
     if (!match) return { prefix: "", body: text };
     const candidatePrefix = match[1];
     if (/^https?:$/i.test(candidatePrefix.trim())) return { prefix: "", body: text };
@@ -531,6 +531,7 @@
 
   async function init() {
     await window.WAPlusDB.openDB();
+    window.WAPlusDB.pruneOldTranslations(3000, 45).catch(() => {});
     await loadTranslationCache();
     await loadSettings();
     document.addEventListener("mousedown", trackLastMenuMessage, true);

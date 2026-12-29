@@ -267,7 +267,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 
     const prompt =
       targetLang === "en"
-        ? `Translate the following WhatsApp message naturally into English. Preserve emojis, names, acronyms, and line breaks. If the message is already written in English, reply strictly with __ALREADY_EN__. Reply ONLY with the translation (no quotes, no explanations).\n\n${cleanText}`
+        ? `Translate the following WhatsApp message naturally into English. Preserve emojis, URLs, mentions (@name), acronyms, and line breaks. If the message mixes Spanish/another language with English (Spanglish), translate the non-English parts so the full output is natural English. ONLY reply __ALREADY_EN__ if 100% of the message is already natural English. Reply ONLY with the translation (no quotes, no explanations).\n\n${cleanText}`
         : `Translate the following WhatsApp message naturally into ${targetLang}. Reply ONLY with the translation.\n\n${cleanText}`;
 
     const controller = new AbortController();
@@ -352,7 +352,8 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 
     const prompt =
       `Translate each string in the following JSON array naturally into ${targetLang === "en" ? "English" : targetLang}. ` +
-      `Preserve emojis, names, acronyms, and line breaks. If an item is already written in English, put "__ALREADY_EN__" in that position. ` +
+      `Preserve emojis, URLs, mentions (@name), acronyms, and line breaks. If an item mixes Spanish/another language with English (Spanglish), translate the non-English parts so the full output is natural English. ` +
+      `Put "__ALREADY_EN__" in that position ONLY if 100% of the item is already natural English. ` +
       `Return ONLY a valid JSON array of strings with the EXACT same length (${cleanList.length}), no markdown fences or extra text.\n\n` +
       JSON.stringify(cleanList);
 

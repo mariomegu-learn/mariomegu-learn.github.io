@@ -171,13 +171,133 @@
     return pickOutermostCandidate(fallbackCandidates);
   }
 
+  function readNodeTextWithEmojis(el) {
+    if (!el) return "";
+    let out = "";
+    const walk = (node) => {
+      if (!node) return;
+      if (node.nodeType === Node.TEXT_NODE) {
+        out += node.nodeValue || "";
+        return;
+      }
+      if (node.nodeType !== Node.ELEMENT_NODE) return;
+      if (
+        node.classList?.contains("waplus-translated-inline") ||
+        node.classList?.contains("waplus-preview-translated")
+      ) {
+        return;
+      }
+      if (node.tagName === "IMG") {
+        const alt = node.getAttribute("alt");
+        if (alt) out += alt;
+        return;
+      }
+      if (node.tagName === "BR") {
+        out += "\n";
+        return;
+      }
+      for (const child of node.childNodes) {
+        walk(child);
+      }
+    };
+    walk(el);
+    return out.trim();
+  }
+
+  function collectOriginalMentions(textEl) {
+    if (!textEl || !textEl.querySelectorAll) return [];
+    const seen = new Set();
+    const mentions = [];
+    const candidates = textEl.querySelectorAll(
+      '[data-mention-jid], [data-testid="mention"], span.matched-mention, [role="button"], span[aria-label^="@"], a[href^="mailto:"]'
+    );
+    for (const el of candidates) {
+      const label = (el.textContent || "").trim();
+      if (!label.startsWith("@") || label.length < 2) continue;
+      if (seen.has(label)) continue;
+      seen.add(label);
+      mentions.push({ label, origEl: el });
+    }
+    // Ordena de más largo a más corto para evitar coincidencias parciales (ej. "@Carlos Arroyo" antes que "@Carlos")
+    mentions.sort((a, b) => b.label.length - a.label.length);
+    return mentions;
+  }
+
+  function renderTextWithLinksAndMentions(container, text, origTextEl) {
+    container.textContent = "";
+    const mentions = collectOriginalMentions(origTextEl);
+    const escapedMentions = mentions.map((m) =>
+      m.label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+    );
+
+    const parts = ['https?:\\/\\/[^\\s<>"{}|\\\\^`[\\]]+'];
+    if (escapedMentions.length > 0) {
+      parts.push(...escapedMentions);
+    }
+    const tokenRegex = new RegExp(`(${parts.join("|")})`, "gi");
+    const mentionMap = new Map(mentions.map((m) => [m.label.toLowerCase(), m.origEl]));
+
+    let lastIndex = 0;
+    let match;
+    while ((match = tokenRegex.exec(text)) !== null) {
+      if (match.index > lastIndex) {
+        container.appendChild(document.createTextNode(text.slice(lastIndex, match.index)));
+      }
+      const token = match[0];
+      if (/^https?:\/\//i.test(token)) {
+        const link = document.createElement("a");
+        link.href = token;
+        link.textContent = token;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.className = "waplus-translated-link";
+        container.appendChild(link);
+      } else {
+        const origEl = mentionMap.get(token.toLowerCase());
+        if (origEl) {
+          const btn = document.createElement("span");
+          btn.className = "waplus-mention-link";
+          btn.setAttribute("role", "button");
+          btn.tabIndex = 0;
+          btn.textContent = token;
+          btn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            e.preventDefault();
+            origEl.click();
+          });
+          btn.addEventListener("keydown", (e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.stopPropagation();
+              e.preventDefault();
+              origEl.click();
+            }
+          });
+          container.appendChild(btn);
+        } else {
+          container.appendChild(document.createTextNode(token));
+        }
+      }
+      lastIndex = match.index + token.length;
+    }
+    if (lastIndex < text.length) {
+      container.appendChild(document.createTextNode(text.slice(lastIndex)));
+    }
+  }
+
   function extractMessageText(node) {
     const textEl = getMainTextElement(node);
 
     if (textEl) {
+      const liveText = readNodeTextWithEmojis(textEl);
       const original = textEl.getAttribute("data-waplus-orig-text");
-      if (original !== null) return original.trim();
-      return (textEl.innerText || textEl.textContent || "").trim();
+      // Si el mensaje fue editado o se expandió con "Leer más", usa el texto vivo
+      if (original !== null) {
+        if (liveText && liveText !== original && (isEditedMessageNode(node) || liveText.length > original.length)) {
+          return liveText;
+        }
+        return original.trim();
+      }
+      return liveText;
     }
     return "";
   }
@@ -405,9 +525,13 @@
     if (!textEl || !textEl.parentElement) return;
 
     // Guarda metadatos sin mutar los nodos internos de React
-    if (textEl.getAttribute("data-waplus-orig-text") === null) {
-      const originalText = (textEl.innerText || textEl.textContent || "").trim();
-      textEl.setAttribute("data-waplus-orig-text", originalText);
+    const liveOriginal = readNodeTextWithEmojis(textEl);
+    const savedOriginal = textEl.getAttribute("data-waplus-orig-text");
+    if (
+      savedOriginal === null ||
+      (liveOriginal && liveOriginal !== savedOriginal && (isEditedMessageNode(msgRoot) || liveOriginal.length > savedOriginal.length))
+    ) {
+      textEl.setAttribute("data-waplus-orig-text", liveOriginal);
     }
 
     textEl.setAttribute("data-waplus-trans-text", translatedText);
@@ -426,8 +550,9 @@
       textEl.insertAdjacentElement("afterend", transSpan);
     }
 
-    if (transSpan.textContent !== translatedText) {
-      transSpan.textContent = translatedText;
+    if (transSpan.getAttribute("data-waplus-rendered") !== translatedText) {
+      renderTextWithLinksAndMentions(transSpan, translatedText, textEl);
+      transSpan.setAttribute("data-waplus-rendered", translatedText);
     }
 
     textEl.classList.remove("waplus-translating-pending");
@@ -594,7 +719,7 @@
       // Tomamos el span contenedor más externo (evita quedarse solo con una mención @usuario o fragmento anidado)
       const targetEl = pickOutermostCandidate(candidates);
       if (!targetEl) continue;
-      const liveText = (targetEl.textContent || targetEl.getAttribute("title") || "").trim();
+      const liveText = readNodeTextWithEmojis(targetEl) || (targetEl.getAttribute("title") || "").trim();
       if (!liveText || liveText.length < 2) continue;
 
       const prevOrig = targetEl.getAttribute("data-waplus-preview-orig");
@@ -659,7 +784,7 @@
       const targetEl = pickOutermostCandidate(candidates);
       if (!targetEl) continue;
       const original = targetEl.getAttribute("data-waplus-preview-orig");
-      const text = (original !== null ? original : (targetEl.innerText || targetEl.textContent || "")).trim();
+      const text = (original !== null ? original : readNodeTextWithEmojis(targetEl)).trim();
       if (!text || text.length < 2) continue;
 
       results.push({ el: targetEl, text });
@@ -671,7 +796,7 @@
   function applyPreviewTranslation(el, originalText, translatedText) {
     if (!el || !translatedText || !el.parentElement) return;
     // Evita aplicar una traducción vieja si mientras tanto llegó un mensaje nuevo (enviado o recibido)
-    const currentLive = (el.textContent || el.getAttribute("title") || "").trim();
+    const currentLive = readNodeTextWithEmojis(el) || (el.getAttribute("title") || "").trim();
     if (currentLive && currentLive !== originalText) {
       restorePreviewInRow(el.closest('[role="listitem"], [role="row"]') || el.parentElement);
       return;
