@@ -42,11 +42,18 @@
   function getMessageNodes(root = document) {
     const scope = root.querySelector?.("#main") || root;
     if (!scope || !scope.querySelectorAll) return [];
-    return Array.from(scope.querySelectorAll("#main [data-id], [data-id]")).filter((el) => {
+    const seen = new Set();
+    return Array.from(scope.querySelectorAll("[data-id]")).filter((el) => {
+      if (seen.has(el)) return false;
       const id = el.getAttribute("data-id");
       if (!id) return false;
-      // Filtra solo nodos que parecen mensajes (true_/false_ en WA Web)
-      return id.startsWith("true_") || id.startsWith("false_") || el.closest("#main") !== null;
+      const isMsg = id.startsWith("true_") || id.startsWith("false_");
+      if (!isMsg && !el.closest("#main")) return false;
+      // Evita procesar nodos [data-id] internos anidados dentro de un mensaje true_/false_
+      const parentMsg = el.parentElement?.closest('[data-id^="true_"], [data-id^="false_"]');
+      if (parentMsg) return false;
+      seen.add(el);
+      return true;
     });
   }
 
@@ -120,28 +127,48 @@
     return timeEl ? (timeEl.textContent || "").trim() : "";
   }
 
+  function pickOutermostCandidate(candidates) {
+    if (candidates.length === 0) return null;
+    const set = new Set(candidates);
+    const topLevel = candidates.filter((el) => {
+      let parent = el.parentElement;
+      while (parent) {
+        if (set.has(parent)) return false;
+        parent = parent.parentElement;
+      }
+      return true;
+    });
+    return topLevel.length > 0 ? topLevel[topLevel.length - 1] : candidates[0];
+  }
+
   function getMainTextElement(node) {
     if (!node || !node.querySelectorAll) return null;
 
-    // 1. Prioriza el texto dentro de .copyable-text (el cuerpo real del mensaje, no la cita)
+    const isValid = (el) => {
+      if (el.classList.contains("waplus-translated-inline") || el.classList.contains("waplus-preview-translated")) {
+        return false;
+      }
+      if (el.closest('[data-testid="quoted-message"], [aria-label*="citado" i], [aria-label*="quoted" i]')) {
+        return false;
+      }
+      return true;
+    };
+
+    // 1. Prioriza el texto dentro de .copyable-text, tomando el span contenedor más externo
+    //    (evita quedarse solo con una mención @usuario, negrita o fragmento anidado)
     const copyableCandidates = Array.from(
       node.querySelectorAll('.copyable-text span.selectable-text, .copyable-text [data-testid="msg-text"]')
-    ).filter((el) => !el.closest('[data-testid="quoted-message"], [aria-label*="citado" i], [aria-label*="quoted" i]'));
+    ).filter(isValid);
 
-    if (copyableCandidates.length > 0) {
-      return copyableCandidates[copyableCandidates.length - 1];
-    }
+    const bestCopyable = pickOutermostCandidate(copyableCandidates);
+    if (bestCopyable) return bestCopyable;
 
     // 2. Respaldo: cualquier selectable-text fuera de un bloque de mensaje citado
     const fallbackCandidates = Array.from(
       node.querySelectorAll('span.selectable-text, [data-testid="msg-text"]')
-    ).filter((el) => !el.closest('[data-testid="quoted-message"], [aria-label*="citado" i], [aria-label*="quoted" i]'));
+    ).filter(isValid);
 
-    if (fallbackCandidates.length > 0) {
-      return fallbackCandidates[fallbackCandidates.length - 1];
-    }
-
-    return null;
+    return pickOutermostCandidate(fallbackCandidates);
   }
 
   function extractMessageText(node) {
@@ -228,6 +255,10 @@
     if (node.querySelector('.waplus-deleted-card[data-waplus-id="' + CSS.escape(record.id) + '"]')) {
       return;
     }
+
+    // Al borrarse el mensaje, restaura/limpia cualquier span traducido que hubiera quedado
+    node.querySelectorAll(".waplus-hidden-orig").forEach((el) => el.classList.remove("waplus-hidden-orig"));
+    node.querySelectorAll(".waplus-translated-inline, .waplus-translate-wrap, .waplus-translate-card").forEach((el) => el.remove());
 
     const target = getInnerBubbleTarget(node) || getBubbleMountTarget(node);
     const card = document.createElement("div");
@@ -432,8 +463,28 @@
     return true;
   }
 
+  function isMessageContextMenu(menuEl) {
+    if (!menuEl) return false;
+    const items = Array.from(menuEl.querySelectorAll('[role="menuitem"]'));
+    if (items.length < 2) return false;
+    return items.some((el) => {
+      const txt = (el.innerText || el.textContent || "").trim().toLowerCase();
+      return (
+        txt === "reply" ||
+        txt === "responder" ||
+        txt === "copy" ||
+        txt === "copiar" ||
+        txt === "forward" ||
+        txt === "reenviar" ||
+        txt === "delete" ||
+        txt === "eliminar"
+      );
+    });
+  }
+
   function injectContextMenuToggle(menuEl, msgRoot) {
     if (!menuEl || !msgRoot) return;
+    if (!isMessageContextMenu(menuEl)) return;
     if (menuEl.querySelector(".waplus-menu-toggle")) return;
 
     const textEl = msgRoot.querySelector("[data-waplus-orig-text]");
@@ -526,10 +577,10 @@
       ).filter((el) => {
         if (el.closest("header")) return false;
         if (el.classList.contains("waplus-preview-translated")) return false;
-        // Evita el nombre del chat (suele tener title y no estar en la zona de last-msg)
+        // Evita el nombre del chat, contadores no leídos ("12", "99+") y horas/fechas
         const txt = (el.textContent || "").trim();
         if (!txt || txt.length < 2) return false;
-        // Evita horas como "12:43 PM" o "1:05 p. m."
+        if (!/\p{L}/u.test(txt)) return false;
         if (/^\d{1,2}:\d{2}(\s*[ap]\.?\s*m\.?)?$/i.test(txt)) return false;
         if (/^(ayer|yesterday|hoy|today|lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo)$/i.test(txt)) return false;
         // Evita el nodo del título del chat (primer span con title dentro de la celda superior)
@@ -540,8 +591,9 @@
 
       if (candidates.length === 0) continue;
 
-      // Tomamos el último texto de contenido (textContent primero porque innerText puede ser "" si está oculto)
-      const targetEl = candidates[candidates.length - 1];
+      // Tomamos el span contenedor más externo (evita quedarse solo con una mención @usuario o fragmento anidado)
+      const targetEl = pickOutermostCandidate(candidates);
+      if (!targetEl) continue;
       const liveText = (targetEl.textContent || targetEl.getAttribute("title") || "").trim();
       if (!liveText || liveText.length < 2) continue;
 
@@ -603,8 +655,9 @@
       });
 
       if (candidates.length === 0) continue;
-      // El último span de contenido dentro de la cita suele ser el texto del mensaje citado
-      const targetEl = candidates[candidates.length - 1];
+      // Tomamos el span contenedor más externo dentro de la cita
+      const targetEl = pickOutermostCandidate(candidates);
+      if (!targetEl) continue;
       const original = targetEl.getAttribute("data-waplus-preview-orig");
       const text = (original !== null ? original : (targetEl.innerText || targetEl.textContent || "")).trim();
       if (!text || text.length < 2) continue;

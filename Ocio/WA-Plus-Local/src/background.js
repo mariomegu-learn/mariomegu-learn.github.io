@@ -270,10 +270,13 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         ? `Translate the following WhatsApp message naturally into English. Preserve emojis, names, acronyms, and line breaks. If the message is already written in English, reply strictly with __ALREADY_EN__. Reply ONLY with the translation (no quotes, no explanations).\n\n${cleanText}`
         : `Translate the following WhatsApp message naturally into ${targetLang}. Reply ONLY with the translation.\n\n${cleanText}`;
 
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 15000);
     try {
       const resp = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
         body: JSON.stringify({
           contents: [{ parts: [{ text: prompt }] }],
           generationConfig: {
@@ -281,6 +284,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           }
         })
       });
+      clearTimeout(timeoutId);
 
       const data = await resp.json().catch(() => ({}));
       if (!resp.ok) {
@@ -313,6 +317,8 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       const msg = "Error de red al conectar con Gemini API.";
       await chrome.storage.local.set({ lastTranslateError: msg });
       return { ok: false, error: msg };
+    } finally {
+      clearTimeout(timeoutId);
     }
   }
 
@@ -350,10 +356,13 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       `Return ONLY a valid JSON array of strings with the EXACT same length (${cleanList.length}), no markdown fences or extra text.\n\n` +
       JSON.stringify(cleanList);
 
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 20000);
     try {
       const resp = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
         body: JSON.stringify({
           contents: [{ parts: [{ text: prompt }] }],
           generationConfig: {
@@ -362,6 +371,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           }
         })
       });
+      clearTimeout(timeoutId);
 
       const data = await resp.json().catch(() => ({}));
       if (!resp.ok) {
@@ -404,6 +414,8 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       const msg = "Error de red al conectar con Gemini API.";
       await chrome.storage.local.set({ lastTranslateError: msg });
       return { ok: false, error: msg };
+    } finally {
+      clearTimeout(timeoutId);
     }
   }
 

@@ -23,11 +23,37 @@
   const previewTranslationCache = new Map();
   const inFlightTranslations = new Set();
   const inFlightPreviews = new Set();
+  const failedCooldown = new Map();
+  const FAILED_COOLDOWN_MS = 30000;
   const translationQueue = [];
   let translating = false;
   let scanTimer = null;
   let observer = null;
   let lastMenuMessageNode = null;
+  let contextDead = false;
+
+  function normalizeKey(text) {
+    return String(text || "").replace(/\u00a0/g, " ").replace(/\r\n/g, "\n").trim();
+  }
+
+  function isOnCooldown(key) {
+    const until = failedCooldown.get(key);
+    if (!until) return false;
+    if (Date.now() >= until) {
+      failedCooldown.delete(key);
+      return false;
+    }
+    return true;
+  }
+
+  function handleContextError(err) {
+    const msg = String(err?.message || err || "");
+    if (msg.includes("Extension context invalidated")) {
+      contextDead = true;
+      if (observer) observer.disconnect();
+      translationQueue.length = 0;
+    }
+  }
 
   function trackLastMenuMessage(event) {
     const target = event.target;
@@ -65,7 +91,7 @@
 
     const BATCH_SIZE = 15;
 
-    while (translationQueue.length > 0) {
+    while (translationQueue.length > 0 && !contextDead) {
       if (!settings.autoTranslateEn || !hasGeminiKey) {
         translationQueue.length = 0;
         break;
@@ -79,12 +105,23 @@
       });
 
       const batch = translationQueue.splice(0, BATCH_SIZE);
-      const texts = batch.map((item) => item.text);
+
+      // Deduplica textos idénticos dentro del mismo lote para ahorrar llamadas
+      const uniqueTexts = [];
+      const textToIdx = new Map();
+      const taskTextIndices = batch.map((task) => {
+        const key = normalizeKey(task.text);
+        if (textToIdx.has(key)) return textToIdx.get(key);
+        const idx = uniqueTexts.length;
+        uniqueTexts.push(key);
+        textToIdx.set(key, idx);
+        return idx;
+      });
 
       try {
         const res = await chrome.runtime.sendMessage({
           type: "TRANSLATE_BATCH",
-          payload: { texts, targetLang: "en" }
+          payload: { texts: uniqueTexts, targetLang: "en" }
         });
 
         if (res && res.error === "MISSING_KEY") {
@@ -96,21 +133,26 @@
         if (res && res.ok && Array.isArray(res.results)) {
           for (let i = 0; i < batch.length; i++) {
             const task = batch[i];
-            const itemRes = res.results[i];
-            if (!itemRes || !itemRes.ok || !itemRes.translated) continue;
+            const itemRes = res.results[taskTextIndices[i]];
+            const normKey = normalizeKey(task.text);
 
-            const { kind = "message", id, text, el } = task;
-            const sameText = itemRes.translated.trim().toLowerCase() === text.trim().toLowerCase();
+            if (!itemRes || !itemRes.ok || !itemRes.translated) {
+              failedCooldown.set(normKey, Date.now() + FAILED_COOLDOWN_MS);
+              continue;
+            }
+
+            const { kind = "message", id, text, fullText, prefix = "", el } = task;
+            const sameText = normalizeKey(itemRes.translated).toLowerCase() === normKey.toLowerCase();
             const alreadyEn = itemRes.detectedLang === "en";
             const finalText = alreadyEn || sameText ? "" : itemRes.translated;
-            const normKey = text.trim();
+
             // Caché persistente compartida entre chat, vistas previas y citas
             previewTranslationCache.set(normKey, finalText);
             await window.WAPlusDB.saveTranslation(normKey, finalText).catch(() => {});
 
             if (kind === "preview") {
               if (finalText && settings.autoTranslateEn && el && el.isConnected) {
-                window.WAAdapter.applyPreviewTranslation(el, text, finalText);
+                window.WAAdapter.applyPreviewTranslation(el, fullText || text, prefix + finalText);
               }
             } else {
               const current = memoryCache.get(id) || { id, text };
@@ -137,13 +179,23 @@
               }
             }
           }
+        } else {
+          // Aplica cooldown al lote para no entrar en bucle de reintentos (ej. 429)
+          const until = Date.now() + FAILED_COOLDOWN_MS;
+          for (const key of uniqueTexts) {
+            failedCooldown.set(key, until);
+          }
         }
-      } catch {
-        // Ignora fallos temporales de red
+      } catch (err) {
+        handleContextError(err);
+        const until = Date.now() + FAILED_COOLDOWN_MS;
+        for (const key of uniqueTexts) {
+          failedCooldown.set(key, until);
+        }
       } finally {
         for (const task of batch) {
           if (task.kind === "preview") {
-            inFlightPreviews.delete(task.text);
+            inFlightPreviews.delete(normalizeKey(task.text));
           } else {
             inFlightTranslations.delete(task.id);
           }
@@ -158,10 +210,10 @@
     if (!settings.autoTranslateEn || !hasGeminiKey || data.isOutgoing || data.deleted) return;
     if (!shouldTranslateText(data.text)) return;
 
-    const normKey = data.text.trim();
+    const normKey = normalizeKey(data.text);
 
     // 1. Si ya tenemos traducción para exactamente este texto en el registro del mensaje
-    if (cachedRecord && cachedRecord.translatedFromText === data.text) {
+    if (cachedRecord && normalizeKey(cachedRecord.translatedFromText) === normKey) {
       if (cachedRecord.translationEn) {
         previewTranslationCache.set(normKey, cachedRecord.translationEn);
         window.WAAdapter.renderTranslationCard(
@@ -183,7 +235,7 @@
       return;
     }
 
-    if (inFlightTranslations.has(data.id)) return;
+    if (inFlightTranslations.has(data.id) || isOnCooldown(normKey)) return;
     inFlightTranslations.add(data.id);
     translationQueue.push({ kind: "message", id: data.id, text: data.text });
     processTranslationQueue();
@@ -307,6 +359,17 @@
     }
   }
 
+  function splitSenderPrefix(text) {
+    // Separa el prefijo de remitente en vistas previas de grupos (ej. "Adriana: mensaje...")
+    // Sin confundirlo con URLs (http:) ni horas (12:30)
+    const match = text.match(/^([^:\n]{1,35}:\s+)([\s\S]+)$/);
+    if (!match) return { prefix: "", body: text };
+    const candidatePrefix = match[1];
+    if (/^https?:$/i.test(candidatePrefix.trim())) return { prefix: "", body: text };
+    if (/^\d{1,2}:$/i.test(candidatePrefix.trim())) return { prefix: "", body: text };
+    return { prefix: candidatePrefix, body: match[2].trim() };
+  }
+
   function scanSidebarPreviews() {
     if (!settings.autoTranslateEn || !hasGeminiKey) return;
     const items = [
@@ -316,17 +379,21 @@
     for (const { el, text } of items) {
       if (!shouldTranslateText(text)) continue;
 
-      if (previewTranslationCache.has(text)) {
-        const cached = previewTranslationCache.get(text);
+      const { prefix, body } = splitSenderPrefix(text);
+      const cacheKey = normalizeKey(body);
+      if (!shouldTranslateText(cacheKey)) continue;
+
+      if (previewTranslationCache.has(cacheKey)) {
+        const cached = previewTranslationCache.get(cacheKey);
         if (cached) {
-          window.WAAdapter.applyPreviewTranslation(el, text, cached);
+          window.WAAdapter.applyPreviewTranslation(el, text, prefix + cached);
         }
         continue;
       }
 
-      if (inFlightPreviews.has(text)) continue;
-      inFlightPreviews.add(text);
-      translationQueue.push({ kind: "preview", text, el });
+      if (inFlightPreviews.has(cacheKey) || isOnCooldown(cacheKey)) continue;
+      inFlightPreviews.add(cacheKey);
+      translationQueue.push({ kind: "preview", text: cacheKey, fullText: text, prefix, el });
       processTranslationQueue();
     }
   }
@@ -340,10 +407,10 @@
   }
 
   function scheduleScan() {
-    if (scanTimer) return;
+    if (contextDead || scanTimer) return;
     scanTimer = setTimeout(() => {
       scanTimer = null;
-      scanVisibleMessages();
+      if (!contextDead) scanVisibleMessages();
     }, 40);
   }
 
