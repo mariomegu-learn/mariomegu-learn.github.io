@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>WA Plus Local</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="header">
+    <div>
+      <h1>WA Plus Local</h1>
+      <p class="subtitle">Solo en tu navegador · v1.6.0</p>
+    </div>
+    <span id="statusBadge" class="badge badge-off">Sin pestaña</span>
+  </header>
+
+  <nav class="tabs" role="tablist" aria-label="Secciones">
+    <button class="tab-btn active" type="button" role="tab" data-tab="panel">Panel</button>
+    <button class="tab-btn" type="button" role="tab" data-tab="statuses">Estados</button>
+    <button class="tab-btn" type="button" role="tab" data-tab="extras">Extras</button>
+  </nav>
+
+  <!-- TAB 1: PANEL -->
+  <main id="tab-panel" class="tab-panel active">
+    <section class="stats" aria-label="Resumen local">
+      <div class="stat">
+        <span id="statCaptured" class="stat-value">0</span>
+        <span class="stat-label">En caché</span>
+      </div>
+      <div class="stat">
+        <span id="statDeleted" class="stat-value stat-accent">0</span>
+        <span class="stat-label">Recuperados</span>
+      </div>
+      <div class="stat">
+        <span id="statViewOnce" class="stat-value">0</span>
+        <span class="stat-label">Avisos 1x</span>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2>Funciones</h2>
+      <label class="toggle-row">
+        <span>
+          <strong>Anti-borrado y ediciones</strong>
+          <small>Guarda texto, imágenes y muestra cambios o borrados</small>
+        </span>
+        <input type="checkbox" data-setting="antiDelete">
+        <span class="switch"></span>
+      </label>
+
+      <label class="toggle-row">
+        <span>
+          <strong>Detectar avisos 1x</strong>
+          <small>Marca mensajes de una sola vez vistos en Web</small>
+        </span>
+        <input type="checkbox" data-setting="highlightViewOnce">
+        <span class="switch"></span>
+      </label>
+
+      <label class="toggle-row">
+        <span>
+          <strong>Traducir recibidos a Inglés</strong>
+          <small>Muestra la traducción EN debajo de cada mensaje</small>
+        </span>
+        <input type="checkbox" data-setting="autoTranslateEn">
+        <span class="switch"></span>
+      </label>
+    </section>
+
+    <section class="section">
+      <h2>Modo privacidad (Blur)</h2>
+      <div class="grid-toggles">
+        <label class="chip-toggle">
+          <input type="checkbox" data-setting="blurMessages">
+          <span>Mensajes</span>
+        </label>
+        <label class="chip-toggle">
+          <input type="checkbox" data-setting="blurPreviews">
+          <span>Vistas previas</span>
+        </label>
+        <label class="chip-toggle">
+          <input type="checkbox" data-setting="blurNames">
+          <span>Nombres</span>
+        </label>
+        <label class="chip-toggle">
+          <input type="checkbox" data-setting="blurPhotos">
+          <span>Fotos</span>
+        </label>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="section-head">
+        <h2>Borrados y ediciones</h2>
+        <button id="btnRefresh" class="link-btn" type="button">Actualizar</button>
+      </div>
+      <div id="deletedList" class="list-box">
+        <p class="empty">Abre WhatsApp Web para ver el registro local.</p>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <button id="btnClear" class="btn-danger" type="button">Limpiar caché local</button>
+    </footer>
+  </main>
+
+  <!-- TAB 2: ESTADOS -->
+  <section id="tab-statuses" class="tab-panel">
+    <form id="statusForm" class="form-card">
+      <label class="field">
+        <span>Texto o comentario del estado</span>
+        <textarea id="statusText" rows="2" maxlength="700" placeholder="Escribe un texto o comentario para tu imagen..."></textarea>
+      </label>
+
+      <div class="field">
+        <span>Imagen (opcional)</span>
+        <label class="file-picker">
+          <input id="statusImage" type="file" accept="image/*">
+          <span id="statusImageLabel">Seleccionar imagen…</span>
+        </label>
+        <div id="statusImagePreviewBox" class="preview-box hidden">
+          <div id="statusImagePreviewSlot"></div>
+          <button id="btnRemoveImage" class="mini-btn mini-btn-danger" type="button">Quitar</button>
+        </div>
+      </div>
+
+      <label class="field">
+        <span>Fecha y hora</span>
+        <input id="statusDateTime" type="datetime-local" required>
+      </label>
+      <label class="checkbox-line">
+        <input id="statusAutoSend" type="checkbox">
+        <span>Intentar enviar automáticamente (si no, lo deja listo y te avisa)</span>
+      </label>
+      <button class="btn-primary" type="submit">Programar estado</button>
+    </form>
+    <p class="note">Para publicar a la hora elegida, el navegador y WhatsApp Web deben estar abiertos.</p>
+
+    <section class="section">
+      <div class="section-head">
+        <h2>Cola y registro</h2>
+        <span id="statusCount" class="muted-count">0</span>
+      </div>
+      <div id="statusList" class="list-box list-tall">
+        <p class="empty">No hay estados programados.</p>
+      </div>
+    </section>
+  </section>
+
+  <!-- TAB 3: EXTRAS -->
+  <section id="tab-extras" class="tab-panel">
+    <form id="directChatForm" class="form-card">
+      <h2>Chat directo sin agendar</h2>
+      <label class="field">
+        <span>Número con código de país</span>
+        <input id="directPhone" type="tel" inputmode="numeric" placeholder="Ej: 573001234567" required>
+      </label>
+      <label class="field">
+        <span>Mensaje inicial (opcional)</span>
+        <input id="directMsg" type="text" placeholder="Hola, te escribo por...">
+      </label>
+      <button class="btn-primary" type="submit">Abrir chat</button>
+    </form>
+
+    <section class="section">
+      <h2>Respuestas rápidas</h2>
+      <form id="replyForm" class="inline-form">
+        <input id="replyTitle" type="text" maxlength="24" placeholder="Etiqueta (ej. Saludo)" required>
+        <textarea id="replyText" rows="2" maxlength="500" placeholder="Texto de la plantilla..." required></textarea>
+        <button class="btn-secondary" type="submit">Guardar plantilla</button>
+      </form>
+      <div id="replyList" class="list-box">
+        <p class="empty">Aún no tienes respuestas rápidas.</p>
+      </div>
+    </section>
+  </section>
+
+  <p id="feedback" class="feedback" aria-live="polite"></p>
+  <script src="../src/status-db.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

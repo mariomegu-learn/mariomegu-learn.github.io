@@ -1,0 +1,217 @@
+/* =========================================================
+   WA Plus Local — Estilos (v1.0.0)
+   Modo privacidad + tarjetas de mensajes recuperados
+   ========================================================= */
+
+:root {
+  --waplus-blur-amount: 7px;
+  --waplus-accent: #00a884;
+  --waplus-warn: #d97706;
+  --waplus-warn-bg: rgba(217, 119, 6, 0.14);
+  --waplus-warn-border: rgba(217, 119, 6, 0.45);
+  --waplus-card-bg: rgba(17, 27, 33, 0.06);
+  --waplus-card-text: inherit;
+}
+
+body.dark {
+  --waplus-card-bg: rgba(255, 255, 255, 0.06);
+  --waplus-warn-bg: rgba(245, 158, 11, 0.16);
+  --waplus-warn-border: rgba(245, 158, 11, 0.5);
+}
+
+/* ---------- Modo privacidad: difuminado reversible al pasar el cursor ---------- */
+
+html.waplus-blur-names #pane-side [role="listitem"] span[dir="auto"][title],
+html.waplus-blur-names #main header span[dir="auto"] {
+  filter: blur(var(--waplus-blur-amount));
+  transition: filter 0.16s ease;
+}
+
+html.waplus-blur-names #pane-side [role="listitem"]:hover span[dir="auto"][title],
+html.waplus-blur-names #main header:hover span[dir="auto"] {
+  filter: blur(0);
+}
+
+html.waplus-blur-photos #pane-side img,
+html.waplus-blur-photos #main header img {
+  filter: blur(var(--waplus-blur-amount));
+  transition: filter 0.16s ease;
+}
+
+html.waplus-blur-photos #pane-side [role="listitem"]:hover img,
+html.waplus-blur-photos #main header:hover img {
+  filter: blur(0);
+}
+
+html.waplus-blur-previews #pane-side [role="listitem"] span[dir="ltr"],
+html.waplus-blur-previews #pane-side [role="listitem"] div[role="gridcell"] > div > span:not([title]) {
+  filter: blur(var(--waplus-blur-amount));
+  transition: filter 0.16s ease;
+}
+
+html.waplus-blur-previews #pane-side [role="listitem"]:hover span[dir="ltr"],
+html.waplus-blur-previews #pane-side [role="listitem"]:hover div[role="gridcell"] > div > span:not([title]) {
+  filter: blur(0);
+}
+
+html.waplus-blur-messages #main [data-id] .copyable-text,
+html.waplus-blur-messages #main [data-id] img[src^="blob:"],
+html.waplus-blur-messages #main [data-id] video {
+  filter: blur(var(--waplus-blur-amount));
+  transition: filter 0.16s ease;
+}
+
+html.waplus-blur-messages #main [data-id]:hover .copyable-text,
+html.waplus-blur-messages #main [data-id]:hover img[src^="blob:"],
+html.waplus-blur-messages #main [data-id]:hover video {
+  filter: blur(0);
+}
+
+/* ---------- Tarjeta de mensaje recuperado (Anti-borrado) ---------- */
+
+.waplus-deleted-card {
+  margin-top: 6px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--waplus-warn-border);
+  background: var(--waplus-warn-bg);
+  color: var(--waplus-card-text);
+  font-size: 12.5px;
+  line-height: 1.4;
+  max-width: 100%;
+  word-wrap: break-word;
+  white-space: pre-wrap;
+}
+
+.waplus-deleted-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 3px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--waplus-warn);
+  text-transform: uppercase;
+}
+
+.waplus-deleted-meta {
+  margin-left: auto;
+  font-weight: 400;
+  opacity: 0.8;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.waplus-deleted-body {
+  font-size: 13px;
+  opacity: 0.96;
+}
+
+.waplus-deleted-hint {
+  font-style: italic;
+  opacity: 0.78;
+}
+
+.waplus-deleted-img {
+  display: block;
+  width: 100%;
+  max-width: 240px;
+  max-height: 220px;
+  object-fit: cover;
+  border-radius: 6px;
+  margin: 4px 0 6px;
+  border: 1px solid var(--waplus-warn-border);
+}
+
+/* ---------- Tarjeta de mensaje actualizado / editado ---------- */
+
+.waplus-edited-card {
+  margin-top: 6px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  background: rgba(56, 189, 248, 0.1);
+  color: var(--waplus-card-text);
+  font-size: 12.5px;
+  line-height: 1.4;
+  max-width: 100%;
+  word-wrap: break-word;
+  white-space: pre-wrap;
+}
+
+.waplus-edited-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 2px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: #0284c7;
+  text-transform: uppercase;
+}
+
+body.dark .waplus-edited-header {
+  color: #38bdf8;
+}
+
+/* ---------- Aviso de archivo de una sola vez ---------- */
+
+.waplus-viewonce-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 1.5;
+  background: var(--waplus-card-bg);
+  border: 1px solid rgba(0, 168, 132, 0.35);
+  color: var(--waplus-accent);
+}
+
+/* ---------- Traducción inline segura para React ---------- */
+
+.waplus-hidden-orig {
+  display: none !important;
+}
+
+.waplus-translated-inline {
+  white-space: pre-wrap;
+  word-wrap: break-word;
+}
+
+/* ---------- Opción "Ver original / Ver traducción" en el menú contextual ---------- */
+
+.waplus-menu-toggle {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 24px 9px 18px;
+  font-size: 14px;
+  line-height: 20px;
+  color: inherit;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+
+.waplus-menu-toggle:hover {
+  background: rgba(17, 27, 33, 0.06);
+}
+
+body.dark .waplus-menu-toggle:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.waplus-menu-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  font-size: 15px;
+  color: var(--waplus-accent);
+  font-weight: 700;
+}

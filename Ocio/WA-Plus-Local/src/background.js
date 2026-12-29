@@ -1,0 +1,283 @@
+/* =========================================================
+   WA Plus Local — Service Worker (src/background.js)
+   Gestiona alarmas locales para estados programados
+   de texto e imágenes.
+   ========================================================= */
+
+"use strict";
+
+importScripts("status-db.js");
+
+const ALARM_PREFIX = "waplus-status-";
+const STORAGE_KEY = "scheduledStatuses";
+
+async function getScheduled() {
+  const data = await chrome.storage.local.get({ [STORAGE_KEY]: [] });
+  return Array.isArray(data[STORAGE_KEY]) ? data[STORAGE_KEY] : [];
+}
+
+async function setScheduled(list) {
+  await chrome.storage.local.set({ [STORAGE_KEY]: list });
+}
+
+function notify(title, message) {
+  chrome.notifications.create({
+    type: "basic",
+    iconUrl: "data:image/svg+xml;charset=utf-8," + encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#00a884"/><text x="32" y="41" font-family="Arial,sans-serif" font-size="28" font-weight="700" text-anchor="middle" fill="#111b21">WA</text></svg>'
+    ),
+    title,
+    message
+  });
+}
+
+async function scheduleAlarmForItem(item) {
+  const alarmName = ALARM_PREFIX + item.id;
+  await chrome.alarms.clear(alarmName);
+  if (item.status === "pending" && item.scheduledAt > Date.now() - 60000) {
+    const when = Math.max(Date.now() + 1000, item.scheduledAt);
+    chrome.alarms.create(alarmName, { when });
+  }
+}
+
+async function syncAlarms() {
+  const list = await getScheduled();
+  const pendingIds = new Set(
+    list.filter((i) => i.status === "pending").map((i) => ALARM_PREFIX + i.id)
+  );
+  const existing = await chrome.alarms.getAll();
+  for (const alarm of existing) {
+    if (alarm.name.startsWith(ALARM_PREFIX) && !pendingIds.has(alarm.name)) {
+      await chrome.alarms.clear(alarm.name);
+    }
+  }
+  for (const item of list) {
+    if (item.status === "pending") {
+      await scheduleAlarmForItem(item);
+    }
+  }
+}
+
+async function updateItem(id, patch) {
+  const list = await getScheduled();
+  const idx = list.findIndex((i) => i.id === id);
+  if (idx === -1) return null;
+  list[idx] = { ...list[idx], ...patch, updatedAt: Date.now() };
+  await setScheduled(list);
+  return list[idx];
+}
+
+async function executeScheduledStatus(id) {
+  const list = await getScheduled();
+  const item = list.find((i) => i.id === id);
+  if (!item) return { ok: false, error: "Estado no encontrado." };
+
+  await updateItem(id, { status: "publishing", lastError: "" });
+
+  const tabs = await chrome.tabs.query({ url: "https://web.whatsapp.com/*" });
+  if (!tabs || tabs.length === 0) {
+    await updateItem(id, {
+      status: "failed",
+      lastError: "WhatsApp Web no estaba abierto en el navegador."
+    });
+    notify(
+      "WA Plus Local — Estado pendiente",
+      "Abre WhatsApp Web para publicar el estado programado."
+    );
+    return { ok: false, error: "Abre WhatsApp Web primero." };
+  }
+
+  let image = null;
+  if (item.hasImage) {
+    try {
+      const media = await self.WAStatusMediaDB.getMedia(item.id);
+      if (media && media.dataUrl) {
+        image = {
+          dataUrl: media.dataUrl,
+          fileName: media.fileName || "estado.jpg",
+          mimeType: media.mimeType || "image/jpeg"
+        };
+      }
+    } catch {
+      image = null;
+    }
+
+    if (!image) {
+      const errMsg = "No se encontró la imagen guardada para este estado.";
+      await updateItem(id, { status: "failed", lastError: errMsg });
+      notify("WA Plus Local — Error de imagen", errMsg);
+      return { ok: false, error: errMsg };
+    }
+  }
+
+  const targetTab = tabs[0];
+  try {
+    const res = await chrome.tabs.sendMessage(targetTab.id, {
+      type: "PUBLISH_STATUS",
+      payload: {
+        id: item.id,
+        text: item.text || "",
+        autoSend: Boolean(item.autoSend),
+        image
+      }
+    });
+
+    if (res && res.ok) {
+      const nextStatus = res.sent ? "sent" : "prepared";
+      await updateItem(id, {
+        status: nextStatus,
+        publishedAt: Date.now(),
+        lastError: res.note || ""
+      });
+      notify(
+        "WA Plus Local",
+        res.sent
+          ? "Estado publicado automáticamente."
+          : "Estado preparado en WhatsApp Web. Revísalo y pulsa enviar."
+      );
+      return { ok: true, sent: res.sent, note: res.note || "" };
+    }
+
+    const errMsg = res?.error || "No se pudo completar la automatización en WA Web.";
+    await updateItem(id, { status: "failed", lastError: errMsg });
+    notify("WA Plus Local — No se pudo publicar", errMsg);
+    return { ok: false, error: errMsg };
+  } catch (err) {
+    const errMsg = "Recarga WhatsApp Web e inténtalo de nuevo.";
+    await updateItem(id, { status: "failed", lastError: errMsg });
+    notify("WA Plus Local — Estado pendiente", errMsg);
+    return { ok: false, error: String(err?.message || errMsg) };
+  }
+}
+
+chrome.runtime.onInstalled.addListener(() => {
+  syncAlarms();
+});
+
+chrome.runtime.onStartup.addListener(() => {
+  syncAlarms();
+});
+
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (!alarm.name.startsWith(ALARM_PREFIX)) return;
+  const id = alarm.name.slice(ALARM_PREFIX.length);
+  executeScheduledStatus(id);
+});
+
+chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  if (!message || !message.type) return;
+
+  if (message.type === "SCHEDULE_STATUS") {
+    (async () => {
+      const { text, scheduledAt, autoSend, image } = message.payload || {};
+      const cleanText = String(text || "").trim();
+      const hasImage = Boolean(image && image.dataUrl);
+
+      if (!cleanText && !hasImage) {
+        sendResponse({ ok: false, error: "Escribe un texto o adjunta una imagen." });
+        return;
+      }
+
+      const ts = Number(scheduledAt);
+      if (!Number.isFinite(ts) || ts <= Date.now()) {
+        sendResponse({ ok: false, error: "Elige una fecha y hora futura." });
+        return;
+      }
+
+      const id = "st_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7);
+
+      if (hasImage) {
+        try {
+          await self.WAStatusMediaDB.saveMedia(
+            id,
+            image.dataUrl,
+            image.fileName,
+            image.mimeType
+          );
+        } catch (err) {
+          sendResponse({ ok: false, error: "No se pudo guardar la imagen local." });
+          return;
+        }
+      }
+
+      const item = {
+        id,
+        text: cleanText,
+        hasImage,
+        imageName: hasImage ? (image.fileName || "imagen.jpg") : "",
+        scheduledAt: ts,
+        autoSend: Boolean(autoSend),
+        status: "pending",
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+        lastError: ""
+      };
+
+      const list = await getScheduled();
+      list.unshift(item);
+      await setScheduled(list);
+      await scheduleAlarmForItem(item);
+      sendResponse({ ok: true, item });
+    })();
+    return true;
+  }
+
+  if (message.type === "CANCEL_STATUS") {
+    (async () => {
+      const id = message.id;
+      await chrome.alarms.clear(ALARM_PREFIX + id);
+      await self.WAStatusMediaDB.deleteMedia(id).catch(() => {});
+      const list = await getScheduled();
+      const filtered = list.filter((i) => i.id !== id);
+      await setScheduled(filtered);
+      sendResponse({ ok: true });
+    })();
+    return true;
+  }
+
+  if (message.type === "RUN_STATUS_NOW") {
+    executeScheduledStatus(message.id).then((res) => sendResponse(res));
+    return true;
+  }
+
+  if (message.type === "SYNC_ALARMS") {
+    syncAlarms().then(() => sendResponse({ ok: true }));
+    return true;
+  }
+
+  if (message.type === "TRANSLATE_TEXT") {
+    (async () => {
+      const { text, targetLang = "en" } = message.payload || {};
+      const cleanText = String(text || "").trim();
+      if (!cleanText) {
+        sendResponse({ ok: false, error: "Texto vacío." });
+        return;
+      }
+
+      const url =
+        "https://translate.googleapis.com/translate_a/single" +
+        `?client=gtx&sl=auto&tl=${encodeURIComponent(targetLang)}&dt=t&q=${encodeURIComponent(cleanText)}`;
+
+      try {
+        const resp = await fetch(url);
+        if (!resp.ok) {
+          sendResponse({ ok: false, error: `HTTP ${resp.status}` });
+          return;
+        }
+        const data = await resp.json();
+        const chunks = Array.isArray(data?.[0]) ? data[0] : [];
+        const translated = chunks.map((part) => (Array.isArray(part) ? part[0] || "" : "")).join("").trim();
+        const detectedLang = String(data?.[2] || "").toLowerCase();
+
+        sendResponse({
+          ok: true,
+          translated,
+          detectedLang
+        });
+      } catch {
+        sendResponse({ ok: false, error: "Error de red al traducir." });
+      }
+    })();
+    return true;
+  }
+});

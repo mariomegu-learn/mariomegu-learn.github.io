@@ -1,0 +1,38 @@
+{
+  "manifest_version": 3,
+  "name": "WA Plus Local",
+  "version": "1.6.0",
+  "description": "Extensión personal local para WhatsApp Web: traducción automática al inglés, anti-borrado de texto e imágenes, historial de ediciones, modo privacidad, avisos 1x, estados programados, chat directo y respuestas rápidas.",
+  "permissions": [
+    "storage",
+    "alarms",
+    "notifications"
+  ],
+  "host_permissions": [
+    "https://web.whatsapp.com/*",
+    "https://translate.googleapis.com/*"
+  ],
+  "background": {
+    "service_worker": "src/background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://web.whatsapp.com/*"
+      ],
+      "css": [
+        "styles.css"
+      ],
+      "js": [
+        "src/db.js",
+        "src/adapter.js",
+        "src/content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_popup": "popup/popup.html",
+    "default_title": "WA Plus Local"
+  }
+}
