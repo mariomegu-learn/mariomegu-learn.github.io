@@ -492,6 +492,15 @@
     }
   }
 
+  function restorePreviewInRow(row) {
+    if (!row) return;
+    row.querySelectorAll("[data-waplus-preview-orig]").forEach((el) => {
+      el.classList.remove("waplus-hidden-orig");
+      el.removeAttribute("data-waplus-preview-orig");
+    });
+    row.querySelectorAll(".waplus-preview-translated").forEach((el) => el.remove());
+  }
+
   function getSidebarPreviewElements() {
     const side = document.querySelector("#pane-side");
     if (!side) return [];
@@ -500,12 +509,14 @@
     const results = [];
 
     for (const row of rows) {
-      // Omitir mensajes propios (tienen check ✓ / ✓✓ en la vista previa)
-      if (
+      // Si el último mensaje ahora es propio (tiene check ✓ / ✓✓), restaurar la vista previa original
+      const isOutgoingRow = Boolean(
         row.querySelector(
-          '[data-testid="msg-check"], [data-testid="msg-dblcheck"], [data-icon="status-check"], [data-icon="status-dblcheck"], [data-icon="msg-check"], [data-icon="msg-dblcheck"]'
+          '[data-testid="msg-check"], [data-testid="msg-dblcheck"], [data-icon="status-check"], [data-icon="status-dblcheck"], [data-icon="msg-check"], [data-icon="msg-dblcheck"], [data-icon="msg-time"], [data-icon="msg-dblcheck-ack"]'
         )
-      ) {
+      );
+      if (isOutgoingRow) {
+        restorePreviewInRow(row);
         continue;
       }
 
@@ -514,6 +525,7 @@
         row.querySelectorAll('[data-testid="last-msg-status"] ~ span[title], span[dir="ltr"][title], span[dir="ltr"]')
       ).filter((el) => {
         if (el.closest("header")) return false;
+        if (el.classList.contains("waplus-preview-translated")) return false;
         // Evita el nombre del chat (suele tener title y no estar en la zona de last-msg)
         const txt = (el.textContent || "").trim();
         if (!txt || txt.length < 2) return false;
@@ -528,13 +540,18 @@
 
       if (candidates.length === 0) continue;
 
-      // En grupos suele haber "Rodolfo: mensaje" dividido en varios spans o uno solo; tomamos el último texto de contenido
+      // Tomamos el último texto de contenido (textContent primero porque innerText puede ser "" si está oculto)
       const targetEl = candidates[candidates.length - 1];
-      const original = targetEl.getAttribute("data-waplus-preview-orig");
-      const text = (original !== null ? original : (targetEl.getAttribute("title") || targetEl.innerText || targetEl.textContent || "")).trim();
-      if (!text || text.length < 2) continue;
+      const liveText = (targetEl.textContent || targetEl.getAttribute("title") || "").trim();
+      if (!liveText || liveText.length < 2) continue;
 
-      results.push({ el: targetEl, text });
+      const prevOrig = targetEl.getAttribute("data-waplus-preview-orig");
+      if (prevOrig !== null && prevOrig !== liveText) {
+        // React reutilizó el mismo <span> para un mensaje nuevo (enviado o recibido): limpia la traducción vieja
+        restorePreviewInRow(row);
+      }
+
+      results.push({ el: targetEl, text: liveText });
     }
 
     return results;
@@ -600,6 +617,12 @@
 
   function applyPreviewTranslation(el, originalText, translatedText) {
     if (!el || !translatedText || !el.parentElement) return;
+    // Evita aplicar una traducción vieja si mientras tanto llegó un mensaje nuevo (enviado o recibido)
+    const currentLive = (el.textContent || el.getAttribute("title") || "").trim();
+    if (currentLive && currentLive !== originalText) {
+      restorePreviewInRow(el.closest('[role="listitem"], [role="row"]') || el.parentElement);
+      return;
+    }
     el.classList.remove("waplus-translating-pending");
     if (el.getAttribute("data-waplus-preview-orig") === null) {
       el.setAttribute("data-waplus-preview-orig", originalText);

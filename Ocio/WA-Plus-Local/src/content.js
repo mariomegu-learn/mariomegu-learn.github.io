@@ -63,95 +63,91 @@
     if (translating) return;
     translating = true;
 
+    const BATCH_SIZE = 15;
+
     while (translationQueue.length > 0) {
-      if (!settings.autoTranslateEn) {
+      if (!settings.autoTranslateEn || !hasGeminiKey) {
         translationQueue.length = 0;
         break;
       }
 
-      const task = translationQueue.shift();
-      const { kind = "message", id, text, el } = task;
+      // Prioriza los mensajes del chat abierto sobre vistas previas / citas
+      translationQueue.sort((a, b) => {
+        const pa = a.kind === "message" ? 0 : 1;
+        const pb = b.kind === "message" ? 0 : 1;
+        return pa - pb;
+      });
+
+      const batch = translationQueue.splice(0, BATCH_SIZE);
+      const texts = batch.map((item) => item.text);
 
       try {
         const res = await chrome.runtime.sendMessage({
-          type: "TRANSLATE_TEXT",
-          payload: { text, targetLang: "en" }
+          type: "TRANSLATE_BATCH",
+          payload: { texts, targetLang: "en" }
         });
 
-        if (kind === "preview") {
-          if (res && res.ok && res.translated) {
-            const sameText = res.translated.trim().toLowerCase() === text.trim().toLowerCase();
-            const alreadyEn = res.detectedLang === "en";
-            const finalText = alreadyEn || sameText ? "" : res.translated;
-            previewTranslationCache.set(text, finalText);
-            if (el && el.isConnected) {
-              if (finalText && settings.autoTranslateEn) {
+        if (res && res.error === "MISSING_KEY") {
+          hasGeminiKey = false;
+          translationQueue.length = 0;
+          break;
+        }
+
+        if (res && res.ok && Array.isArray(res.results)) {
+          for (let i = 0; i < batch.length; i++) {
+            const task = batch[i];
+            const itemRes = res.results[i];
+            if (!itemRes || !itemRes.ok || !itemRes.translated) continue;
+
+            const { kind = "message", id, text, el } = task;
+            const sameText = itemRes.translated.trim().toLowerCase() === text.trim().toLowerCase();
+            const alreadyEn = itemRes.detectedLang === "en";
+            const finalText = alreadyEn || sameText ? "" : itemRes.translated;
+            const normKey = text.trim();
+            // Caché persistente compartida entre chat, vistas previas y citas
+            previewTranslationCache.set(normKey, finalText);
+            await window.WAPlusDB.saveTranslation(normKey, finalText).catch(() => {});
+
+            if (kind === "preview") {
+              if (finalText && settings.autoTranslateEn && el && el.isConnected) {
                 window.WAAdapter.applyPreviewTranslation(el, text, finalText);
-              } else {
-                el.classList.remove("waplus-translating-pending");
+              }
+            } else {
+              const current = memoryCache.get(id) || { id, text };
+              const updated = {
+                ...current,
+                translatedFromText: text,
+                translationEn: finalText,
+                translationSourceLang: itemRes.detectedLang || "",
+                updatedAt: Date.now()
+              };
+              memoryCache.set(id, updated);
+              await window.WAPlusDB.saveMessage(updated).catch(() => {});
+
+              if (finalText && settings.autoTranslateEn) {
+                const liveNode = document.querySelector(`[data-id="${CSS.escape(id)}"]`);
+                if (liveNode) {
+                  window.WAAdapter.renderTranslationCard(
+                    liveNode,
+                    id,
+                    finalText,
+                    itemRes.detectedLang || ""
+                  );
+                }
               }
             }
-          } else if (el && el.isConnected) {
-            el.classList.remove("waplus-translating-pending");
-          }
-        } else if (res && res.ok && res.translated) {
-          const sameText = res.translated.trim().toLowerCase() === text.trim().toLowerCase();
-          const alreadyEn = res.detectedLang === "en";
-          const current = memoryCache.get(id) || { id, text };
-
-          const updated = {
-            ...current,
-            translatedFromText: text,
-            translationEn: alreadyEn || sameText ? "" : res.translated,
-            translationSourceLang: res.detectedLang || "",
-            updatedAt: Date.now()
-          };
-          memoryCache.set(id, updated);
-          await window.WAPlusDB.saveMessage(updated).catch(() => {});
-
-          const liveNode = document.querySelector(`[data-id="${CSS.escape(id)}"]`);
-          if (liveNode) {
-            if (!alreadyEn && !sameText && settings.autoTranslateEn) {
-              window.WAAdapter.renderTranslationCard(
-                liveNode,
-                id,
-                res.translated,
-                res.detectedLang || ""
-              );
-            } else {
-              window.WAAdapter.clearPendingTranslation(liveNode);
-            }
-          }
-        } else {
-          if (res && res.error === "MISSING_KEY") {
-            hasGeminiKey = false;
-            translationQueue.length = 0;
-            document.querySelectorAll(".waplus-translating-pending").forEach((n) => {
-              n.classList.remove("waplus-translating-pending");
-            });
-          } else {
-            const liveNode = document.querySelector(`[data-id="${CSS.escape(id)}"]`);
-            if (liveNode) window.WAAdapter.clearPendingTranslation(liveNode);
           }
         }
       } catch {
-        if (kind === "preview" && el && el.isConnected) {
-          el.classList.remove("waplus-translating-pending");
-        } else if (id) {
-          const liveNode = document.querySelector(`[data-id="${CSS.escape(id)}"]`);
-          if (liveNode) window.WAAdapter.clearPendingTranslation(liveNode);
-        }
+        // Ignora fallos temporales de red
       } finally {
-        if (kind === "preview") {
-          inFlightPreviews.delete(text);
-        } else {
-          inFlightTranslations.delete(id);
+        for (const task of batch) {
+          if (task.kind === "preview") {
+            inFlightPreviews.delete(task.text);
+          } else {
+            inFlightTranslations.delete(task.id);
+          }
         }
-      }
-
-      // Pequeña pausa para evitar saturar el endpoint
-      if (translationQueue.length > 0) {
-        await new Promise((r) => setTimeout(r, 80));
       }
     }
 
@@ -162,9 +158,12 @@
     if (!settings.autoTranslateEn || !hasGeminiKey || data.isOutgoing || data.deleted) return;
     if (!shouldTranslateText(data.text)) return;
 
-    // Si ya tenemos traducción para exactamente este texto, renderízala al instante
+    const normKey = data.text.trim();
+
+    // 1. Si ya tenemos traducción para exactamente este texto en el registro del mensaje
     if (cachedRecord && cachedRecord.translatedFromText === data.text) {
       if (cachedRecord.translationEn) {
+        previewTranslationCache.set(normKey, cachedRecord.translationEn);
         window.WAAdapter.renderTranslationCard(
           node,
           data.id,
@@ -175,9 +174,18 @@
       return;
     }
 
+    // 2. Si la vista previa o cita ya tradujo exactamente este texto, reutiliza la misma traducción
+    if (previewTranslationCache.has(normKey)) {
+      const shared = previewTranslationCache.get(normKey);
+      if (shared) {
+        window.WAAdapter.renderTranslationCard(node, data.id, shared, "");
+      }
+      return;
+    }
+
     if (inFlightTranslations.has(data.id)) return;
     inFlightTranslations.add(data.id);
-    translationQueue.push({ id: data.id, text: data.text });
+    translationQueue.push({ kind: "message", id: data.id, text: data.text });
     processTranslationQueue();
   }
 
@@ -336,7 +344,7 @@
     scanTimer = setTimeout(() => {
       scanTimer = null;
       scanVisibleMessages();
-    }, 60);
+    }, 40);
   }
 
   function startObserver() {
@@ -411,7 +419,9 @@
 
     if (message.type === "CLEAR_DB") {
       memoryCache.clear();
+      previewTranslationCache.clear();
       document.querySelectorAll(".waplus-deleted-card, .waplus-edited-card").forEach((el) => el.remove());
+      window.WAAdapter.removeTranslationCards();
       window.WAPlusDB.clearAll()
         .then(() => sendResponse({ ok: true }))
         .catch((err) => sendResponse({ ok: false, error: String(err) }));
@@ -439,8 +449,22 @@
     }
   });
 
+  async function loadTranslationCache() {
+    try {
+      const entries = await window.WAPlusDB.getAllTranslations();
+      for (const entry of entries) {
+        if (entry && typeof entry.text === "string") {
+          previewTranslationCache.set(entry.text, String(entry.translated ?? ""));
+        }
+      }
+    } catch {
+      // Ignora si no hay registros previos
+    }
+  }
+
   async function init() {
     await window.WAPlusDB.openDB();
+    await loadTranslationCache();
     await loadSettings();
     document.addEventListener("mousedown", trackLastMenuMessage, true);
     document.addEventListener("click", () => setTimeout(tryInjectIntoOpenMenu, 30), true);

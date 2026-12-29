@@ -277,7 +277,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         body: JSON.stringify({
           contents: [{ parts: [{ text: prompt }] }],
           generationConfig: {
-            temperature: 0.1
+            temperature: 0
           }
         })
       });
@@ -316,8 +316,105 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     }
   }
 
+  async function callGeminiTranslateBatch(texts, targetLang = "en") {
+    const cleanList = (Array.isArray(texts) ? texts : []).map((t) => String(t || "").trim());
+    if (cleanList.length === 0) return { ok: true, results: [] };
+    if (cleanList.length === 1) {
+      const single = await callGeminiTranslate(cleanList[0], targetLang);
+      if (!single.ok) return single;
+      return { ok: true, results: [single] };
+    }
+
+    const stored = await chrome.storage.local.get({
+      geminiApiKey: "",
+      geminiModel: "gemini-3.5-flash-lite"
+    });
+    const apiKey = String(stored.geminiApiKey || "").trim();
+    let model = String(stored.geminiModel || "gemini-3.5-flash-lite").trim();
+    if (model === "gemini-2.5-flash-lite") {
+      model = "gemini-3.5-flash-lite";
+      await chrome.storage.local.set({ geminiModel: model });
+    }
+
+    if (!apiKey) {
+      return { ok: false, error: "MISSING_KEY" };
+    }
+
+    const endpoint =
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent` +
+      `?key=${encodeURIComponent(apiKey)}`;
+
+    const prompt =
+      `Translate each string in the following JSON array naturally into ${targetLang === "en" ? "English" : targetLang}. ` +
+      `Preserve emojis, names, acronyms, and line breaks. If an item is already written in English, put "__ALREADY_EN__" in that position. ` +
+      `Return ONLY a valid JSON array of strings with the EXACT same length (${cleanList.length}), no markdown fences or extra text.\n\n` +
+      JSON.stringify(cleanList);
+
+    try {
+      const resp = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: {
+            temperature: 0,
+            responseMimeType: "application/json"
+          }
+        })
+      });
+
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        const msg = data?.error?.message || `HTTP ${resp.status}`;
+        await chrome.storage.local.set({ lastTranslateError: `${model}: ${msg}` });
+        return { ok: false, error: msg };
+      }
+
+      const rawText = (data?.candidates?.[0]?.content?.parts || [])
+        .map((p) => p.text || "")
+        .join("")
+        .trim()
+        .replace(/^```json\s*/i, "")
+        .replace(/^```\s*/i, "")
+        .replace(/\s*```$/, "");
+
+      let parsed = null;
+      try {
+        parsed = JSON.parse(rawText);
+      } catch {
+        parsed = null;
+      }
+
+      if (!Array.isArray(parsed) || parsed.length !== cleanList.length) {
+        // Respaldo individual paralelo si el JSON no coincidió en longitud
+        const results = await Promise.all(cleanList.map((t) => callGeminiTranslate(t, targetLang)));
+        return { ok: true, results };
+      }
+
+      await chrome.storage.local.set({ lastTranslateError: "" });
+      const results = parsed.map((out, idx) => {
+        const val = String(out ?? "").trim();
+        if (!val || val === "__ALREADY_EN__") {
+          return { ok: true, translated: cleanList[idx], detectedLang: "en" };
+        }
+        return { ok: true, translated: val, detectedLang: "" };
+      });
+      return { ok: true, results };
+    } catch {
+      const msg = "Error de red al conectar con Gemini API.";
+      await chrome.storage.local.set({ lastTranslateError: msg });
+      return { ok: false, error: msg };
+    }
+  }
+
   if (message.type === "TEST_GEMINI_KEY") {
     callGeminiTranslate("Hola, ¿cómo estás?", "en").then((res) => sendResponse(res));
+    return true;
+  }
+
+  if (message.type === "TRANSLATE_BATCH") {
+    const { texts, targetLang = "en" } = message.payload || {};
+    callGeminiTranslateBatch(texts, targetLang).then((res) => sendResponse(res));
     return true;
   }
 

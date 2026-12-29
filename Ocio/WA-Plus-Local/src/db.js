@@ -7,8 +7,9 @@
   "use strict";
 
   const DB_NAME = "WAPlusLocalDB";
-  const DB_VERSION = 1;
+  const DB_VERSION = 2;
   const STORE_MESSAGES = "messages";
+  const STORE_TRANSLATIONS = "translations";
 
   let dbPromise = null;
 
@@ -25,6 +26,9 @@
           store.createIndex("deleted", "deleted", { unique: false });
           store.createIndex("updatedAt", "updatedAt", { unique: false });
           store.createIndex("chatName", "chatName", { unique: false });
+        }
+        if (!db.objectStoreNames.contains(STORE_TRANSLATIONS)) {
+          db.createObjectStore(STORE_TRANSLATIONS, { keyPath: "text" });
         }
       };
 
@@ -121,14 +125,40 @@
     });
   }
 
+  async function saveTranslation(text, translated) {
+    const db = await openDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_TRANSLATIONS, "readwrite");
+      const store = tx.objectStore(STORE_TRANSLATIONS);
+      const req = store.put({
+        text,
+        translated: String(translated ?? ""),
+        updatedAt: Date.now()
+      });
+      req.onsuccess = () => resolve(true);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  async function getAllTranslations() {
+    const db = await openDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_TRANSLATIONS, "readonly");
+      const store = tx.objectStore(STORE_TRANSLATIONS);
+      const req = store.getAll();
+      req.onsuccess = () => resolve(req.result || []);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
   async function clearAll() {
     const db = await openDB();
     return new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE_MESSAGES, "readwrite");
-      const store = tx.objectStore(STORE_MESSAGES);
-      const req = store.clear();
-      req.onsuccess = () => resolve(true);
-      req.onerror = () => reject(req.error);
+      const tx = db.transaction([STORE_MESSAGES, STORE_TRANSLATIONS], "readwrite");
+      tx.objectStore(STORE_MESSAGES).clear();
+      tx.objectStore(STORE_TRANSLATIONS).clear();
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => reject(tx.error);
     });
   }
 
@@ -140,6 +170,8 @@
     getDeletedMessages: getEvents,
     getEvents,
     getStats,
+    saveTranslation,
+    getAllTranslations,
     clearAll
   };
 })();
