@@ -547,6 +547,10 @@
     if (dedupRemoved.length > 0 && window.FollowSeriesDB && useIndexedDB) {
       dedupRemoved.forEach((rid) => window.FollowSeriesDB.deleteGuide?.(rid)?.catch?.(() => {}));
     }
+    const autoFranUpdated = autoAssignMissingFranchises();
+    if (autoFranUpdated > 0) {
+      populateFranchiseFilters();
+    }
     if (useIndexedDB && window.FollowSeriesDB) {
       window.FollowSeriesDB.replaceAllItems(items).catch(() => {});
     } else {
@@ -2285,6 +2289,9 @@
       }
     });
     async function runManualDatabaseSync({ forceAll = false } = {}) {
+      // Auto-enrich multi-tag franchises on every data sync (non-destructive)
+      const autoFranCount = autoAssignMissingFranchises();
+      if (autoFranCount > 0) saveItems(`Auto-tagged ${autoFranCount} titles`);
       const LAST_SYNC_KEY = "watchlog_last_manual_sync_at";
       const REV_KEY = "watchlog_sync_revision";
       const lastIso = !forceAll ? (localStorage.getItem(LAST_SYNC_KEY) || "") : "";

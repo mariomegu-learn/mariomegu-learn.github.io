@@ -2,7 +2,7 @@
 (function () {
   "use strict";
 
-  const { fmtNum, fmtHours, escapeHtml, stripHtml, parseFranchises, computeMetrics } = window.WatchlogUtils;
+  const { fmtNum, fmtHours, escapeHtml, stripHtml, parseFranchises, formatFranchises, computeMetrics } = window.WatchlogUtils;
   const $ = (id) => document.getElementById(id);
 
   window.createWatchlogViews = function (ctx) {
@@ -611,46 +611,77 @@
     }
   }
 
-  // Catalog
+  // Multi-tag franchise detection rules (supports parent universe + sub-franchise automatically)
   const FRANCHISE_DETECT_RULES = [
-    { re: /\bdragon\s*ball\b/i, name: "Dragon Ball" },
-    { re: /\bpok[eé]mon\b|\bpocket\s*monsters?\b/i, name: "Pokémon" },
-    { re: /\bnaruto\b|\bboruto\b/i, name: "Naruto" },
-    { re: /\bdigimon\b|\bdigital\s*monster\b/i, name: "Digimon" },
-    { re: /\bsaint\s*seiya\b|\bcaballeros\s+del\s+zodiaco\b/i, name: "Saint Seiya" },
-    { re: /\bone\s*piece\b/i, name: "One Piece" },
-    { re: /\bfairy\s*tail\b/i, name: "Fairy Tail" },
-    { re: /\bslayers\b/i, name: "Slayers" },
-    { re: /\binu\s*yasha\b|\byashahime\b/i, name: "Inuyasha" },
-    { re: /\bcaptain\s*tsubasa\b|\bsuper\s*campeones\b/i, name: "Captain Tsubasa" },
-    { re: /\bchicago\s*(fire|p\.?d\.?|med|justice)\b/i, name: "One Chicago" },
-    { re: /\bgundam\b/i, name: "Gundam" },
-    { re: /\bcastlevania\b/i, name: "Castlevania" },
-    { re: /\bdemon\s*slayer\b|\bkimetsu\s*no\s*yaiba\b/i, name: "Demon Slayer" },
-    { re: /\battack\s*on\s*titan\b|\bshingeki\s*no\s*kyojin\b|\bataque\s+a\s+los\s+titanes\b/i, name: "Attack on Titan" },
-    { re: /\bmy\s*hero\s*academia\b|\bboku\s*no\s*hero\b/i, name: "My Hero Academia" },
-    { re: /\bthe\s*walking\s*dead\b|\bfear\s+the\s+walking\s+dead\b/i, name: "The Walking Dead" },
-    { re: /\bstranger\s*things\b/i, name: "Stranger Things" },
-    { re: /\bstar\s*wars\b|\bmandalorian\b|\bobi-wan\b|\bandor\b|\bahsoka\b|\bboba\s*fett\b/i, name: "Star Wars" },
-    { re: /\bjames\s*bond\b|\b007\b|\bno\s+time\s+to\s+die\b|\bspectre\b|\bskyfall\b|\bcasino\s+royale\b/i, name: "James Bond" },
-    { re: /\bmission:\s*impossible\b/i, name: "Mission: Impossible" },
-    { re: /\bjohn\s*wick\b/i, name: "John Wick" },
-    { re: /\btransformers\b/i, name: "Transformers" },
-    { re: /\bharry\s*potter\b|\bfantastic\s*beasts\b/i, name: "Harry Potter" },
-    { re: /\bjurassic\s*(park|world)\b/i, name: "Jurassic" },
-    { re: /\bfast\s*&\s*furious\b|\bfast\s+and\s+furious\b|\br[aá]pidos\s+y\s+furiosos\b/i, name: "Fast & Furious" },
-    { re: /\bmarvel\b|\bavengers\b|\biron\s*man\b|\bcaptain\s*america\b|\bcapit[aá]n\s*am[eé]rica\b|\bthor\b|\bspider-?man\b|\bhombre\s*ara[ñn]a\b|\bx-?men\b|\bdeadpool\b|\bloki\b|\bwandavision\b|\bhawkeye\b|\bmoon\s*knight\b|\bdaredevil\b|\bjessica\s*jones\b|\bluke\s*cage\b|\biron\s*fist\b|\bthe\s*punisher\b|\bdefenders\b|\bs\.h\.i\.e\.l\.d\./i, name: "Marvel" },
-    { re: /\bbatman\b|\bsuperman\b|\bwonder\s*woman\b|\baquaman\b|\bjustice\s*league\b|\bthe\s*flash\b|\barrow\b|\bsupergirl\b|\blegends\s+of\s+tomorrow\b|\bpeacemaker\b|\bgotham\b|\bsmallville\b|\bblack\s*lightning\b|\bbatwoman\b/i, name: "DC" }
+    { re: /\bdragon\s*ball\b/i, tags: ["Dragon Ball"] },
+    { re: /\bpok[eé]mon\b|\bpocket\s*monsters?\b/i, tags: ["Pokémon"] },
+    { re: /\bnaruto\b|\bboruto\b/i, tags: ["Naruto"] },
+    { re: /\bdigimon\b|\bdigital\s*monster\b/i, tags: ["Digimon"] },
+    { re: /\bsaint\s*seiya\b|\bcaballeros\s+del\s+zodiaco\b/i, tags: ["Saint Seiya"] },
+    { re: /\bone\s*piece\b/i, tags: ["One Piece"] },
+    { re: /\bfairy\s*tail\b/i, tags: ["Fairy Tail"] },
+    { re: /\bslayers\b/i, tags: ["Slayers"] },
+    { re: /\binu\s*yasha\b|\byashahime\b/i, tags: ["Inuyasha"] },
+    { re: /\bcaptain\s*tsubasa\b|\bsuper\s*campeones\b/i, tags: ["Captain Tsubasa"] },
+    { re: /\bchicago\s*(fire|p\.?d\.?|med|justice)\b/i, tags: ["One Chicago"] },
+    { re: /\bgundam\b/i, tags: ["Gundam"] },
+    { re: /\bcastlevania\b/i, tags: ["Castlevania"] },
+    { re: /\bdemon\s*slayer\b|\bkimetsu\s*no\s*yaiba\b/i, tags: ["Demon Slayer"] },
+    { re: /\battack\s*on\s*titan\b|\bshingeki\s*no\s*kyojin\b|\bataque\s+a\s+los\s+titanes\b/i, tags: ["Attack on Titan"] },
+    { re: /\bmy\s*hero\s*academia\b|\bboku\s*no\s*hero\b/i, tags: ["My Hero Academia"] },
+    { re: /\bthe\s*walking\s*dead\b|\bfear\s+the\s+walking\s+dead\b/i, tags: ["The Walking Dead"] },
+    { re: /\bstranger\s*things\b/i, tags: ["Stranger Things"] },
+    { re: /\bstar\s*wars\b|\bmandalorian\b|\bobi-wan\b|\bandor\b|\bahsoka\b|\bboba\s*fett\b/i, tags: ["Star Wars"] },
+    { re: /\bjames\s*bond\b|\b007\b|\bno\s+time\s+to\s+die\b|\bspectre\b|\bskyfall\b|\bcasino\s+royale\b/i, tags: ["James Bond"] },
+    { re: /\bmission:\s*impossible\b/i, tags: ["Mission: Impossible"] },
+    { re: /\bjohn\s*wick\b/i, tags: ["John Wick"] },
+    { re: /\btransformers\b|\bbumblebee\b/i, tags: ["Transformers"] },
+    { re: /\bharry\s*potter\b/i, tags: ["Wizarding World", "Harry Potter"] },
+    { re: /\bfantastic\s*beasts\b/i, tags: ["Wizarding World", "Fantastic Beasts"] },
+    { re: /\blord\s+of\s+the\s+rings\b/i, tags: ["Middle-earth", "The Lord of the Rings"] },
+    { re: /\bthe\s+hobbit\b/i, tags: ["Middle-earth", "The Hobbit"] },
+    { re: /\bjurassic\s*(park|world)\b/i, tags: ["Jurassic Park"] },
+    { re: /\bfast\s*&\s*furious\b|\bfast\s+and\s+furious\b|\br[aá]pidos\s+y\s+furiosos\b|\bhobbs\s*&\s*shaw\b/i, tags: ["Fast & Furious"] },
+    { re: /\balien\b|\bprometheus\b/i, tags: ["Alien"] },
+    { re: /\bpredator\b|\bprey\b/i, tags: ["Predator"] },
+    { re: /\bgodzilla\b/i, tags: ["MonsterVerse"] },
+    { re: /\bkong:\s*skull\s*island\b/i, tags: ["MonsterVerse", "King Kong"] },
+    // Marvel Universe + Sub-franchises
+    { re: /\biron\s*man\b/i, tags: ["Marvel", "Iron Man"] },
+    { re: /\bthor\b/i, tags: ["Marvel", "Thor"] },
+    { re: /\bcaptain\s*america\b|\bcapit[aá]n\s*am[eé]rica\b/i, tags: ["Marvel", "Captain America"] },
+    { re: /\bavengers\b/i, tags: ["Marvel", "Avengers"] },
+    { re: /\bguardians\s+of\s+the\s+galaxy\b/i, tags: ["Marvel", "Guardians of the Galaxy"] },
+    { re: /\bspider-?man\b|\bhombre\s*ara[ñn]a\b/i, tags: ["Marvel", "Spider-Man"] },
+    { re: /\bx-?men\b|\bwolverine\b|\blogan\b|\bdark\s*phoenix\b|\bnew\s*mutants\b/i, tags: ["Marvel", "X-Men"] },
+    { re: /\bdeadpool\b/i, tags: ["Marvel", "Deadpool"] },
+    { re: /\bfantastic\s*four\b/i, tags: ["Marvel", "Fantastic Four"] },
+    { re: /\bblade\b(?!\s*runner)/i, tags: ["Marvel", "Blade"] },
+    { re: /\bmarvel\b|\bloki\b|\bwandavision\b|\bhawkeye\b|\bmoon\s*knight\b|\bdaredevil\b|\bjessica\s*jones\b|\bluke\s*cage\b|\biron\s*fist\b|\bthe\s*punisher\b|\bdefenders\b|\bs\.h\.i\.e\.l\.d\.|\brunaways\b|\binhumans\b/i, tags: ["Marvel"] },
+    // DC Universe + Sub-franchises
+    { re: /\bsuperman\b|\bman\s+of\s+steel\b|\bsmallville\b/i, tags: ["DC", "Superman"] },
+    { re: /\bbatman\b|\bdark\s*knight\b|\bgotham\b/i, tags: ["DC", "Batman"] },
+    { re: /\bwonder\s*woman\b/i, tags: ["DC", "Wonder Woman"] },
+    { re: /\baquaman\b/i, tags: ["DC", "Aquaman"] },
+    { re: /\bsupergirl\b/i, tags: ["DC", "Supergirl"] },
+    { re: /\bthe\s*flash\b|^flash$/i, tags: ["DC", "Flash"] },
+    { re: /\barrow\b/i, tags: ["DC", "Arrow"] },
+    { re: /\bjustice\s*league\b/i, tags: ["DC", "Justice League"] },
+    { re: /\blegends\s+of\s+tomorrow\b|\bpeacemaker\b|\bblack\s*lightning\b|\bbatwoman\b|\bsuicide\s*squad\b|\bshazam\b/i, tags: ["DC"] }
   ];
 
   function detectFranchiseForTitle(title) {
     const raw = String(title || "").trim();
     if (!raw) return "";
+    const matched = [];
     for (const rule of FRANCHISE_DETECT_RULES) {
-      if (rule.re.test(raw)) return rule.name;
+      if (rule.re.test(raw)) {
+        rule.tags.forEach((t) => matched.push(t));
+      }
     }
-    // Fallback: match existing user franchises (length >= 4) at word boundary
-    const existingFrans = Array.from(new Set(items.map((i) => (i.franchise || "").trim()).filter((n) => n.length >= 4)))
+    if (matched.length > 0) return formatFranchises(matched);
+    // Fallback: match single existing user franchises (length >= 4) at word boundary
+    const existingFrans = Array.from(new Set(items.flatMap((i) => parseFranchises(i.franchise)).filter((n) => n.length >= 4)))
       .sort((a, b) => b.length - a.length);
     const low = raw.toLowerCase();
     for (const fran of existingFrans) {
@@ -667,13 +698,16 @@
     let changed = 0;
     const now = new Date().toISOString();
     items.forEach((it) => {
-      if ((it.franchise || "").trim()) return;
       const detected = detectFranchiseForTitle(it.title);
-      if (detected) {
-        it.franchise = detected;
-        it.updatedAt = now;
-        changed += 1;
-      }
+      if (!detected) return;
+      const curTags = parseFranchises(it.franchise);
+      const detTags = parseFranchises(detected);
+      const curLow = new Set(curTags.map((t) => t.toLowerCase()));
+      const missing = detTags.filter((t) => !curLow.has(t.toLowerCase()));
+      if (!missing.length) return;
+      it.franchise = formatFranchises([...curTags, ...missing]);
+      it.updatedAt = now;
+      changed += 1;
     });
     return changed;
   }
