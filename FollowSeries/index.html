@@ -393,6 +393,7 @@
             <button class="link-btn" id="btnBulkClear" type="button">Clear</button>
           </div>
           <div class="bulk-bar-actions">
+            <button class="btn btn-ghost btn-sm" id="btnBulkAssignFranchise" type="button">Assign tags</button>
             <button class="btn btn-primary btn-sm" id="btnBulkMarkWatched" type="button">Mark watched</button>
             <button class="btn btn-danger-ghost btn-sm" id="btnBulkDelete" type="button">Delete selected</button>
           </div>
@@ -1039,6 +1040,55 @@ service cloud.firestore {
       </div>
       <div class="nf-hover-meta" id="nfHoverMeta"></div>
       <div class="nf-hover-genres" id="nfHoverGenres" hidden></div>
+    </div>
+  </div>
+
+  <!-- Bulk Assign Franchise Tags Modal -->
+  <div class="modal-backdrop confirm-backdrop" id="bulkFranchiseBackdrop" hidden></div>
+  <div class="confirm-modal bulk-franchise-modal" id="bulkFranchiseModal" role="dialog" aria-modal="true" aria-labelledby="bulkFranchiseTitle" hidden>
+    <div class="confirm-accent is-primary" aria-hidden="true"></div>
+    <div class="confirm-head">
+      <div class="confirm-icon is-primary" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path>
+          <line x1="7" y1="7" x2="7.01" y2="7"></line>
+        </svg>
+      </div>
+      <div class="confirm-head-text">
+        <div class="confirm-meta-row">
+          <span class="confirm-pill is-primary">Franchises</span>
+          <span class="confirm-undo-note">Undo available</span>
+        </div>
+        <h2 id="bulkFranchiseTitle">Assign franchise tags</h2>
+        <p id="bulkFranchiseMsg">Select one or more tags to apply to the selected titles.</p>
+      </div>
+    </div>
+
+    <div class="bulk-tags-body">
+      <input type="search" id="bulkTagsFilterInput" class="bulk-tags-filter" placeholder="Filter existing tags..." autocomplete="off" spellcheck="false" aria-label="Filter existing franchise tags">
+      <div class="bulk-tags-grid" id="bulkTagsGrid" role="group" aria-label="Existing franchise tags"></div>
+
+      <label for="bulkTagsNewInput" class="bulk-tags-label">Add new tags (comma-separated, optional)</label>
+      <input type="text" id="bulkTagsNewInput" class="bulk-tags-new" placeholder="e.g. DC, Superman" autocomplete="off">
+
+      <div class="bulk-tags-mode" role="radiogroup" aria-label="Assignment mode">
+        <label class="bulk-mode-option">
+          <input type="radio" name="bulkTagMode" value="add" checked>
+          <span>Add to existing tags</span>
+        </label>
+        <label class="bulk-mode-option">
+          <input type="radio" name="bulkTagMode" value="replace">
+          <span>Replace existing tags</span>
+        </label>
+      </div>
+    </div>
+
+    <div class="confirm-footer">
+      <span class="confirm-kbd-hint" id="bulkTagsSummary">0 tags selected</span>
+      <div class="confirm-actions">
+        <button class="btn btn-ghost btn-sm" id="btnBulkFranchiseCancel" type="button">Cancel</button>
+        <button class="btn btn-primary btn-sm" id="btnBulkFranchiseApply" type="button" disabled>Apply tags</button>
+      </div>
     </div>
   </div>
 

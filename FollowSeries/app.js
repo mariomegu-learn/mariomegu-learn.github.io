@@ -2585,6 +2585,8 @@
     if (btnBulkSelectAll) btnBulkSelectAll.addEventListener("click", () => views.selectAllVisible());
     const btnBulkClear = $("btnBulkClear");
     if (btnBulkClear) btnBulkClear.addEventListener("click", () => views.clearSelection());
+    const btnBulkAssignFranchise = $("btnBulkAssignFranchise");
+    if (btnBulkAssignFranchise) btnBulkAssignFranchise.addEventListener("click", openBulkFranchiseModal);
     const btnBulkMarkWatched = $("btnBulkMarkWatched");
     if (btnBulkMarkWatched) btnBulkMarkWatched.addEventListener("click", bulkMarkSelectedWatched);
     const btnBulkDelete = $("btnBulkDelete");
@@ -3726,6 +3728,158 @@
       backdrop.addEventListener("click", onCancel);
       document.addEventListener("keydown", onKey);
     });
+  }
+
+  function openBulkFranchiseModal() {
+    const ids = views.getSelectedIds();
+    if (!ids.length) return;
+    const idSet = new Set(ids);
+    const targets = items.filter((i) => idSet.has(i.id));
+    if (!targets.length) return;
+
+    const backdrop = $("bulkFranchiseBackdrop");
+    const modal = $("bulkFranchiseModal");
+    const msgEl = $("bulkFranchiseMsg");
+    const filterInput = $("bulkTagsFilterInput");
+    const gridEl = $("bulkTagsGrid");
+    const newInput = $("bulkTagsNewInput");
+    const summaryEl = $("bulkTagsSummary");
+    const applyBtn = $("btnBulkFranchiseApply");
+    const cancelBtn = $("btnBulkFranchiseCancel");
+    if (!modal || !backdrop || !gridEl || !applyBtn || !cancelBtn) return;
+
+    const isEs = window.WatchlogI18n?.getLang() === "es";
+    const allTags = Array.from(new Set(items.flatMap((i) => parseFranchises(i.franchise))))
+      .sort((a, b) => a.localeCompare(b, "en"));
+    const pickedTags = new Set();
+
+    msgEl.textContent = isEs
+      ? `Selecciona una o varias etiquetas para aplicar a ${targets.length} ${targets.length === 1 ? "título" : "títulos"}.`
+      : `Select one or more tags to apply to ${targets.length} ${targets.length === 1 ? "title" : "titles"}.`;
+
+    filterInput.value = "";
+    newInput.value = "";
+    const addRadio = modal.querySelector('input[name="bulkTagMode"][value="add"]');
+    if (addRadio) addRadio.checked = true;
+
+    const getChosenTags = () => {
+      const fromInput = parseFranchises(newInput.value);
+      return parseFranchises([...Array.from(pickedTags), ...fromInput]);
+    };
+
+    const updateSummary = () => {
+      const chosen = getChosenTags();
+      const count = chosen.length;
+      if (summaryEl) {
+        summaryEl.textContent = isEs
+          ? `${count} ${count === 1 ? "etiqueta seleccionada" : "etiquetas seleccionadas"}`
+          : `${count} ${count === 1 ? "tag" : "tags"} selected`;
+      }
+      applyBtn.disabled = count === 0;
+      applyBtn.textContent = isEs
+        ? (count > 0 ? `Aplicar (${count}) a ${targets.length}` : "Aplicar etiquetas")
+        : (count > 0 ? `Apply ${count} ${count === 1 ? "tag" : "tags"}` : "Apply tags");
+    };
+
+    const renderTagPills = () => {
+      const q = (filterInput.value || "").trim().toLowerCase();
+      const shown = q ? allTags.filter((t) => t.toLowerCase().includes(q)) : allTags;
+      if (!shown.length) {
+        gridEl.innerHTML = `<span class="panel-meta">${isEs ? "Sin etiquetas existentes que coincidan." : "No matching existing tags."}</span>`;
+        return;
+      }
+      gridEl.innerHTML = shown.map((tag) => {
+        const active = pickedTags.has(tag);
+        return `<button type="button" class="bulk-tag-pill${active ? " active" : ""}" data-bulk-tag="${escapeHtml(tag)}" aria-pressed="${active ? "true" : "false"}">${active ? "✓ " : ""}${escapeHtml(tag)}</button>`;
+      }).join("");
+    };
+
+    const onGridClick = (e) => {
+      const btn = e.target.closest("[data-bulk-tag]");
+      if (!btn) return;
+      const tag = btn.dataset.bulkTag;
+      if (pickedTags.has(tag)) pickedTags.delete(tag);
+      else pickedTags.add(tag);
+      renderTagPills();
+      updateSummary();
+    };
+
+    const onFilterInput = () => renderTagPills();
+    const onNewInput = () => updateSummary();
+
+    const cleanup = () => {
+      backdrop.hidden = true;
+      modal.hidden = true;
+      gridEl.removeEventListener("click", onGridClick);
+      filterInput.removeEventListener("input", onFilterInput);
+      newInput.removeEventListener("input", onNewInput);
+      applyBtn.removeEventListener("click", onApply);
+      cancelBtn.removeEventListener("click", cleanup);
+      backdrop.removeEventListener("click", cleanup);
+      document.removeEventListener("keydown", onKey);
+    };
+
+    const onApply = () => {
+      const chosen = getChosenTags();
+      if (!chosen.length) return;
+      const mode = modal.querySelector('input[name="bulkTagMode"]:checked')?.value || "add";
+      const snapshots = targets.map((it) => ({ id: it.id, franchise: it.franchise || "" }));
+      const now = new Date().toISOString();
+
+      targets.forEach((it) => {
+        const nextList = mode === "replace"
+          ? chosen
+          : [...parseFranchises(it.franchise), ...chosen];
+        it.franchise = formatFranchises(nextList);
+        it.updatedAt = now;
+      });
+
+      saveItems(`Updated franchise tags on ${targets.length} titles`);
+      populateFranchiseFilters();
+      views.clearSelection();
+      renderCurrentView();
+      cleanup();
+      showToast(
+        isEs
+          ? `Se aplicaron ${chosen.length} ${chosen.length === 1 ? "etiqueta" : "etiquetas"} a ${targets.length} títulos.`
+          : `Applied ${chosen.length} ${chosen.length === 1 ? "tag" : "tags"} to ${targets.length} ${targets.length === 1 ? "title" : "titles"}.`,
+        {
+          onUndo: () => {
+            snapshots.forEach((snap) => {
+              const it = items.find((x) => x.id === snap.id);
+              if (it) {
+                it.franchise = snap.franchise;
+                it.updatedAt = new Date().toISOString();
+              }
+            });
+            saveItems("Reverted");
+            populateFranchiseFilters();
+            renderCurrentView();
+          }
+        }
+      );
+    };
+
+    const onKey = (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        cleanup();
+      }
+    };
+
+    renderTagPills();
+    updateSummary();
+    backdrop.hidden = false;
+    modal.hidden = false;
+    filterInput.focus();
+
+    gridEl.addEventListener("click", onGridClick);
+    filterInput.addEventListener("input", onFilterInput);
+    newInput.addEventListener("input", onNewInput);
+    applyBtn.addEventListener("click", onApply);
+    cancelBtn.addEventListener("click", cleanup);
+    backdrop.addEventListener("click", cleanup);
+    document.addEventListener("keydown", onKey);
   }
 
   async function bulkMarkSelectedWatched() {

@@ -3983,6 +3983,100 @@ input[type="file"]::file-selector-button:hover {
   color: #fff;
 }
 
+/* Bulk Assign Franchise Tags Modal */
+.bulk-franchise-modal {
+  width: min(520px, calc(100vw - 28px));
+}
+
+.bulk-tags-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.bulk-tags-filter,
+.bulk-tags-new {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 9px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: rgba(8, 12, 22, 0.78);
+  color: var(--text);
+  font-size: 13px;
+}
+
+.bulk-tags-filter:focus,
+.bulk-tags-new:focus {
+  border-color: rgba(59, 130, 246, 0.65);
+  outline: none;
+}
+
+.bulk-tags-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 185px;
+  overflow-y: auto;
+  padding: 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(148, 163, 184, 0.15);
+  background: rgba(7, 11, 20, 0.72);
+}
+
+.bulk-tag-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  background: rgba(30, 41, 59, 0.7);
+  color: #cbd5e1;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.bulk-tag-pill:hover {
+  border-color: rgba(96, 165, 250, 0.55);
+  color: #fff;
+}
+
+.bulk-tag-pill.active {
+  background: rgba(37, 99, 235, 0.28);
+  border-color: rgba(96, 165, 250, 0.75);
+  color: #fff;
+  font-weight: 600;
+}
+
+.bulk-tags-label {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.bulk-tags-mode {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding-top: 2px;
+}
+
+.bulk-mode-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.bulk-mode-option input {
+  accent-color: #2563eb;
+}
+
 .fix-scope-bar label {
   font-size: 12px;
   color: var(--text-muted);

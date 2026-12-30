@@ -867,6 +867,7 @@
     const n = selectedCatalogIds.size;
     if (bar) bar.hidden = !bulkEditMode;
     if (countEl) countEl.textContent = `${fmtNum(n)} selected`;
+    if ($("btnBulkAssignFranchise")) $("btnBulkAssignFranchise").disabled = n === 0;
     if ($("btnBulkMarkWatched")) $("btnBulkMarkWatched").disabled = n === 0;
     if ($("btnBulkDelete")) $("btnBulkDelete").disabled = n === 0;
     const visibleCount = Array.isArray(visibleList) ? visibleList.length : 0;
